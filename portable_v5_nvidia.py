@@ -1635,6 +1635,53 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                 except Exception as e:
                     print(f"⚠️ Retry не удался: {e}")
 
+        # --- COMPUTER: выполняем команды и возвращаем результаты модели ---
+        computer_tags = re.findall(
+            r'\[COMPUTER:([^\]]+)\]',
+            answer,
+            re.IGNORECASE
+        )
+        if computer_tags:
+            tool_results = []
+
+            for raw_command in computer_tags:
+                command = raw_command.strip()
+                try:
+                    result = computer_controller.execute_command(command)
+                    print(f"   ✅ COMPUTER {command} → {result}")
+                except Exception as e:
+                    result = f"ОШИБКА выполнения команды: {type(e).__name__}: {e}"
+                    print(f"   ❌ COMPUTER {command} → {result}")
+
+                tool_results.append(f"[COMPUTER:{command}]\\n{result}")
+
+            # Команда уже выполнена — сохраняем ответ ассистента без тега,
+            # а фактический результат передаём отдельным сообщением.
+            assistant_message = re.sub(
+                r'\[COMPUTER:[^\]]+\]',
+                '',
+                answer,
+                flags=re.IGNORECASE
+            ).strip()
+
+            messages.append({
+                "role": "assistant",
+                "content": assistant_message or "Выполняю команду компьютера."
+            })
+            messages.append({
+                "role": "user",
+                "content": (
+                    "Результат выполнения команд компьютера:\\n"
+                    + "\\n\\n".join(tool_results)
+                    + "\\n\\nИспользуй фактические результаты для ответа на исходный запрос. "
+                    "Не утверждай, что действие выполнено успешно, если результат сообщает об ошибке. "
+                    "Не повторяй уже выполненные команды без необходимости."
+                )
+            })
+
+            gui_queue.put(("state", "thinking"))
+            continue
+
         # --- Проверяем [SEARCH: ...] ---
         search_match = re.search(r'\[SEARCH:\s*(.+?)\]', answer, re.IGNORECASE)
         if search_match:
