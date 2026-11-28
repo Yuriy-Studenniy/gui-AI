@@ -1138,7 +1138,7 @@ def web_search(query: str, max_results: int = 3) -> str:
                 context += f"[{i}] {title}: {body}"
                 if href:
                     context += f" (URL: {href})"
-                context += "\\n"
+                context += "\n"
 
             if LOG_TOOL_RESULTS:
                 print(f"🔍 ПОИСК ({backend}, {region}): {query[:80]}")
