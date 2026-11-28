@@ -62,58 +62,76 @@ def list_windows() -> str:
 
 def close_app(name: str) -> str:
     """
-    Закрывает окна, в заголовке которых содержится переданное имя.
-    Сначала ищет по точному совпадению в текущих окнах,
-    затем по частичному совпадению в текущих окнах,
-    затем по частичному совпадению в кэшированном списке (если окно уже не найдено).
+    Закрывает найденные сейчас окна, в заголовках которых содержится name.
+    Старый кэш используется только для пояснения, но не для повторного поиска:
+    окно из кэша могло уже закрыться.
     """
-    if not name:
+    if not name or not name.strip():
         return "Не указано имя для закрытия"
 
-    # 1. Ищем все окна, в заголовке которых есть это слово (без учёта регистра)
-    all_windows = gw.getAllWindows()
+    name = name.strip()
+
+    # Ищем только среди реально существующих на данный момент окон.
+    try:
+        all_windows = gw.getAllWindows()
+    except Exception as e:
+        return f"Не удалось получить список окон: {type(e).__name__}: {e}"
+
     windows_to_close = []
     for win in all_windows:
-        title = win.title
-        if title and name.lower() in title.lower():
+        try:
+            title = win.title
+        except Exception:
+            continue
+        if title and name.casefold() in title.casefold():
             windows_to_close.append(win)
 
     if windows_to_close:
         closed = 0
+        errors = 0
         for win in windows_to_close:
             try:
                 win.close()
                 closed += 1
-            except:
-                pass
+            except Exception:
+                errors += 1
+
         if closed > 0:
-            return f"Закрыла {closed} окон, связанных с '{name}'"
-        else:
-            # Если закрыть не удалось, пробуем taskkill
-            exe = ALLOWED_APPS.get(name.lower())
-            if exe:
-                try:
-                    subprocess.run(f"taskkill /IM {exe} /F", shell=True, capture_output=True)
-                    return f"Закрыла {name} через taskkill"
-                except:
-                    pass
-            return f"Не удалось закрыть окна с '{name}'"
+            return f"Отправила запрос на закрытие {closed} окон по совпадению с '{name}'"
 
-    # 2. Если окна не найдены, пытаемся найти в кэшированном списке подходящее имя
+        # Если закрыть окно не удалось, пробуем taskkill только для
+        # заранее известного имени процесса.
+        exe = ALLOWED_APPS.get(name.lower())
+        if exe:
+            try:
+                proc = subprocess.run(
+                    ["taskkill", "/IM", exe, "/F"],
+                    capture_output=True,
+                    text=True,
+                    check=False
+                )
+                if proc.returncode == 0:
+                    return f"Закрыла процесс {name} через taskkill"
+                detail = (proc.stderr or proc.stdout or "").strip()
+                return f"Не удалось закрыть '{name}' через taskkill: {detail or proc.returncode}"
+            except Exception as e:
+                return f"Не удалось закрыть '{name}': {type(e).__name__}: {e}"
+
+        return f"Не удалось закрыть окна с '{name}' (ошибок: {errors})"
+
+    # Кэш подтверждает только то, что такое окно существовало раньше.
+    # Не вызываем close_app() повторно с тем же именем: это создавало
+    # бесконечную рекурсию, если окно уже исчезло.
     global _last_window_list
-    if _last_window_list:
-        # Ищем лучшее совпадение: точное вхождение или частичное
-        best_match = None
-        for title in _last_window_list:
-            if name.lower() in title.lower():
-                best_match = title
-                break
-        if best_match:
-            # Пробуем закрыть по найденному имени
-            return close_app(best_match)  # рекурсивно, но с более точным именем
+    stale_match = next(
+        (title for title in _last_window_list
+         if name.casefold() in title.casefold()),
+        None
+    )
+    if stale_match:
+        return f"Окно '{stale_match}' было в последнем списке, но сейчас уже не найдено"
 
-    # 3. Если ничего не помогло
-    return f"Не удалось найти окна или процессы с именем '{name}'"
+    return f"Не удалось найти открытые окна с именем '{name}'"
 
 def execute_command(command: str) -> str:
     if command.startswith("open:"):
