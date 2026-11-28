@@ -1653,7 +1653,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                     result = f"ОШИБКА выполнения команды: {type(e).__name__}: {e}"
                     print(f"   ❌ COMPUTER {command} → {result}")
 
-                tool_results.append(f"[COMPUTER:{command}]\\n{result}")
+                tool_results.append(f"[COMPUTER:{command}]\n{result}")
 
             # Команда уже выполнена — сохраняем ответ ассистента без тега,
             # а фактический результат передаём отдельным сообщением.
@@ -1671,9 +1671,9 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
             messages.append({
                 "role": "user",
                 "content": (
-                    "Результат выполнения команд компьютера:\\n"
-                    + "\\n\\n".join(tool_results)
-                    + "\\n\\nИспользуй фактические результаты для ответа на исходный запрос. "
+                    "Результат выполнения команд компьютера:\n"
+                    + "\n\n".join(tool_results)
+                    + "\n\nИспользуй фактические результаты для ответа на исходный запрос. "
                     "Не утверждай, что действие выполнено успешно, если результат сообщает об ошибке. "
                     "Не повторяй уже выполненные команды без необходимости."
                 )
