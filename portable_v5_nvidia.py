@@ -1102,29 +1102,55 @@ def should_use_search(text: str) -> tuple[bool, str]:
 
     return False, text
 
+_ddgs_session_local = threading.local()
+
+def _get_ddgs_session():
+    """Переиспользуем DDGS HTTP-клиент в пределах текущего рабочего потока."""
+    client = getattr(_ddgs_session_local, "client", None)
+    if client is None:
+        client = DDGS(timeout=6)
+        _ddgs_session_local.client = client
+    return client
+
+
+def _reset_ddgs_session():
+    """Закрываем испорченный клиент, чтобы следующий поиск создал новый."""
+    client = getattr(_ddgs_session_local, "client", None)
+    if client is not None:
+        try:
+            close = getattr(client, "close", None)
+            if callable(close):
+                close()
+        except Exception:
+            pass
+    _ddgs_session_local.client = None
+
+
 def web_search(query: str, max_results: int = 3) -> str:
     """Ищет через несколько движков DDGS; сбой одного не отменяет остальные."""
     query = " ".join(str(query or "").split())
     if not query:
         return ""
 
-    # Для русскоязычных запросов просим движки отдавать региональные результаты.
     region = "ru-ru" if re.search(r"[а-яё]", query, re.IGNORECASE) else "wt-wt"
-
-    # Сначала пробуем метапоиск, затем отдельные движки как независимые fallback.
-    # В DDGS backend="api" не является стандартным поисковым движком.
     backends = ("auto", "yandex", "bing", "brave", "duckduckgo")
     errors = []
 
+    try:
+        ddgs = _get_ddgs_session()
+    except Exception as e:
+        print(f"⚠️ Не удалось создать DDGS-клиент: {type(e).__name__}: {e}")
+        _reset_ddgs_session()
+        return ""
+
     for backend in backends:
         try:
-            with DDGS(timeout=6) as ddgs:
-                results = list(ddgs.text(
-                    query,
-                    region=region,
-                    max_results=max_results,
-                    backend=backend
-                ))
+            results = list(ddgs.text(
+                query,
+                region=region,
+                max_results=max_results,
+                backend=backend
+            ))
 
             if not results:
                 print(f"ℹ️ DDGS ({backend}): пустой ответ, пробую следующий источник")
@@ -1160,6 +1186,7 @@ def web_search(query: str, max_results: int = 3) -> str:
 
     if errors:
         print("⚠️ DDGS: поисковые движки не ответили. " + " | ".join(errors))
+        _reset_ddgs_session()
     else:
         print(f"⚠️ DDGS: ни один источник не вернул результатов по запросу: {query[:80]}")
     return ""
