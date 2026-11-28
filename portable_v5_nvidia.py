@@ -1939,15 +1939,6 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 
                 tool_results.append(f"[COMPUTER:{command}]\n{result}")
 
-            # Команда уже выполнена — сохраняем ответ ассистента без тега,
-            # а фактический результат передаём отдельным сообщением.
-            assistant_message = re.sub(
-                r'\[COMPUTER:[^\]]+\]',
-                '',
-                answer,
-                flags=re.IGNORECASE
-            ).strip()
-
             # Не сохраняем промежуточную реплику как сказанную пользователю:
             # её не было в чате, это был только скрытый вызов инструмента.
             messages.append({
