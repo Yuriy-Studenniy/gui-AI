@@ -1103,33 +1103,66 @@ def should_use_search(text: str) -> tuple[bool, str]:
     return False, text
 
 def web_search(query: str, max_results: int = 3) -> str:
-    """Ищет в DuckDuckGo через ddgs"""
-    try:
-        with DDGS() as ddgs:
-            results = list(ddgs.text(query, max_results=max_results, backend="api"))
+    """Ищет через несколько движков DDGS; сбой одного не отменяет остальные."""
+    query = " ".join(str(query or "").split())
+    if not query:
+        return ""
+
+    # Для русскоязычных запросов просим движки отдавать региональные результаты.
+    region = "ru-ru" if re.search(r"[а-яё]", query, re.IGNORECASE) else "wt-wt"
+
+    # Сначала пробуем метапоиск, затем отдельные движки как независимые fallback.
+    # В DDGS backend="api" не является стандартным поисковым движком.
+    backends = ("auto", "yandex", "bing", "duckduckgo")
+    errors = []
+
+    for backend in backends:
+        try:
+            with DDGS(timeout=6) as ddgs:
+                results = list(ddgs.text(
+                    query,
+                    region=region,
+                    max_results=max_results,
+                    backend=backend
+                ))
 
             if not results:
-                print(f"🔍 Пусто по запросу: {query[:60]}")
-                return ""
+                print(f"ℹ️ DDGS ({backend}): пустой ответ, пробую следующий источник")
+                continue
 
             context = ""
-            for i, r in enumerate(results, 1):
-                body = r.get('body', '')[:300]
-                title = r.get('title', 'Без заголовка')
-                context += f"[{i}] {title}: {body}\n"
+            for i, item in enumerate(results, 1):
+                body = str(item.get("body") or "")[:300]
+                title = str(item.get("title") or "Без заголовка")
+                href = str(item.get("href") or item.get("url") or "").strip()
+                context += f"[{i}] {title}: {body}"
+                if href:
+                    context += f" (URL: {href})"
+                context += "\\n"
 
             if LOG_TOOL_RESULTS:
-                print(f"🔍 ПОИСК: {query[:80]}")
-                for i, r in enumerate(results, 1):
-                    t = r.get('title', '?')[:80]
-                    b = r.get('body', '')[:300]
-                    print(f"   [{i}] {t}")
-                    print(f"       {b}")
+                print(f"🔍 ПОИСК ({backend}, {region}): {query[:80]}")
+                for i, item in enumerate(results, 1):
+                    title = str(item.get("title") or "?")[:80]
+                    body = str(item.get("body") or "")[:300]
+                    href = str(item.get("href") or item.get("url") or "")
+                    print(f"   [{i}] {title}")
+                    print(f"       {body}")
+                    if href:
+                        print(f"       {href}")
+
             return context
 
-    except Exception as e:
-        print(f"⚠️ Ошибка DDGS: {e}")
-        return ""
+        except Exception as e:
+            error_text = f"{backend}: {type(e).__name__}: {e}"
+            errors.append(error_text)
+            print(f"⚠️ DDGS [{backend}]: {type(e).__name__}: {e}")
+
+    if errors:
+        print("⚠️ DDGS: поисковые движки не ответили. " + " | ".join(errors))
+    else:
+        print(f"⚠️ DDGS: ни один источник не вернул результатов по запросу: {query[:80]}")
+    return ""
 
 def fetch_url_content(url: str) -> str:
     """Скачивает и очищает текст со страницы."""
