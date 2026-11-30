@@ -1820,8 +1820,6 @@ def format_retrieved_memories(query: str, limit: int = 5) -> str:
 
     scored.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
     selected = [entry[2] for entry in scored[:max(1, min(int(limit), 8))]]
-    if not selected:
-        return ""
 
     lines = []
     for item in selected:
@@ -1832,14 +1830,51 @@ def format_retrieved_memories(query: str, limit: int = 5) -> str:
             content = content[:1200] + "…"
         lines.append(f"- [{timestamp}] {speaker}: {content}")
 
+    try:
+        event_hits = chat_history.search_events(search_query, limit=4)
+    except Exception as e:
+        print(f"⚠️ Ошибка поиска событий Session Memory: {e}")
+        event_hits = []
+
+    for event in event_hits:
+        event_summary = str(event.get("summary") or "").strip()
+        if not event_summary:
+            continue
+        lines.append(
+            f"- [{event.get('created_at', '')}] Событие ({event.get('event_type', 'unknown')}): "
+            f"{event_summary[:700]}"
+        )
+
+    if not lines:
+        return ""
+
     return (
-        "НАЙДЕННЫЕ ФРАГМЕНТЫ ПРЕДЫДУЩЕЙ ПЕРЕПИСКИ. "
-        "Это исходные сообщения, найденные лексическим поиском; часть совпадений "
-        "может быть нерелевантной. Используй только те фрагменты, которые прямо "
-        "относятся к текущему вопросу. Не превращай предположения в факты и "
+        "НАЙДЕННЫЕ ФРАГМЕНТЫ ПРЕДЫДУЩЕЙ ПЕРЕПИСКИ И СОБЫТИЯ СЕССИИ. "
+        "Это исходные сообщения и записи внутренних событий, найденные лексическим поиском; "
+        "часть совпадений может быть нерелевантной. Используй только те фрагменты, которые "
+        "прямо относятся к текущему вопросу. Не превращай предположения в факты и "
         "не приписывай пользователю слова V.\n"
         + "\n".join(lines)
     )
+
+
+def _record_session_event(
+    event_type: str,
+    summary: str,
+    *,
+    source: str = "application",
+    payload: dict | None = None,
+):
+    """Store an internal session event without presenting it as dialogue."""
+    try:
+        chat_history.append_event(
+            event_type,
+            str(summary or "")[:700],
+            source=source,
+            payload=payload if isinstance(payload, dict) else {},
+        )
+    except Exception as event_error:
+        print(f"⚠️ Не удалось записать событие сессии: {event_error}")
 
 
 def _record_autonomous_reply(text: str):
