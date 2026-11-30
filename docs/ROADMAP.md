@@ -220,7 +220,18 @@ V способна самостоятельно выполнить ограни�
 - Подключение reviewer callback к model provider.
 - Реальные normalized observations из GUI, голоса, игровых и иных адаптеров.
 - Профили отношений с отдельными измерениями и механизм обновления.
-- Интеграция Persistent Memory + Activation в общий Context Builder.
+- Подключение reviewer callback к model provider и реальные normalized observations от адаптеров.
 - Семантический retrieval и Windows runtime-проверка.
 
 Постоянное сохранение всех сообщений/действий не включать. Следующий этап — подключить reviewer к модели и добавить первый настоящий источник событий с фильтрацией шума; затем проверить end-to-end сценарий знакомства/повторной встречи на Windows.
+
+
+## Подэтап 6.3. Общая активация в приложении
+
+- PersonalExperienceRuntime лениво открывает SQLite только когда personal_experience.sqlite3 уже существует; отсутствующая БД не создаётся.
+- _build_shared_context_messages() объединяет session retrieval и результат Personal Memory Activation до вызова общего Context Builder.
+- Интеграция общая для всех путей, которые уже используют shared builder: основной диалог, инициативные реакции, auto-speak и Minecraft.
+- Лимит на один запрос: до четырёх personal memories и 2800 символов.
+- Диагностика контекста добавляет счётчик personal memories=N.
+
+Это пока read-through: приложение не записывает observations в постоянную БД. Reviewer/ExperienceEngine integration и реальные event sources остаются следующим кодовым этапом. Требуется Windows runtime проверка с заранее подготовленной тестовой SQLite-базой и без неё (отсутствие файла должно быть нейтральным).
