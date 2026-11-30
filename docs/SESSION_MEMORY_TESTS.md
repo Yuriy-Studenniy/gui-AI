@@ -12,8 +12,8 @@ python -m unittest discover -s tests -v
 GitHub Actions workflow `.github/workflows/session-memory-tests.yml` выполняет обе команды на Python 3.11 при изменении приложения, модулей сессионной памяти или тестов.
 
 Последняя проверка:
-- workflow run: [46485717943](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46485717943)
-- commit: `3a676a9549194d83afbb270016259512c176845f`
+- workflow run: [46486156071](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46486156071)
+- commit: `f745962c233171d98fd574ea75d02aa2f572793d`
 - компиляция основного файла и двух модулей памяти: passed;
 - unit-тесты: 15 passed;
 - платформа: Ubuntu / Python 3.11;

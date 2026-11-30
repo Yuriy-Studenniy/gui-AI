@@ -177,7 +177,7 @@ V способна самостоятельно выполнить ограни�
 
 Проверки:
 1. Пользователь подтвердил живую работу базового поиска сессионной памяти в Windows.
-2. GitHub Actions run [46485717943](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46485717943) прошёл: py_compile и 15 unit-тестов.
+2. GitHub Actions run [46486156071](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46486156071) прошёл: py_compile для трёх модулей и 15 unit-тестов.
 3. Следующий обязательный шаг — Windows live-тест новой генерации эпизодов и их retrieval, включая очистку во время фоновой генерации.
 4. После подтверждения этой функции завершить этап 1 и приступить к этапу 2 — Unified Context Builder.
 
