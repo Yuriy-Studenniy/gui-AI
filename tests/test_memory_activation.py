@@ -124,7 +124,7 @@ class MemoryActivationTests(unittest.TestCase):
         self.assertTrue(dimensions["respect"]["known"])
         self.assertFalse(dimensions["sympathy"]["known"])
         rendered = result.render_context()
-        self.assertIn("довер", rendered.lower()) if "довер" in rendered.lower() else self.assertIn("trust:", rendered)
+        self.assertIn("trust:", rendered)
         self.assertIn("respect:", rendered)
 
     def test_ambiguous_person_alias_does_not_inject_either_relationship_profile(self):
