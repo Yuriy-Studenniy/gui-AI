@@ -4,7 +4,7 @@
 **Репозиторий:** Yuriy-Studenniy/gui-AI  
 **Исходная проверенная ветка:** main
 **Активная рабочая ветка:** feature/character-core
-**Последний добавленный code/test commit:** a45813f4d70cb44fb64dc6a7bcfaccf06e2dbdab
+**Последний добавленный code/test commit:** 22a5f6805b36a8575c29fed64418708094862ed5
 **Пользовательская Windows-проверка:** подтверждены поиск старых сообщений, создание эпизода и последующее извлечение эпизода в контекст; запуск Unified Context Builder и появление [CONTEXT] для основного диалога также проверены. Character Core ещё не проверен в Windows.  
 **HEAD исходной main-ветки на момент первичного аудита:** d6027fafea067f4da4ee0105367a47f68e88720f  
 **Активный основной файл:** portable_v5_nvidia.py
@@ -328,6 +328,6 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 - Псевдонимы не привязывают человека к Discord или другой платформе. Коллизии ника возвращают `ambiguous`, а не сливают людей.
 - Простое упоминание одного имени распознаётся, но само по себе не загружает историю человека. Структурированное наблюдение участника адаптером имеет больший вес.
 - Новые воспоминания по умолчанию tentative; отозванные и заменённые записи не включаются в обычный retrieval.
-- Добавлены 26 unit-тестов в `tests/test_personal_memory_store.py` и `tests/test_memory_activation.py`; добавлен GitHub Actions workflow `.github/workflows/personal-memory-tests.yml` для Python 3.11.
+- Добавлены 27 unit-тестов в `tests/test_personal_memory_store.py` и `tests/test_memory_activation.py`, включая регрессию: один ник в заголовке старой записи не должен активировать её при голом упоминании ника; добавлен GitHub Actions workflow `.github/workflows/personal-memory-tests.yml` для Python 3.11.
 
 **Граница текущего этапа:** новые модули пока не подключены к `portable_v5_nvidia.py`, ContextBuilder, голосу или игровым мостам. Никакая постоянная БД не создаётся автоматически; автоматическое сохранение всей переписки/действий, Experience Engine, автоматические изменения отношений и личности ещё не включены. GitHub Actions status для нового workflow на момент этой записи не был доступен через проверку commit status; Windows runtime не выполнялся.
