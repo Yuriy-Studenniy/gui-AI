@@ -2169,6 +2169,37 @@ def _build_shared_context_messages(
     )
 
 
+def _mark_mc_identity_questions_asked(identity_resolutions, response_text: str, namespace: str):
+    """Mark only nickname clarification questions that V actually voiced."""
+    if not response_text or ("?" not in response_text and "？" not in response_text):
+        return 0
+    marked = 0
+    for item in identity_resolutions or ():
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()
+        entity_id = str(item.get("entity_id") or "").strip()
+        status = item.get("status")
+        identity_status = item.get("identity_status")
+        if not name or not entity_id:
+            continue
+        if status != "new_unconfirmed" and not (
+            status == "matched" and identity_status == "observed_unconfirmed"
+        ):
+            continue
+        # The nickname must be present in V's actual spoken response. A generic
+        # question such as "who is that?" is not enough to arm a short-reply match.
+        if re.search(r"(?<!\\w)" + re.escape(name) + r"(?!\\w)", response_text, flags=re.IGNORECASE | re.UNICODE):
+            try:
+                if personal_experience_runtime.mark_identity_question_asked(
+                    entity_id, name, namespace=namespace
+                ):
+                    marked += 1
+            except Exception as error:
+                print(f"⚠️ Не удалось отметить вопрос об имени: {type(error).__name__}")
+    return marked
+
+
 def _review_pending_identity_answer(user_message: str):
     """Only inspect a user reply when unresolved person identities are pending."""
     try:
@@ -5087,6 +5118,7 @@ class App(ctk.CTk):
                 )
                 text = strip_emotion_tags(text)
                 text = extract_mc_commands(text)
+                _mark_mc_identity_questions_asked(identity_resolutions, text, namespace)
                 if text:
                     gui_queue.put(("bot", text))
                     gui_queue.put(("status", "🗣️ Озвучиваю..."))
