@@ -1,0 +1,137 @@
+import os
+import tempfile
+import unittest
+
+from personal_memory_store import PersonalMemoryStore
+
+
+class PersonalMemoryStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.db_path = os.path.join(self.temp_dir.name, "personal_memory.sqlite3")
+        self.store = PersonalMemoryStore(self.db_path)
+
+    def tearDown(self):
+        self.store.close()
+        self.temp_dir.cleanup()
+
+    def test_explicit_entity_and_aliases_survive_restart(self):
+        entity = self.store.register_entity("person", "Алексей Иванов", aliases=["Лёха", "Alex"])
+        entity_id = entity["entity_id"]
+        self.store.close()
+        reopened = PersonalMemoryStore(self.db_path)
+        try:
+            resolution = reopened.resolve_entity_alias("лЁХА")
+            self.assertEqual(resolution["status"], "matched")
+            self.assertEqual(resolution["candidates"][0]["entity_id"], entity_id)
+        finally:
+            reopened.close()
+
+    def test_same_nickname_does_not_merge_two_people(self):
+        first = self.store.register_entity("person", "Алексей", aliases=["Shadow"])
+        second = self.store.register_entity("person", "Дмитрий", aliases=["Shadow"])
+        result = self.store.resolve_entity_alias("shadow")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertEqual({x["entity_id"] for x in result["candidates"]},
+                         {first["entity_id"], second["entity_id"]})
+
+    def test_namespace_refines_alias_without_becoming_identity(self):
+        first = self.store.register_entity("person", "Алексей", aliases=["Raven"], namespace="game-a")
+        second = self.store.register_entity("person", "Дмитрий", aliases=["Raven"], namespace="game-b")
+        self.assertEqual(self.store.resolve_entity_alias("Raven")["status"], "ambiguous")
+        resolved = self.store.resolve_entity_alias("Raven", namespace="game-b")
+        self.assertEqual(resolved["status"], "matched")
+        self.assertEqual(resolved["candidates"][0]["entity_id"], second["entity_id"])
+        self.assertNotEqual(first["entity_id"], second["entity_id"])
+
+    def test_event_is_append_only_and_explicit_id_is_idempotent(self):
+        person = self.store.register_entity("person", "Алексей")
+        first = self.store.record_event(
+            "first_meeting", "V познакомилась с Алексеем",
+            source_type="environment_observation",
+            entities=[{"entity_id": person["entity_id"], "role": "participant"}],
+            event_id="event-1",
+        )
+        duplicate = self.store.record_event(
+            "different_payload", "Эта запись не должна перезаписать событие",
+            source_type="manual", event_id="event-1")
+        self.assertEqual(first["event_id"], duplicate["event_id"])
+        self.assertEqual(duplicate["event_type"], "first_meeting")
+        self.assertEqual(duplicate["summary"], "V познакомилась с Алексеем")
+        self.assertEqual(duplicate["entities"][0]["entity_id"], person["entity_id"])
+
+    def test_curated_memory_links_back_to_multiple_immutable_events(self):
+        person = self.store.register_entity("person", "Алексей")
+        first = self.store.record_event("helped_player", "Алексей помог V в первой миссии",
+                                        source_type="environment_observation", entities=[person["entity_id"]])
+        second = self.store.record_event("shared_success", "Вместе завершили задание",
+                                         source_type="environment_observation", entities=[person["entity_id"]])
+        memory = self.store.create_memory(
+            "relationship", "Совместная игра с Алексеем",
+            "Алексей несколько раз помог V во время совместной игры.",
+            "Первый раз он показал механику, позже они вместе завершили задание.",
+            source_type="model_inference", confidence=0.76, significance=0.8,
+            entities=[person["entity_id"]],
+            source_event_ids=[first["event_id"], second["event_id"]])
+        self.assertEqual(set(memory["source_event_ids"]), {first["event_id"], second["event_id"]})
+        events = self.store.list_events(entity_ids=[person["entity_id"]])
+        self.assertEqual({x["event_id"] for x in events}, {first["event_id"], second["event_id"]})
+
+    def test_memory_rejects_nonexistent_source_event(self):
+        with self.assertRaises(KeyError):
+            self.store.create_memory("episode", "Без источника", "Сводка без реального события", "Подробности",
+                                     source_type="model_inference", source_event_ids=["missing-event"])
+
+    def test_memory_keeps_provenance_and_status_revision_history(self):
+        memory = self.store.create_memory(
+            "episode", "Первая совместная игра", "Алексей помог освоить механику",
+            "Во время первой игры Алексей показал V, как пользоваться верстаком.",
+            source_type="environment_observation", source_ref="event-42",
+            confidence=0.88, significance=0.74, tags=["игра", "обучение"])
+        self.assertEqual(memory["status"], "tentative")
+        self.assertTrue(self.store.set_memory_status(memory["memory_id"], "active",
+                                                     reason="подтверждено повторной встречей"))
+        updated = self.store.get_memory(memory["memory_id"])
+        self.assertEqual(updated["source_ref"], "event-42")
+        self.assertEqual(updated["status"], "active")
+        history = self.store.get_memory_status_history(memory["memory_id"])
+        self.assertEqual([x["new_status"] for x in history], ["tentative", "active"])
+        self.assertEqual(history[1]["old_status"], "tentative")
+
+    def test_search_uses_full_text_index_or_safe_fallback(self):
+        self.store.create_memory(
+            "knowledge", "Слабость босса", "Ледяной босс уязвим к огню",
+            "В прошлой битве огненная атака наносила боссу повышенный урон.",
+            source_type="environment_observation", status="active", tags=["игра", "босс"])
+        hits = self.store.search_memories("огненная атака босс", limit=10)
+        self.assertEqual(len(hits), 1)
+        self.assertIn("огнен", hits[0]["content"])
+
+    def test_unicode_casefold_fallback_finds_cyrillic(self):
+        self.store.create_memory(
+            "knowledge", "Старое решение", "Решение про дверь и ключ",
+            "Ранее V проверила, что ДВЕРЬ открывается специальным КЛЮЧОМ.",
+            source_type="environment_observation", status="active")
+        self.store._fts_available = False
+        hits = self.store.search_memories("дверь ключом")
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["title"], "Старое решение")
+
+    def test_retracted_memory_is_not_returned_by_default_search(self):
+        memory = self.store.create_memory(
+            "observation", "Ошибочное предположение", "Первоначальная догадка оказалась неверной",
+            "Сначала V предположила, что дверь открывается ключом.",
+            source_type="model_inference", status="tentative")
+        self.store.set_memory_status(memory["memory_id"], "retracted", reason="проверка показала обратное")
+        self.assertEqual(self.store.search_memories("дверь ключом"), [])
+
+    def test_invalid_confidence_and_unknown_entity_are_rejected(self):
+        with self.assertRaises(ValueError):
+            self.store.register_entity("person", "Тест", confidence=1.5)
+        with self.assertRaises(KeyError):
+            self.store.record_event("interaction", "Событие с неизвестным участником",
+                                    source_type="manual", entities=["missing-entity"])
+
+
+if __name__ == "__main__":
+    unittest.main()
