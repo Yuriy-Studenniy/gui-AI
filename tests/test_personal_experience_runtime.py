@@ -55,6 +55,21 @@ class PersonalExperienceRuntimeTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self.path))
         runtime.close()
 
+    def test_runtime_exposes_explicit_identity_confirmation(self):
+        person = self.runtime.register_entity(
+            "person", "Raven", namespace="minecraft:server-a",
+            metadata={"identity_status": "observed_unconfirmed"},
+        )
+        confirmed = self.runtime.confirm_entity_identity(
+            person["entity_id"], "Алексей",
+            confirmation_source="user_report", source_ref="chat-42",
+        )
+        self.assertEqual(confirmed["metadata"]["identity_status"], "confirmed")
+        self.assertEqual(
+            self.runtime.resolve_entity_alias("Raven", namespace="discord")["status"],
+            "matched",
+        )
+
     def test_persistence_requires_explicit_reviewer(self):
         runtime = PersonalExperienceRuntime(self.path)
         with self.assertRaises(ValueError):
