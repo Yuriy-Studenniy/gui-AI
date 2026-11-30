@@ -18,6 +18,40 @@ class IdentityConfirmationDecision:
     rationale: str = ""
 
 
+def identities_explicitly_questioned(
+    identity_resolutions: Sequence[Mapping[str, Any]], response_text: str
+) -> tuple[tuple[str, str], ...]:
+    """Return (entity_id, nickname) pairs V explicitly asked about.
+
+    A nickname must appear in V's actual question text. Generic questions are
+    not sufficient to arm an answer-to-identity shortcut.
+    """
+    text = str(response_text or "")
+    if "?" not in text and "？" not in text:
+        return ()
+    result, seen = [], set()
+    for item in identity_resolutions or ():
+        if not isinstance(item, Mapping):
+            continue
+        name = " ".join(str(item.get("name") or "").split()).strip()
+        entity_id = str(item.get("entity_id") or "").strip()
+        status = item.get("status")
+        identity_status = item.get("identity_status")
+        if not name or not entity_id:
+            continue
+        if status != "new_unconfirmed" and not (
+            status == "matched" and identity_status == "observed_unconfirmed"
+        ):
+            continue
+        pattern = r"(?<!\\w)" + re.escape(name) + r"(?!\\w)"
+        if re.search(pattern, text, flags=re.IGNORECASE | re.UNICODE):
+            key = (entity_id, name.casefold())
+            if key not in seen:
+                seen.add(key)
+                result.append((entity_id, name))
+    return tuple(result)
+
+
 class IdentityConfirmationReviewer:
     """Check whether a user message explicitly identifies an unconfirmed nickname."""
 
