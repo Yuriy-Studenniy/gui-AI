@@ -6,6 +6,7 @@ is no automatic promotion from an observation to a personal memory.
 """
 from __future__ import annotations
 
+import math
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Sequence
@@ -158,11 +159,15 @@ class ExperienceEngine:
                 delta = float(update.get("delta"))
             except (TypeError, ValueError) as error:
                 raise ValueError("Relationship delta must be a number") from error
-            if not __import__("math").isfinite(delta) or not -0.2 <= delta <= 0.2:
+            if not math.isfinite(delta) or not -0.2 <= delta <= 0.2:
                 raise ValueError("Relationship delta must be finite and in [-0.2, 0.2]")
+            if delta == 0:
+                raise ValueError("Relationship delta must be non-zero")
             if dimension == "familiarity" and delta < 0:
                 raise ValueError("Familiarity cannot decrease through an experience update")
-            _score(update.get("confidence", 0.0), "relationship confidence")
+            relationship_confidence = _score(update.get("confidence", 0.0), "relationship confidence")
+            if relationship_confidence <= 0:
+                raise ValueError("Relationship confidence must be greater than zero")
         return decision
 
     def process(self, observation: ExperienceObservation) -> ExperienceProcessResult:
