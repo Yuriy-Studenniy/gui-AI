@@ -216,7 +216,8 @@ class MemoryActivation:
             alias_tokens.update(_tokens(resolution.get("query") or ""))
         raw_terms = re.findall(r"[\w'-]+", " ".join((context.text, context.task)), flags=re.UNICODE)
         lexical_terms = [term for term in raw_terms if term.casefold() not in alias_tokens]
-        query = " ".join((*lexical_terms, *context.tags))
+        safe_tags = tuple(tag for tag in context.tags if not _tokens(tag).intersection(alias_tokens))
+        query = " ".join((*lexical_terms, *safe_tags))
         query_tokens = _tokens(query)
         candidates: dict[str, dict[str, Any]] = {}
         if query_tokens:
@@ -260,7 +261,7 @@ class MemoryActivation:
                 entity_score = .03
                 reasons.append("имя неоднозначно и лишь упомянуто в тексте")
             tag_hits = {str(x).casefold() for x in memory.get("tags") or ()}.intersection(
-                x.casefold() for x in context.tags)
+                x.casefold() for x in safe_tags)
             tag_score = min(.12, .06 * len(tag_hits))
             if tag_hits:
                 reasons.append("совпали теги: " + ", ".join(sorted(tag_hits)[:5]))
