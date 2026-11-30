@@ -120,6 +120,13 @@ class MemoryActivationResult:
                     f"Распознавание сущности: «{query}» соответствует «{item.get('canonical_name')}» "
                     f"(тип: {item.get('entity_type')}; уверенность псевдонима: {float(item.get('confidence', 0)):.2f})."
                 )
+                metadata = item.get("metadata") or {}
+                if metadata.get("identity_status") == "observed_unconfirmed":
+                    lines.append(
+                        "Важно: это пока только ранее замеченный ник/отображаемое имя; "
+                        "личность человека за ним ещё не подтверждена. Не делай вид, что уже знаешь этого человека. "
+                        "Когда это уместно, естественно уточни у собеседника, кто это."
+                    )
             elif status == "ambiguous":
                 names = ", ".join(str(x.get("canonical_name") or "") for x in candidates[:5])
                 lines.append(f"Неоднозначное имя «{query}»: возможны {names}. Не считай, что это один и тот же человек; при необходимости уточни, кого имеют в виду.")
