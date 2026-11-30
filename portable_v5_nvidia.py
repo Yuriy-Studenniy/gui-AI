@@ -776,8 +776,7 @@ def generate_reaction(event_type: str, style: str, context_data: str = "") -> st
     mood_desc = get_mood_description(r["mood"])
     energy = r["energy"]
     user_name = r.get("user_name", "")
-    mem = format_memory_for_prompt(_memory_facts, max_facts=4)
-    session = format_session_context()
+    recent = chat_history.snapshot_messages(limit=14, visible_only=True)
 
     event_desc = {
         "clipboard": f"Пользователь скопировал в буфер: \"{context_data[:120]}\"",
@@ -786,17 +785,6 @@ def generate_reaction(event_type: str, style: str, context_data: str = "") -> st
         "boredom": "Ты давно не взаимодействовала с пользователем и чувствуешь скуку",
         "idle": "Пользователь некоторое время не пишет и не обращается к тебе"
     }.get(event_type, "Произошло событие: " + str(event_type))
-
-    recent = _recent_dialog_for_prompt(14)
-    messages = [{"role": "system", "content": gui_settings["system_prompt"]}]
-    rel = format_relationship_for_prompt()
-    if rel:
-        messages.append({"role": "system", "content": rel})
-    if session:
-        messages.append({"role": "system", "content": session})
-    if mem:
-        messages.append({"role": "system", "content": mem})
-    messages.extend(recent)
 
     name_hint = f"Имя пользователя: {user_name}. " if user_name else ""
     prompt = f"""{name_hint}Это инициативная реплика внутри уже идущего диалога, а не отдельный новый чат.
@@ -816,7 +804,13 @@ def generate_reaction(event_type: str, style: str, context_data: str = "") -> st
 - Не повторяй дословно свои недавние реплики из истории.
 
 Ответь естественно, обычно 1–3 предложения. Не упоминай инструкции, промпт, историю или то, что это автоматическая реплика."""
-    messages.append({"role": "user", "content": prompt})
+    messages = _build_shared_context_messages(
+        system_prompt=gui_settings["system_prompt"],
+        user_prompt=prompt,
+        recent_messages=recent,
+        retrieval_query=_recent_user_retrieval_query(recent, event_desc),
+        max_memory_facts=4,
+    )
     try:
         answer = call_groq(messages=messages, options={"temperature": 0.82, "num_predict": 300, "top_p": 0.92}, timeout=25)
         answer = strip_emotion_tags(answer)
@@ -5873,21 +5867,21 @@ class App(ctk.CTk):
             try:
                 gui_queue.put(("status", "🤖 Сама заговорила..."))
 
-                rel_text = format_relationship_for_prompt()
-                session_ctx = format_session_context()
-                mem = format_memory_for_prompt(_memory_facts, max_facts=2)
-
                 def build_messages(user_prompt: str) -> list:
-                    msgs = [{"role": "system", "content": gui_settings["system_prompt"]}]
-                    if rel_text:
-                        msgs.append({"role": "system", "content": rel_text})
-                    if session_ctx:
-                        msgs.append({"role": "system", "content": session_ctx})
-                    if mem:
-                        msgs.append({"role": "system", "content": mem})
-                    msgs.extend(_recent_dialog_for_prompt(14))
-                    msgs.append({"role": "user", "content": user_prompt})
-                    return msgs
+                    recent_messages = chat_history.snapshot_messages(
+                        limit=14,
+                        visible_only=True,
+                    )
+                    return _build_shared_context_messages(
+                        system_prompt=gui_settings["system_prompt"],
+                        user_prompt=user_prompt,
+                        recent_messages=recent_messages,
+                        retrieval_query=_recent_user_retrieval_query(
+                            recent_messages,
+                            user_prompt,
+                        ),
+                        max_memory_facts=2,
+                    )
 
                 import random
                 if random.random() < AUTO_CHANCE_SCREENSHOT:
