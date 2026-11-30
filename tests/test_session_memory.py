@@ -37,6 +37,17 @@ class SessionMemoryTests(unittest.TestCase):
         self.assertTrue(found)
         self.assertEqual(found[0]["message_uid"], original["message_uid"])
 
+    def test_message_window_includes_context(self):
+        first = self.memory.append_message("user", "Мы сравнили три варианта.")
+        self.memory.append_message("assistant", "Первый вариант слишком сложный.")
+        self.memory.append_message("user", "Второй проще и надёжнее.")
+        self.memory.append_message("assistant", "Тогда выбираем второй.")
+
+        window = self.memory.message_window(first["message_uid"], before=0, after=3)
+        self.assertEqual(len(window), 4)
+        self.assertEqual(window[2]["content"], "Второй проще и надёжнее.")
+        self.assertEqual(window[3]["content"], "Тогда выбираем второй.")
+
     def test_events_and_episodes_are_searchable(self):
         self.memory.append_event(
             "decision",
