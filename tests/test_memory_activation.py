@@ -72,6 +72,20 @@ class MemoryActivationTests(unittest.TestCase):
         self.assertEqual(result.identity_resolutions[0]["status"], "matched")
         self.assertEqual(result.memories, ())
 
+    def test_bare_alias_does_not_trigger_lexical_match_inside_memory_title(self):
+        memory = self.store.create_memory(
+            "episode", "Raven помогал на прошлой миссии",
+            "На прошлой миссии знакомый игрок помог команде.",
+            "В воспоминании используется игровой ник Raven.",
+            source_type="environment_observation", confidence=0.95,
+            significance=0.95, status="active",
+            entities=[self.alex["entity_id"]],
+        )
+        result = self.activation.activate(ActivationContext.from_values(text="Raven"))
+        self.assertEqual(result.identity_resolutions[0]["status"], "matched")
+        self.assertNotIn(memory["memory_id"], {x.memory["memory_id"] for x in result.memories})
+        self.assertEqual(result.memories, ())
+
     def test_alias_scan_does_not_match_inside_a_larger_word(self):
         self.store.register_entity("person", "Анна", aliases=["Ann"])
         result = self.activation.activate(ActivationContext.from_values(
