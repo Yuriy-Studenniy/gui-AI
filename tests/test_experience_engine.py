@@ -28,7 +28,7 @@ class ExperienceEngineTests(unittest.TestCase):
 
     def test_low_signal_observation_is_not_written_or_reviewed(self):
         called = []
-        engine = ExperienceEngine(self.store, lambda request: called.append(request))
+        engine = ExperienceEngine(self.store, lambda request: called.append(request), review_threshold=.22)
         observation = ExperienceObservation(
             event_type="minor_ui_change", summary="Кнопка слегка изменила цвет",
             source_type="environment_observation")
@@ -120,6 +120,7 @@ class ExperienceEngineTests(unittest.TestCase):
         self.assertEqual(result.status, "memory_created")
         self.assertEqual(result.related_event_count, 1)
         self.assertEqual(requests[0].related_events[0]["event_id"], prior["event_id"])
+        self.assertEqual(requests[0].related_memories, ())
         self.assertIsNotNone(result.memory)
         self.assertEqual(result.memory["status"], "tentative")
         self.assertEqual(result.memory["confidence"], 0.8)  # Cannot exceed observation provenance.
