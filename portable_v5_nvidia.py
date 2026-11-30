@@ -2103,6 +2103,8 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     if recent_source and recent_source[-1].get("role") == "user":
         pending_user_item = recent_source[-1]
         recent_source = recent_source[:-1]
+    else:
+        recent_source = recent_source[-MAX_HISTORY:]
 
     # Exclude only the messages actually passed in this request, plus the
     # pending user message which is supplied separately as user_content.
