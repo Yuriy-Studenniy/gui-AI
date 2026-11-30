@@ -125,6 +125,63 @@ class PersonalMemoryStoreTests(unittest.TestCase):
         self.store.set_memory_status(memory["memory_id"], "retracted", reason="проверка показала обратное")
         self.assertEqual(self.store.search_memories("дверь ключом"), [])
 
+    def test_relationship_dimensions_are_independent_and_unknown_until_evidence(self):
+        person = self.store.register_entity("person", "Алексей")
+        profile = self.store.get_relationship_profile(person["entity_id"])
+        self.assertFalse(profile["dimensions"]["trust"]["known"])
+        self.assertFalse(profile["dimensions"]["respect"]["known"])
+        self.assertEqual(profile["dimensions"]["trust"]["value"], .5)
+        self.assertEqual(profile["dimensions"]["trust"]["confidence"], 0.0)
+
+        event = self.store.record_event(
+            "first_meeting", "Алексей помог V",
+            source_type="environment_observation", entities=[person["entity_id"]])
+        self.store.apply_relationship_update(
+            person["entity_id"], "trust", .2, confidence=.75,
+            source_event_id=event["event_id"], rationale="Он выполнил обещание."
+        )
+        updated = self.store.get_relationship_profile(person["entity_id"])
+        self.assertAlmostEqual(updated["dimensions"]["trust"]["value"], .65)
+        self.assertAlmostEqual(updated["dimensions"]["trust"]["confidence"], .75)
+        self.assertTrue(updated["dimensions"]["trust"]["known"])
+        self.assertFalse(updated["dimensions"]["respect"]["known"])
+        self.assertEqual(updated["dimensions"]["respect"]["value"], .5)
+
+    def test_relationship_update_is_idempotent_per_dimension_and_event(self):
+        person = self.store.register_entity("person", "Алексей")
+        event = self.store.record_event(
+            "helped", "Алексей помог V", source_type="environment_observation",
+            entities=[person["entity_id"]])
+        first = self.store.apply_relationship_update(
+            person["entity_id"], "sympathy", .15, confidence=.8,
+            source_event_id=event["event_id"], rationale="Полезное взаимодействие.")
+        second = self.store.apply_relationship_update(
+            person["entity_id"], "sympathy", .15, confidence=.8,
+            source_event_id=event["event_id"], rationale="Повтор запроса.")
+        self.assertTrue(first["applied"])
+        self.assertFalse(second["applied"])
+        self.assertEqual(second["reason"], "duplicate_source_event")
+        self.assertEqual(self.store.get_relationship_profile(person["entity_id"])
+                         ["dimensions"]["sympathy"]["evidence_count"], 1)
+
+    def test_relationship_update_requires_event_linked_to_same_person(self):
+        person = self.store.register_entity("person", "Алексей")
+        other = self.store.register_entity("person", "Дмитрий")
+        event = self.store.record_event(
+            "helped", "Дмитрий помог V", source_type="environment_observation",
+            entities=[other["entity_id"]])
+        with self.assertRaises(ValueError):
+            self.store.apply_relationship_update(
+                person["entity_id"], "trust", .1, confidence=.8,
+                source_event_id=event["event_id"])
+        self.assertFalse(self.store.get_relationship_profile(person["entity_id"])
+                         ["dimensions"]["trust"]["known"])
+
+    def test_relationship_profile_is_only_available_for_people(self):
+        game = self.store.register_entity("game", "Deep Rock Galactic")
+        with self.assertRaises(ValueError):
+            self.store.get_relationship_profile(game["entity_id"])
+
     def test_invalid_confidence_and_unknown_entity_are_rejected(self):
         with self.assertRaises(ValueError):
             self.store.register_entity("person", "Тест", confidence=1.5)
