@@ -246,3 +246,14 @@ V способна самостоятельно выполнить ограни�
 - ExperienceReviewer получает прежний профиль и предлагает только обоснованные независимые изменения.
 
 Остаётся Windows runtime проверка с реальной SQLite-базой и живой моделью. До подключения реальных адаптеров никаких автоматических relationship updates в приложении не происходит.
+
+
+## Подэтап 6.5. Первый live event adapter: Minecraft player presence
+
+- mc_bot.js передаёт server namespace и online players через /state.
+- PresenceTracker обнаруживает только arrivals после absence, не повторяя событие на каждом polling interval.
+- Minecraft adapter связывает уникальные известные ники с person entities, создаёт scoped observed_unconfirmed placeholder для нового ника и оставляет collision ambiguous.
+- Один batch arrivals направляется в ExperienceReviewer/ExperienceEngine; после этого V реагирует с общим MemoryActivation и server namespace.
+- Пока нет автоматической identity confirmation после ответа пользователя; нет событий ухода/progress/gameplay actions и других live adapters.
+
+Следующий подэтап — обработать уточнение личности («это Алексей», «Raven — мой ник») как явное подтверждение/добавление alias с provenance и только после этого связывать кросс-платформенные профили. Затем добавить игровые milestones/результаты действий, а не поток каждого тика или движения.
