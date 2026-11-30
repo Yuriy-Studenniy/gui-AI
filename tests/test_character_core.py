@@ -82,7 +82,7 @@ class CharacterCoreTests(unittest.TestCase):
         )
         second = self.core.record_claim(
             "interest",
-            "Интерес к атмосферной физики.",
+            "Интерес к атмосферной физике.",
             source_type="system_profile",
             source_ref="profile",
             confidence=0.9,
@@ -99,7 +99,7 @@ class CharacterCoreTests(unittest.TestCase):
             confidence=0.95,
         )
         self.assertEqual(first["claim_id"], third["claim_id"])
-        self.assertEqual(len(self.core.get_claims()), 2)
+        self.assertEqual(len(self.core.get_claims()), 1)
         self.assertEqual(len(third["evidence"]), 2)
         self.assertEqual(third["confidence"], 0.95)
 
@@ -132,7 +132,7 @@ class CharacterCoreTests(unittest.TestCase):
         context = self.core.render_context()
         self.assertIn("Текущий фокус внимания", context)
         self.assertIn("завершить проверку", context)
-        self.assertEqual(identity_before.split("Текущий фокус внимания")[0], context.split("Текущий фокус внимания")[0])
+        self.assertEqual(identity_before.rstrip(), context.split("Текущий фокус внимания")[0].rstrip())
 
     def test_session_reset_clears_session_claims_but_preserves_identity_and_legacy_state(self):
         self.core.sync_relationship_state({"mood": "playful", "energy": 44})

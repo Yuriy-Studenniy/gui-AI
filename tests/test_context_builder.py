@@ -64,7 +64,7 @@ class ContextBuilderTests(unittest.TestCase):
             persistent_memory_text="FACTS",
         )
         self.assertEqual(
-            messages[0]["content"].split("\\n\\n"),
+            messages[0]["content"].split("\n\n"),
             ["PERSONA", "CHARACTER", "RELATIONSHIP", "FACTS"],
         )
 
