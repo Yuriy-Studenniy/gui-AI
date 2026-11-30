@@ -87,8 +87,9 @@ class CharacterCoreTests(unittest.TestCase):
             source_ref="profile",
             confidence=0.9,
         )
-        self.assertNotEqual(first["claim_id"], second["claim_id"])
-        self.assertEqual(len(self.core.get_claims()), 2)
+        self.assertEqual(first["claim_id"], second["claim_id"])
+        self.assertEqual(len(self.core.get_claims()), 1)
+        self.assertEqual(len(second["evidence"]), 1)
 
         third = self.core.record_claim(
             "interest",

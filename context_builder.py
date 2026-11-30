@@ -16,6 +16,7 @@ class ContextBuilder:
     def build_messages(
         system_prompt: str,
         *,
+        character_context: Optional[str] = None,
         relationship_text: Optional[str] = None,
         persistent_memory_text: Optional[str] = None,
         session_summary: Optional[str] = None,
@@ -26,8 +27,9 @@ class ContextBuilder:
     ) -> list[dict[str, str]]:
         """Build messages without mutating caller data or changing mode instructions.
 
-        System-layer order: persona -> relationship -> explicit long-term facts ->
-        session summary -> retrieved session evidence -> mode/tool-specific notes.
+        System-layer order: persona -> structured Character Core -> relationship ->
+        explicit long-term facts -> session summary -> retrieved evidence ->
+        mode/tool-specific notes.
         Recent visible dialogue follows, and the current request is always last.
         """
         base = str(system_prompt or "").strip()
@@ -36,6 +38,7 @@ class ContextBuilder:
 
         system_sections = [base]
         for section in (
+            character_context,
             relationship_text,
             persistent_memory_text,
             session_summary,

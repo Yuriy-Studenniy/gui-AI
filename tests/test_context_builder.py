@@ -56,6 +56,18 @@ class ContextBuilderTests(unittest.TestCase):
             {"role": "assistant", "content": "Visible answer"},
         ])
 
+    def test_character_core_layer_is_between_persona_and_relationship(self):
+        messages = ContextBuilder.build_messages(
+            "PERSONA",
+            character_context="CHARACTER",
+            relationship_text="RELATIONSHIP",
+            persistent_memory_text="FACTS",
+        )
+        self.assertEqual(
+            messages[0]["content"].split("\\n\\n"),
+            ["PERSONA", "CHARACTER", "RELATIONSHIP", "FACTS"],
+        )
+
     def test_current_request_is_last(self):
         messages = ContextBuilder.build_messages(
             "PERSONA",
