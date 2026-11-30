@@ -2186,15 +2186,17 @@ def _submit_personal_experience_observation(observation):
 
 
 def _recent_user_retrieval_query(recent_messages, fallback: str = "") -> str:
-    """Use recent user-authored topic text for memory lookup in autonomous modes."""
+    """Combine recent user topic with the current autonomous event/situation."""
     user_texts = [
         str(item.get("content") or "").strip()
         for item in (recent_messages or [])
         if item.get("role") == "user" and str(item.get("content") or "").strip()
     ]
-    if user_texts:
-        return " ".join(user_texts[-2:])[:1200]
-    return str(fallback or "")[:1200]
+    parts = user_texts[-2:]
+    current_situation = str(fallback or "").strip()
+    if current_situation:
+        parts.append(current_situation)
+    return " ".join(parts)[:1200]
 
 
 def _record_session_event(
