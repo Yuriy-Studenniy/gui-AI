@@ -216,3 +216,10 @@ Minecraft bridge GET /state передаёт online players и стабильн�
 Каждый batch arrivals порождает одно normalized ExperienceObservation и один вызов ExperienceReviewer. При ambiguous identity event не привязывается к candidate entities, поэтому их relationship profiles/истории не утекут в контекст. Затем V получает отдельную реакцию через общий Context Builder с current namespace и объяснением статуса распознавания.
 
 Пока нет автоматического подтверждения личности после уточняющего ответа пользователя. Когда пользователь объяснит, что ник принадлежит конкретному знакомому, следующий отдельный шаг — явная, evidence-backed операция подтверждения/добавления глобального имени и связи псевдонимов. Не склеивать записи только на основании похожего имени.
+
+
+## 12. Подтверждение личности после уточнения
+
+Добавлены explicit API PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confirm_entity_identity(). Они принимают подтверждённое canonical name, provenance user_report/manual и source_ref; сохраняют старые псевдонимы, могут перевести наблюдавшиеся никнеймы в глобальные aliases и добавляют entity_identity_history. Идентификаторы сущностей не сливаются автоматически; коллизии становятся ambiguous.
+
+Этот API готов как безопасный нижний слой, но пока не вызывается автоматически после ответа пользователя. Следующий шаг — ограниченный pending-identity reviewer: он должен отличать прямое подтверждение («Raven — это Алексей») от случайного упоминания Алексея и только при достаточной ясности вызывать confirm_entity_identity().
