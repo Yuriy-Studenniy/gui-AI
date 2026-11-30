@@ -69,12 +69,12 @@ class IdentityConfirmationReviewer:
         if cls.CUES.search(text):
             return True
         # A short reply after one recent identity question is plausibly an answer.
-        if len(pending) == 1 and len(text) <= 100:
+        if len(pending) == 1 and len(text) <= 100 and pending[0].get("question_asked_at"):
             try:
-                created = datetime.fromisoformat(str(pending[0].get("created_at") or ""))
-                if created.tzinfo is None:
-                    created = created.replace(tzinfo=timezone.utc)
-                age_seconds = (datetime.now(timezone.utc) - created).total_seconds()
+                asked_at = datetime.fromisoformat(str(pending[0].get("question_asked_at") or ""))
+                if asked_at.tzinfo is None:
+                    asked_at = asked_at.replace(tzinfo=timezone.utc)
+                age_seconds = (datetime.now(timezone.utc) - asked_at).total_seconds()
                 return 0 <= age_seconds <= 600
             except (TypeError, ValueError):
                 return False
