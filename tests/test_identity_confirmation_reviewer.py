@@ -102,6 +102,25 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
         result = reviewer.review("Raven — это Алексей", self.pending)
         self.assertFalse(result.confirmed)
 
+    def test_reviewer_cannot_invent_a_name_absent_from_user_message(self):
+        reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
+            "confirmed": True, "pending_id": "pending-raven",
+            "canonical_name": "Алексей Иванов", "aliases": [],
+            "confidence": .99, "rationale": "Модель догадалась по контексту.",
+        })
+        with self.assertRaises(ValueError):
+            reviewer.review("Raven — это он", self.pending)
+
+    def test_reviewer_keeps_only_aliases_explicitly_written_by_user(self):
+        reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
+            "confirmed": True, "pending_id": "pending-raven",
+            "canonical_name": "Алексей", "aliases": ["Лёха", "Неподтверждённый Discord ID"],
+            "confidence": .99, "rationale": "Пользователь назвал Алексея и Лёху.",
+        })
+        result = reviewer.review("Raven — это Алексей, его зовут Лёха.", self.pending)
+        self.assertTrue(result.confirmed)
+        self.assertEqual(result.aliases, ("Лёха",))
+
     def test_invalid_confirmation_payload_is_rejected(self):
         reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
             "confirmed": "yes", "pending_id": "pending-raven",
