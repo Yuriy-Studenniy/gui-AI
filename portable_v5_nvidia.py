@@ -3,6 +3,7 @@ import tkinter as tk
 import threading
 import queue
 import time
+import uuid
 import os
 import base64
 import shutil
@@ -31,6 +32,7 @@ from context_builder import ContextBuilder
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
 from experience_reviewer import ExperienceReviewer
+from identity_confirmation_reviewer import IdentityConfirmationReviewer
 from presence_tracker import PresenceTracker
 from minecraft_presence_adapter import prepare_minecraft_presence_observation
 try:
@@ -2047,6 +2049,7 @@ def _build_shared_context_messages(
     retrieved_memory=None,
     retrieval_query: str = "",
     retrieval_namespace: str = "",
+    process_pending_identity_answer: bool = False,
     eligible_event_uids=None,
     excluded_message_uids=None,
     max_memory_facts: int = 3,
@@ -2105,6 +2108,9 @@ def _build_shared_context_messages(
                 excluded_message_uids=excluded_message_uids,
             )
 
+    if process_pending_identity_answer:
+        _review_pending_identity_answer(str(retrieval_query or user_prompt or ""))
+
     # Long-term personal experience is activated for every conversational mode.
     # An explicit retrieval query is preferred; otherwise use the current request.
     personal_memory_count = 0
@@ -2161,6 +2167,39 @@ def _build_shared_context_messages(
         recent_messages=recent_messages,
         user_prompt=user_prompt,
     )
+
+
+def _review_pending_identity_answer(user_message: str):
+    """Only inspect a user reply when unresolved person identities are pending."""
+    try:
+        pending = personal_experience_runtime.list_pending_identity_confirmations(limit=5)
+        if not pending or not IdentityConfirmationReviewer.should_review(user_message, pending):
+            return None
+        reviewer = IdentityConfirmationReviewer(
+            call_groq,
+            system_prompt=gui_settings.get("system_prompt", ""),
+            character_context=character_core.render_context,
+        )
+        decision = reviewer.review(user_message, pending)
+        if not decision.confirmed:
+            return None
+        result = personal_experience_runtime.confirm_pending_identity(
+            decision.pending_id,
+            decision.canonical_name,
+            aliases=decision.aliases,
+            confirmation_source="user_report",
+            source_ref="user-chat-reply:" + uuid.uuid4().hex,
+            confidence=decision.confidence,
+        )
+        if result.get("confirmed"):
+            print(
+                f"[IDENTITY] Подтверждена сущность {decision.pending_id[:8]} "
+                f"как «{decision.canonical_name}»; aliases={len(decision.aliases)}."
+            )
+        return result
+    except Exception as identity_error:
+        print(f"⚠️ Не удалось проверить уточнение личности: {type(identity_error).__name__}")
+        return None
 
 
 def _submit_personal_experience_observation(observation):
@@ -2461,6 +2500,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         session_summary=session_ctx,
         retrieved_memory=retrieved_memory,
         retrieval_query=text,
+        process_pending_identity_answer=True,
         additional_system_texts=[tool_policy],
     )
     system_content = messages[0]["content"]
