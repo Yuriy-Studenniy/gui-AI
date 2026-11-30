@@ -13,6 +13,7 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
                 "observed_alias": "Raven",
                 "namespace": "minecraft:server-a",
                 "created_at": datetime.now(timezone.utc).isoformat(),
+                "question_asked_at": datetime.now(timezone.utc).isoformat(),
             }
         ]
 
@@ -30,8 +31,14 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
         }]
         self.assertFalse(IdentityConfirmationReviewer.should_review("Алексей", two))
 
+    def test_short_reply_is_not_reviewed_before_v_asks_a_question(self):
+        unasked = [dict(self.pending[0], question_asked_at=None)]
+        self.assertFalse(IdentityConfirmationReviewer.should_review("Алексей", unasked))
+        # Explicit nickname-to-name mapping can still be evaluated without a prior question.
+        self.assertTrue(IdentityConfirmationReviewer.should_review("Raven — это Алексей", unasked))
+
     def test_old_pending_question_does_not_trigger_short_reply_review(self):
-        old = [dict(self.pending[0], created_at="2020-01-01T00:00:00+00:00")]
+        old = [dict(self.pending[0], question_asked_at="2020-01-01T00:00:00+00:00")]
         self.assertFalse(IdentityConfirmationReviewer.should_review("Алексей", old))
         self.assertTrue(IdentityConfirmationReviewer.should_review("Raven — это Алексей", old))
 
