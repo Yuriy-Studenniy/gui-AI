@@ -182,6 +182,56 @@ class PersonalMemoryStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.get_relationship_profile(game["entity_id"])
 
+    def test_identity_confirmation_preserves_old_nickname_and_adds_global_name(self):
+        person = self.store.register_entity(
+            "person", "Raven", namespace="minecraft:server-a",
+            metadata={"identity_status": "observed_unconfirmed"},
+        )
+        confirmed = self.store.confirm_entity_identity(
+            person["entity_id"], "Алексей Иванов",
+            aliases=["Лёха", "Alex"], confirmation_source="user_report",
+            source_ref="user-message-17", confidence=.98,
+        )
+        self.assertEqual(confirmed["canonical_name"], "Алексей Иванов")
+        self.assertEqual(confirmed["metadata"]["identity_status"], "confirmed")
+        self.assertEqual(confirmed["metadata"]["identity_confirmation_source"], "user_report")
+        self.assertEqual(self.store.resolve_entity_alias("Raven", namespace="discord")["status"], "matched")
+        self.assertEqual(self.store.resolve_entity_alias("Алексей Иванов")["status"], "matched")
+        self.assertEqual(self.store.resolve_entity_alias("Alex")["status"], "matched")
+        history = self.store.get_entity_identity_history(person["entity_id"])
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["old_canonical_name"], "Raven")
+        self.assertEqual(history[0]["new_canonical_name"], "Алексей Иванов")
+        self.assertEqual(history[0]["source_ref"], "user-message-17")
+
+    def test_identity_confirmation_never_merges_name_collision(self):
+        first = self.store.register_entity(
+            "person", "Raven", namespace="minecraft:server-a",
+            metadata={"identity_status": "observed_unconfirmed"},
+        )
+        second = self.store.register_entity("person", "Алексей Иванов", aliases=["Alex"])
+        self.store.confirm_entity_identity(
+            first["entity_id"], "Алексей Иванов",
+            confirmation_source="user_report", source_ref="user-message-21",
+        )
+        result = self.store.resolve_entity_alias("Алексей Иванов")
+        self.assertEqual(result["status"], "ambiguous")
+        self.assertEqual(
+            {item["entity_id"] for item in result["candidates"]},
+            {first["entity_id"], second["entity_id"]},
+        )
+        self.assertNotEqual(first["entity_id"], second["entity_id"])
+
+    def test_identity_confirmation_requires_person_and_trusted_source_type(self):
+        game = self.store.register_entity("game", "Deep Rock Galactic")
+        person = self.store.register_entity("person", "Raven")
+        with self.assertRaises(ValueError):
+            self.store.confirm_entity_identity(
+                game["entity_id"], "Игрок", confirmation_source="user_report")
+        with self.assertRaises(ValueError):
+            self.store.confirm_entity_identity(
+                person["entity_id"], "Алексей", confirmation_source="model_inference")
+
     def test_invalid_confidence_and_unknown_entity_are_rejected(self):
         with self.assertRaises(ValueError):
             self.store.register_entity("person", "Тест", confidence=1.5)
