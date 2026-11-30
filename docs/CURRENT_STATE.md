@@ -384,3 +384,21 @@ MemoryActivation возвращает relationship profile только для �
 Новые тесты по relationship profile добавлены к трём существующим test-файлам. Также добавлено шесть тестов ExperienceReviewer. Итого новые personal-experience test suites содержат **60 unit-тестов**: store 15, activation 18, engine 15, runtime 6, reviewer 6. Workflow компилирует personal_memory_store.py, memory_activation.py, experience_engine.py, experience_reviewer.py, personal_experience_runtime.py и portable_v5_nvidia.py.
 
 **Проверка:** исходники и workflow проверены через GitHub; новый CI run и Windows runtime пока не подтверждены. В частности, требуется прогнать обычный чат без personal_experience.sqlite3, затем создать тестовую базу, зарегистрировать знакомого человека и проверить, что профиль появляется в следующем контексте. Автоматический сбор событий адаптерами ещё не включён.
+
+
+## 24. Minecraft participant-presence adapter
+
+Добавлен первый live event adapter поверх существующего Minecraft HTTP bridge:
+- mc_bot.js расширяет GET /state полями server_namespace и players; каждый игрок передаётся по отображаемому нику, при наличии позиции и дистанции. Платформенный ID не используется как ключ личности.
+- mc_bridge.py добавляет игроков и namespace в текстовое описание текущего Minecraft-мира и кэширует namespace последнего ответа mc_state().
+- PresenceTracker сравнивает последовательные снимки игроков отдельно по namespace и выдаёт только переход absent -> present. Пока V говорит/слушает/занята, watcher продолжает наблюдение, но реакция ставится в очередь. Возврат после ухода считается новым появлением.
+- При нескольких почти одновременных появлениях имена объединяются в одну очередь на сервер; глобальный auto-trigger cooldown ограничивает частоту реакций.
+- minecraft_presence_adapter.py разрешает ник в текущем server namespace. При отсутствии scoped match проверяется уникальное exact match по всем пространствам имён; единственное совпадение может быть связано с человеком, коллизия остаётся ambiguous.
+- Новый ник регистрируется как person entity со статусом observed_unconfirmed и со scoped alias. Это только наблюдавшееся обозначение; V не притворяется, что уже знает человека.
+- Для однозначно разрешённых участников создаётся ExperienceObservation participant_presence, который идёт в ExperienceReviewer -> ExperienceEngine. V может отклонить событие, записать эпизод и/или предложить независимые изменения отношений.
+- После review V получает отдельный контекст с результатами разрешения никнеймов и общей MemoryActivation, затем естественно реагирует на появление игроков.
+- Ambiguous nickname не связывается ни с одним кандидатом; MemoryActivation также не загружает историю кандидатов при ambiguous alias.
+
+Добавлены tests/test_minecraft_presence_adapter.py (6 тестов) и tests/test_minecraft_context.py (5 тестов); tests/test_presence_tracker.py содержит 6 тестов. Итого новые personal-experience и Minecraft test suites содержат 78 тестов. Workflow дополнен node --check mc_bot.js и py_compile новых модулей/portable_v5_nvidia.py.
+
+Ограничения: пока подключено только событие появления/возвращения игрока. Нет подтверждения/объединения личности после ответа пользователя, событий ухода, полноценного игрового progress/event stream и voice/GUI/Discord adapters. На момент записи статический diff проверен через GitHub; выполнение GitHub Actions и Windows/Minecraft runtime ещё не подтверждены.
