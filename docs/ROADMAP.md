@@ -235,3 +235,14 @@ V способна самостоятельно выполнить ограни�
 - Диагностика контекста добавляет счётчик personal memories=N.
 
 Это пока read-through: приложение не записывает observations в постоянную БД. Reviewer/ExperienceEngine integration и реальные event sources остаются следующим кодовым этапом. Требуется Windows runtime проверка с заранее подготовленной тестовой SQLite-базой и без неё (отсутствие файла должно быть нейтральным).
+
+
+## Подэтап 6.4. V-reviewed relationship profiles
+
+- В PersonalMemoryStore добавлены независимые familiarity, trust, respect, sympathy, irritation и closeness.
+- Каждое изменение привязано к person entity и исходному event; хранится отдельная история evidence.
+- ExperienceEngine валидирует, что reviewer меняет только участника текущего события, а повтор одного event/dimension не меняет профиль второй раз.
+- MemoryActivation добавляет relationship profile к контексту при однозначном распознавании человека; ambiguous alias не раскрывает отношения кандидатов.
+- ExperienceReviewer получает прежний профиль и предлагает только обоснованные независимые изменения.
+
+Остаётся Windows runtime проверка с реальной SQLite-базой и живой моделью. До подключения реальных адаптеров никаких автоматических relationship updates в приложении не происходит.
