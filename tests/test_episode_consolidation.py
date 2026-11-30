@@ -118,6 +118,21 @@ class EpisodeConsolidationTests(unittest.TestCase):
         self.assertTrue(consolidator.consolidate_now())
         self.assertEqual(self.memory.stats()["episodes"], 1)
 
+    def test_status_reports_message_threshold_and_episode_count(self):
+        self._add_messages(6)
+        consolidator = SessionEpisodeConsolidator(
+            self.memory,
+            lambda prompt: '{"include": false, "title": "", "summary": "", "tags": []}',
+            min_messages=12,
+        )
+
+        state = consolidator.status()
+        self.assertEqual(state["visible_messages"], 6)
+        self.assertEqual(state["pending_messages"], 6)
+        self.assertEqual(state["min_messages"], 12)
+        self.assertEqual(state["episodes"], 0)
+        self.assertFalse(state["running"])
+
     def test_old_session_result_is_discarded(self):
         self._add_messages()
         response = json.dumps({

@@ -273,6 +273,10 @@ episode_consolidator = SessionEpisodeConsolidator(
     min_messages=12,
     max_messages=20,
 )
+print(
+    "[EPISODE] Консолидация готова: порог 12 новых видимых сообщений, "
+    "партия до 20 сообщений; хранилище SQLite :memory:."
+)
 _chat_history_lock = threading.RLock()
 
 
@@ -1124,12 +1128,11 @@ def maybe_update_session():
     ).start()
 
     # Build a separate, source-linked episode only after enough new dialogue.
-    # This runs in its own daemon worker and never writes to persistent memory.
+    # The consolidator itself prints threshold, request, result and failure diagnostics.
     try:
-        if episode_consolidator.maybe_start():
-            print("🧩 Запущена консолидация эпизода сессии")
+        episode_consolidator.maybe_start()
     except Exception as episode_error:
-        print(f"⚠️ Не удалось запустить консолидацию эпизода: {episode_error}")
+        print(f"[EPISODE] Не удалось проверить запуск консолидации: {episode_error}")
 
 def _is_valid_fact(fact: str) -> bool:
     """Жёсткая валидация факта перед сохранением"""
@@ -1959,6 +1962,7 @@ def format_retrieved_memories(
         print(f"⚠️ Ошибка поиска эпизодов Session Memory: {episode_error}")
         episode_hits = []
 
+    injected_episode_count = 0
     for episode in episode_hits:
         source_uids = [
             str(uid) for uid in episode.get("source_message_uids", [])
@@ -1976,6 +1980,7 @@ def format_retrieved_memories(
             f"- Эпизод сессии [{episode.get('started_at') or episode.get('created_at', '')}] "
             f"{title}{tag_text}: {summary[:1000]}"
         )
+        injected_episode_count += 1
 
         for source_uid in source_uids[:2]:
             if source_uid in expanded_by_uid:
@@ -2001,6 +2006,11 @@ def format_retrieved_memories(
                     f"- [{source_message.get('created_at', '')}] "
                     f"Исходное сообщение эпизода, {speaker}: {content}"
                 )
+
+    if injected_episode_count:
+        print(f"[EPISODE] Retrieval: в контекст добавлено эпизодов: {injected_episode_count}.")
+    elif episode_hits:
+        print(f"[EPISODE] Retrieval: найдено эпизодов: {len(episode_hits)}, но их исходные сообщения недоступны/исключены.")
 
     if not lines:
         return ""

@@ -140,6 +140,31 @@ class SessionEpisodeConsolidator:
         with self._lock:
             return self._last_processed_message_id
 
+    def status(self) -> Dict[str, Any]:
+        """Return non-sensitive counters useful for runtime diagnostics."""
+        with self._lock:
+            current_session = self._memory.session_id
+            if current_session != self._session_id:
+                self._generation += 1
+                self._session_id = current_session
+                self._last_processed_message_id = 0
+                self._running = False
+            messages = self._memory.snapshot_messages(visible_only=True)
+            pending = sum(
+                1 for item in messages
+                if int(item.get("id") or 0) > self._last_processed_message_id
+            )
+            stats = self._memory.stats()
+            return {
+                "visible_messages": len(messages),
+                "pending_messages": pending,
+                "episodes": int(stats.get("episodes", 0)),
+                "min_messages": self._min_messages,
+                "max_messages": self._max_messages,
+                "running": self._running,
+                "last_processed_message_id": self._last_processed_message_id,
+            }
+
     def reset(self) -> None:
         """Invalidate in-flight work and start the new session from its first message."""
         with self._lock:
@@ -182,7 +207,23 @@ class SessionEpisodeConsolidator:
         """Start a background consolidation when enough unprocessed dialogue exists."""
         batch = self._claim_batch()
         if batch is None:
+            state = self.status()
+            if state["running"]:
+                print(
+                    f"[EPISODE] Уже выполняется; ожидают "
+                    f"{state['pending_messages']} сообщений."
+                )
+            elif state["pending_messages"]:
+                print(
+                    f"[EPISODE] Ожидание порога: "
+                    f"{state['pending_messages']}/{state['min_messages']} "
+                    f"новых сообщений; эпизодов: {state['episodes']}."
+                )
             return False
+        print(
+            f"[EPISODE] Порог достигнут: {len(batch['messages'])} сообщений "
+            f"(ID {batch['first_id']}–{batch['last_id']}); отправляю запрос модели."
+        )
         worker = threading.Thread(
             target=self._run_background,
             args=(batch,),
@@ -191,8 +232,10 @@ class SessionEpisodeConsolidator:
         )
         try:
             worker.start()
+            print("[EPISODE] Фоновый поток запущен.")
             return True
-        except Exception:
+        except Exception as error:
+            print(f"[EPISODE] Не удалось запустить поток: {error}")
             self._release_failed(batch)
             return False
 
@@ -222,14 +265,20 @@ class SessionEpisodeConsolidator:
 
     def _process_batch(self, batch: Dict[str, Any]) -> bool:
         messages = batch["messages"]
+        print(
+            f"[EPISODE] Запрос сводки: {len(messages)} сообщений, "
+            f"примерно {sum(len(str(m.get('content') or '')) for m in messages)} символов."
+        )
         try:
             raw = self._summarize(build_episode_prompt(messages))
+            print(f"[EPISODE] Ответ модели получен: {len(str(raw or ''))} символов.")
             parsed = parse_episode_response(raw)
             if parsed is None:
-                raise ValueError("Episode summary was empty or failed validation")
+                raise ValueError("Ответ пустой или не прошёл проверку JSON/полей")
 
             with self._lock:
                 if not self._is_current(batch):
+                    print("[EPISODE] Результат отброшен: сессия уже изменилась.")
                     return False
 
                 if parsed["include"]:
@@ -251,12 +300,22 @@ class SessionEpisodeConsolidator:
                             f"{batch['first_id']}:{batch['last_id']}"
                         ),
                     )
+                    print(
+                        f"[EPISODE] СОЗДАН: «{parsed['title']}»; "
+                        f"источников: {len(source_uids)}; "
+                        f"в сессии эпизодов: {self._memory.stats()['episodes']}."
+                    )
+                else:
+                    print(
+                        f"[EPISODE] Модель решила пропустить фрагмент "
+                        f"({len(messages)} сообщений): недостаточно содержательного материала."
+                    )
 
                 self._last_processed_message_id = batch["last_id"]
                 self._running = False
                 return True
         except Exception as error:
-            print(f"⚠️ Не удалось собрать эпизод сессии: {error}")
+            print(f"[EPISODE] ОШИБКА: {error}")
             self._release_failed(batch)
             return False
 
