@@ -10,7 +10,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional, Sequence
 
-from personal_memory_store import EVENT_SOURCES, MEMORY_TYPES, PersonalMemoryStore, _score
+from personal_memory_store import EVENT_SOURCES, MEMORY_TYPES, RELATIONSHIP_DIMENSIONS, PersonalMemoryStore, _score
 
 
 EXCLUDED_CONTEXT_FLAGS = frozenset({"test", "roleplay", "hypothetical", "quoted"})
@@ -52,6 +52,7 @@ class ExperienceReviewRequest:
     related_events: tuple[Mapping[str, Any], ...]
     related_memories: tuple[Mapping[str, Any], ...]
     signal_score: float
+    related_relationships: tuple[Mapping[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,7 @@ class ExperienceJudgement:
     significance: float = 0.0
     tags: tuple[str, ...] = ()
     rationale: str = ""
+    relationship_updates: tuple[Mapping[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ class ExperienceProcessResult:
     event: Optional[Mapping[str, Any]] = None
     memory: Optional[Mapping[str, Any]] = None
     related_event_count: int = 0
+    relationship_updates: tuple[Mapping[str, Any], ...] = ()
 
 
 class ExperienceEngine:
@@ -116,6 +119,7 @@ class ExperienceEngine:
                 significance=raw.get("significance", 0.0),
                 tags=tuple(raw.get("tags") or ()),
                 rationale=str(raw.get("rationale") or ""),
+                relationship_updates=tuple(raw.get("relationship_updates") or ()),
             )
         else:
             raise TypeError("Reviewer must return a judgement, mapping, or None")
@@ -132,6 +136,33 @@ class ExperienceEngine:
                 _score(decision.confidence, "confidence")
             if not isinstance(decision.tags, (tuple, list)):
                 raise ValueError("Memory tags must be a sequence")
+
+        if not isinstance(decision.relationship_updates, (tuple, list)):
+            raise ValueError("relationship_updates must be an array")
+        allowed_entities = set()
+        for item in observation.entities:
+            if isinstance(item, Mapping):
+                allowed_entities.add(str(item.get("entity_id") or "").strip())
+            else:
+                allowed_entities.add(str(item or "").strip())
+        for update in decision.relationship_updates:
+            if not isinstance(update, Mapping):
+                raise ValueError("Each relationship update must be an object")
+            entity_id = str(update.get("entity_id") or "").strip()
+            dimension = str(update.get("dimension") or "").strip().casefold()
+            if not entity_id or entity_id not in allowed_entities:
+                raise ValueError("Relationship update must target an entity in this observation")
+            if dimension not in RELATIONSHIP_DIMENSIONS:
+                raise ValueError("Unsupported relationship dimension")
+            try:
+                delta = float(update.get("delta"))
+            except (TypeError, ValueError) as error:
+                raise ValueError("Relationship delta must be a number") from error
+            if not __import__("math").isfinite(delta) or not -0.2 <= delta <= 0.2:
+                raise ValueError("Relationship delta must be finite and in [-0.2, 0.2]")
+            if dimension == "familiarity" and delta < 0:
+                raise ValueError("Familiarity cannot decrease through an experience update")
+            _score(update.get("confidence", 0.0), "relationship confidence")
         return decision
 
     def process(self, observation: ExperienceObservation) -> ExperienceProcessResult:
@@ -180,7 +211,17 @@ class ExperienceEngine:
             )
         related = self.store.list_events(entity_ids=entity_ids, limit=self.related_event_limit) if entity_ids else []
         related_memories = self.store.list_memories(entity_ids=entity_ids, limit=self.related_event_limit) if entity_ids else []
-        request = ExperienceReviewRequest(observation, tuple(related), tuple(related_memories), signal)
+        related_relationships = []
+        for entity_id in entity_ids:
+            entity = self.store.get_entity(entity_id)
+            if entity and entity.get("entity_type") == "person":
+                profile = self.store.get_relationship_profile(entity_id)
+                if profile:
+                    related_relationships.append(profile)
+        request = ExperienceReviewRequest(
+            observation, tuple(related), tuple(related_memories), signal,
+            tuple(related_relationships)
+        )
         try:
             raw_decision = self.reviewer(request)
             decision = self._normalise_judgement(raw_decision, observation)
@@ -193,11 +234,19 @@ class ExperienceEngine:
                 "review_pending", "reviewer did not return a decision", signal,
                 related_event_count=len(related)
             )
-        if not decision.keep_event and not decision.create_memory:
+        if not decision.keep_event and not decision.create_memory and not decision.relationship_updates:
             return ExperienceProcessResult(
                 "rejected_by_reviewer", decision.rationale or "V decided not to retain this experience",
                 signal, related_event_count=len(related)
             )
+        for update in decision.relationship_updates:
+            entity = self.store.get_entity(str(update.get("entity_id") or ""))
+            if entity is None or entity.get("entity_type") != "person":
+                return ExperienceProcessResult(
+                    "invalid_relationship_target",
+                    "relationship updates are allowed only for known person entities",
+                    signal, related_event_count=len(related)
+                )
 
         event_id = observation.event_id or uuid.uuid4().hex
         event = self.store.record_event(
@@ -207,10 +256,22 @@ class ExperienceEngine:
             confidence=observed_confidence, observed_at=observation.observed_at or None,
             event_id=event_id, entities=observation.entities,
         )
+        applied_relationships = []
+        for update in decision.relationship_updates:
+            applied_relationships.append(self.store.apply_relationship_update(
+                str(update["entity_id"]),
+                str(update["dimension"]),
+                float(update["delta"]),
+                confidence=float(update.get("confidence", 0.0)),
+                source_event_id=event_id,
+                rationale=str(update.get("rationale") or decision.rationale),
+            ))
         if not decision.create_memory:
+            status = "relationship_updated" if applied_relationships else "event_recorded"
             return ExperienceProcessResult(
-                "event_recorded", decision.rationale or "event retained without a curated memory",
-                signal, event=event, related_event_count=len(related)
+                status, decision.rationale or "event retained without a curated memory",
+                signal, event=event, related_event_count=len(related),
+                relationship_updates=tuple(applied_relationships)
             )
 
         memory_confidence = observed_confidence
@@ -223,7 +284,8 @@ class ExperienceEngine:
         if existing is not None:
             return ExperienceProcessResult(
                 "duplicate_memory", "this event already produced the same curated memory",
-                signal, event=event, memory=existing, related_event_count=len(related)
+                signal, event=event, memory=existing, related_event_count=len(related),
+                relationship_updates=tuple(applied_relationships)
             )
         memory = self.store.create_memory(
             decision.memory_type, decision.title, decision.summary, decision.content,
@@ -236,5 +298,6 @@ class ExperienceEngine:
         )
         return ExperienceProcessResult(
             "memory_created", decision.rationale or "V selected this experience for personal memory",
-            signal, event=event, memory=memory, related_event_count=len(related)
+            signal, event=event, memory=memory, related_event_count=len(related),
+            relationship_updates=tuple(applied_relationships)
         )
