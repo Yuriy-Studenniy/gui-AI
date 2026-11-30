@@ -162,6 +162,15 @@ class PersonalMemoryStore:
                     confirmation_source TEXT NOT NULL, source_ref TEXT NOT NULL DEFAULT '',
                     confidence REAL NOT NULL, aliases_json TEXT NOT NULL DEFAULT '[]',
                     changed_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS pending_identity_confirmations(
+                    pending_id TEXT PRIMARY KEY,
+                    entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                    observed_alias TEXT NOT NULL, normalized_alias TEXT NOT NULL,
+                    namespace TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                    resolved_at TEXT, source_ref TEXT NOT NULL DEFAULT '',
+                    UNIQUE(entity_id, normalized_alias, namespace));
             """)
             try:
                 self._db.executescript("""
@@ -572,6 +581,123 @@ class PersonalMemoryStore:
                     if len(rows) >= cap:
                         break
             return [self._memory_dict(row) for row in rows]
+
+    def queue_pending_identity_confirmation(
+        self, entity_id: str, observed_alias: str, *,
+        namespace: str = "", source_ref: str = "",
+    ) -> dict[str, Any]:
+        """Remember that V may need to ask who is behind an observed nickname."""
+        uid = str(entity_id or "").strip()
+        alias = _clean(observed_alias, 240)
+        normalized = _normalise_alias(alias)
+        scope = _clean(namespace, 240)
+        if not uid or not normalized:
+            raise ValueError("entity_id and observed_alias are required")
+        with self._lock:
+            self._ensure_open()
+            entity = self._db.execute(
+                "SELECT entity_type,metadata_json FROM entities WHERE entity_id=?",
+                (uid,),
+            ).fetchone()
+            if entity is None:
+                raise KeyError(f"Unknown entity: {uid}")
+            if entity["entity_type"] != "person":
+                raise ValueError("Only person entities can await identity confirmation")
+            metadata = json.loads(entity["metadata_json"] or "{}")
+            if metadata.get("identity_status") == "confirmed":
+                raise ValueError("A confirmed identity cannot be queued for confirmation")
+            now = _utc_now()
+            pending_id = uuid.uuid5(
+                uuid.NAMESPACE_URL, f"v-pending-identity:{uid}:{normalized}:{scope}"
+            ).hex
+            self._db.execute(
+                """INSERT OR IGNORE INTO pending_identity_confirmations
+                   (pending_id,entity_id,observed_alias,normalized_alias,namespace,status,
+                    created_at,updated_at,source_ref)
+                   VALUES(?,?,?,?,?,'pending',?,?,?)""",
+                (pending_id, uid, alias, normalized, scope, now, now, _clean(source_ref, 240)),
+            )
+            row = self._db.execute(
+                "SELECT * FROM pending_identity_confirmations WHERE pending_id=?",
+                (pending_id,),
+            ).fetchone()
+            self._db.commit()
+            return dict(row)
+
+    def list_pending_identity_confirmations(self, *, limit: int = 5) -> list[dict[str, Any]]:
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                """SELECT p.pending_id,p.entity_id,p.observed_alias,p.namespace,
+                          p.status,p.created_at,p.source_ref,e.canonical_name,e.metadata_json
+                   FROM pending_identity_confirmations p
+                   JOIN entities e ON e.entity_id=p.entity_id
+                   WHERE p.status='pending'
+                   ORDER BY p.created_at DESC,p.pending_id
+                   LIMIT ?""",
+                (max(1, min(int(limit), 20)),),
+            ).fetchall()
+            return [{
+                "pending_id": row["pending_id"],
+                "entity_id": row["entity_id"],
+                "observed_alias": row["observed_alias"],
+                "namespace": row["namespace"],
+                "status": row["status"],
+                "created_at": row["created_at"],
+                "source_ref": row["source_ref"],
+                "canonical_name": row["canonical_name"],
+                "metadata": json.loads(row["metadata_json"] or "{}"),
+            } for row in rows]
+
+    def confirm_pending_identity(
+        self, pending_id: str, canonical_name: str, *,
+        aliases: Optional[Iterable[str]] = None,
+        confirmation_source: str = "user_report",
+        source_ref: str = "",
+        confidence: float = 1.0,
+    ) -> dict[str, Any]:
+        pending_key = str(pending_id or "").strip()
+        with self._lock:
+            self._ensure_open()
+            row = self._db.execute(
+                "SELECT entity_id,status FROM pending_identity_confirmations WHERE pending_id=?",
+                (pending_key,),
+            ).fetchone()
+        if row is None:
+            raise KeyError(f"Unknown pending identity: {pending_key}")
+        if row["status"] != "pending":
+            return {"confirmed": False, "reason": "already_resolved", "pending_id": pending_key}
+        entity = self.confirm_entity_identity(
+            row["entity_id"], canonical_name, aliases=aliases,
+            confirmation_source=confirmation_source, source_ref=source_ref,
+            confidence=confidence,
+        )
+        now = _utc_now()
+        with self._lock:
+            self._ensure_open()
+            self._db.execute(
+                """UPDATE pending_identity_confirmations
+                   SET status='confirmed',updated_at=?,resolved_at=?,source_ref=?
+                   WHERE pending_id=? AND status='pending'""",
+                (now, now, _clean(source_ref, 240), pending_key),
+            )
+            self._db.commit()
+        return {
+            "confirmed": True, "pending_id": pending_key,
+            "entity": entity,
+        }
+
+    def dismiss_pending_identity_confirmation(self, pending_id: str, *, reason: str = "") -> bool:
+        with self._lock:
+            self._ensure_open()
+            cursor = self._db.execute(
+                """UPDATE pending_identity_confirmations
+                   SET status='dismissed',updated_at=?,resolved_at=?,source_ref=?
+                   WHERE pending_id=? AND status='pending'""",
+                (_utc_now(), _utc_now(), _clean(reason, 240), str(pending_id or "").strip()),
+            )
+            self._db.commit()
+            return cursor.rowcount > 0
 
     def confirm_entity_identity(
         self, entity_id: str, canonical_name: str, *,
