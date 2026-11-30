@@ -135,4 +135,4 @@
 
 ContextBuilder — чистая сборка: модуль не вызывает NVIDIA, не читает файлы и не исполняет действия. Он не заменяет mode-specific prompt, tool policy, tool executor или Memory Core. Служебные генерации рабочих сводок, эпизодов и извлечения постоянных фактов остаются за пределами conversational builder.
 
-CI run [46495364894](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46495364894) подтвердил компиляцию и 24 unit-теста. Windows runtime этой интеграции ожидает проверки.
+CI run [46495364894](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769) подтвердил компиляцию и 24 unit-теста. Windows runtime этой интеграции ожидает проверки.

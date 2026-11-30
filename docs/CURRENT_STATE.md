@@ -4,7 +4,7 @@
 **Репозиторий:** Yuriy-Studenniy/gui-AI  
 **Исходная проверенная ветка:** main
 **Активная рабочая ветка:** feature/unified-context-builder
-**Последний проверенный code/workflow commit:** 000566d2453e568fe6f6dcd123f777df5db1a0d1
+**Последний проверенный code/workflow commit:** c7cf9ad23d0300a0939438862aca9419cd9fb898
 **Пользовательская Windows-проверка:** подтверждены поиск старых сообщений, создание эпизода и последующее извлечение эпизода в контекст. Новая версия Unified Context Builder в Windows ещё не проверена.  
 **HEAD исходной main-ветки на момент первичного аудита:** d6027fafea067f4da4ee0105367a47f68e88720f  
 **Активный основной файл:** portable_v5_nvidia.py
@@ -237,9 +237,11 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 
 Служебные вызовы для рабочей сводки, эпизодической консолидации и извлечения постоянных фактов намеренно не используют conversational Context Builder: это аналитические операции, а не реплики одной из пользовательских/автономных ролей.
 
-**CI:** run [46495364894](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46495364894), commit `000566d2453e568fe6f6dcd123f777df5db1a0d1`: `py_compile` прошёл для `portable_v5_nvidia.py`, `session_memory.py`, `episode_consolidation.py`, `context_builder.py`; все 24 unit-теста прошли на Ubuntu/Python 3.11.
+**CI:** run [46495364894](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769), commit `c7cf9ad23d0300a0939438862aca9419cd9fb898`: `py_compile` прошёл для `portable_v5_nvidia.py`, `session_memory.py`, `episode_consolidation.py`, `context_builder.py`; все 24 unit-теста прошли на Ubuntu/Python 3.11.
 
 **Не подтверждено:** новая сборка контекста в живом Windows GUI, поведение голоса/автономных режимов и Minecraft после перехода на единый builder. Необходимо проверить их перед merge. `main` остаётся нетронутым.
+
+В commit `c7cf9ad23d0300a0939438862aca9419cd9fb898` добавлен безопасный runtime-лог `[CONTEXT]`: он показывает количества/наличие слоёв (история, отношения, факты, рабочая сводка, размер найденных воспоминаний, число mode/tool правил) без вывода текста переписки.
 
 ## 15. Следующий шаг
 

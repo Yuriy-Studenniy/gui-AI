@@ -177,4 +177,4 @@ GitHub Actions run `46479097521` успешно проверил синтакс�
 
 В `feature/unified-context-builder` добавлен `context_builder.py`. Он подключён к основному диалогу, автономным реакциям/речи и Minecraft hunger/danger/autonomy. Детали порядка слоёв и точек интеграции находятся в `docs/INTEGRATION_CONTRACT.md` и `docs/CURRENT_STATE.md`.
 
-CI run [46495364894](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46495364894) прошёл: компиляция четырёх модулей и 24 unit-теста успешны. Windows runtime этой ветки ещё требуется проверить. Основная ветка `main` не изменялась.
+CI run [46495364894](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769) прошёл: компиляция четырёх модулей и 24 unit-теста успешны. Windows runtime этой ветки ещё требуется проверить. Основная ветка `main` не изменялась.
