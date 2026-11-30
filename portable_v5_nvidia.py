@@ -28,6 +28,7 @@ from collections import deque
 from session_memory import SessionMemory
 from episode_consolidation import SessionEpisodeConsolidator
 from context_builder import ContextBuilder
+from character_core import CharacterCore
 try:
     import psutil
     _has_psutil = True
@@ -257,6 +258,7 @@ class SessionAwareQueue(queue.Queue):
 
 gui_queue = SessionAwareQueue()
 chat_history = SessionMemory()
+character_core = CharacterCore()
 
 
 def _summarize_session_episode(prompt: str) -> str:
@@ -555,6 +557,9 @@ def save_memory(facts: list):
 def clear_memory():
     global _memory_facts, _relationship
     _memory_facts.clear()
+    core = globals().get("character_core")
+    if core is not None:
+        core.reset_session_state()
     save_memory([])
     _relationship = load_relationship()  # сброс к дефолту
     save_relationship(_relationship)
@@ -2027,6 +2032,7 @@ def _build_shared_context_messages(
     recent_messages=None,
     recent_limit: int = 14,
     relationship_text=None,
+    character_context=None,
     persistent_memory_text=None,
     session_summary=None,
     retrieved_memory=None,
@@ -2051,6 +2057,13 @@ def _build_shared_context_messages(
 
     if relationship_text is None:
         relationship_text = format_relationship_for_prompt()
+    if character_context is None:
+        try:
+            character_core.sync_relationship_state(_relationship)
+            character_context = character_core.render_context()
+        except Exception as character_error:
+            print(f"⚠️ Не удалось собрать Character Core: {character_error}")
+            character_context = ""
     if persistent_memory_text is None:
         persistent_memory_text = format_memory_for_prompt(
             _memory_facts,
@@ -2095,6 +2108,7 @@ def _build_shared_context_messages(
         print(
             "[CONTEXT] Собран общий контекст: "
             f"recent={recent_count}; "
+            f"character=yes/{len(character_core.get_claims())} claims; "
             f"relationship={'yes' if relationship_text else 'no'}; "
             f"facts={'yes' if persistent_memory_text else 'no'}; "
             f"session={'yes' if session_summary else 'no'}; "
@@ -2104,6 +2118,7 @@ def _build_shared_context_messages(
 
     return ContextBuilder.build_messages(
         system_prompt,
+        character_context=character_context,
         relationship_text=relationship_text,
         persistent_memory_text=persistent_memory_text,
         session_summary=session_summary,
@@ -5780,6 +5795,7 @@ class App(ctk.CTk):
         with _summary_lock:
             chat_history.clear()
             episode_consolidator.reset()
+            character_core.reset_session_state()
             _session_context = ""
             _msg_since_summary = 0
             _session_summary_request_id += 1
