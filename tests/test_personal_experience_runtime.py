@@ -70,6 +70,22 @@ class PersonalExperienceRuntimeTests(unittest.TestCase):
             "matched",
         )
 
+    def test_runtime_pending_identity_question_can_be_confirmed(self):
+        person = self.runtime.register_entity(
+            "person", "Raven", namespace="minecraft:server-a",
+            metadata={"identity_status": "observed_unconfirmed"},
+        )
+        pending = self.runtime.queue_pending_identity_confirmation(
+            person["entity_id"], "Raven", namespace="minecraft:server-a",
+        )
+        self.assertEqual(len(self.runtime.list_pending_identity_confirmations()), 1)
+        result = self.runtime.confirm_pending_identity(
+            pending["pending_id"], "Алексей",
+            confirmation_source="user_report", source_ref="reply-1", confidence=.96,
+        )
+        self.assertTrue(result["confirmed"])
+        self.assertEqual(self.runtime.list_pending_identity_confirmations(), [])
+
     def test_persistence_requires_explicit_reviewer(self):
         runtime = PersonalExperienceRuntime(self.path)
         with self.assertRaises(ValueError):
