@@ -185,8 +185,9 @@ class ExperienceEngineTests(unittest.TestCase):
             self.store,
             lambda request: ExperienceJudgement(keep_event=True),
         )
-        with self.assertRaises(KeyError):
-            engine.process(observation)
+        result = engine.process(observation)
+        self.assertEqual(result.status, "invalid_entity")
+        self.assertEqual(self.store.list_events(), [])
 
 
 if __name__ == "__main__":
