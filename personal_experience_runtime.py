@@ -55,6 +55,16 @@ class PersonalExperienceRuntime:
             self._activation = activation
             return activation
 
+    def resolve_entity_alias(self, alias: str, *, namespace: Optional[str] = None) -> dict:
+        """Resolve an observed name only when a configured database exists."""
+        activation = self._get_activation()
+        if activation is None or self._store is None:
+            return {"status": "unknown", "query": str(alias or ""), "candidates": []}
+        try:
+            return self._store.resolve_entity_alias(alias, namespace=namespace)
+        except Exception:
+            return {"status": "unknown", "query": str(alias or ""), "candidates": []}
+
     def activate(self, context: ActivationContext) -> Optional[MemoryActivationResult]:
         activation = self._get_activation()
         if activation is None:
