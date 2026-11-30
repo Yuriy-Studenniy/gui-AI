@@ -507,6 +507,23 @@ app.post('/command', async (req, res) => {
 })
 
 app.get('/state', (req, res) => {
+  const players = Object.keys(bot.players || {})
+    .filter(name => name && name !== bot.username)
+    .map(name => {
+      const player = bot.players[name]
+      const entity = player && player.entity
+      return {
+        name,
+        online: true,
+        pos: entity ? {
+          x: Math.floor(entity.position.x),
+          y: Math.floor(entity.position.y),
+          z: Math.floor(entity.position.z)
+        } : null,
+        distance: entity ? Math.floor(bot.entity.position.distanceTo(entity.position)) : null
+      }
+    })
+
   const entities = Object.values(bot.entities)
     .filter(e => e.type === 'mob' || e.type === 'player')
     .map(e => ({
@@ -540,6 +557,8 @@ app.get('/state', (req, res) => {
 
   res.json({
     connected: true,
+    server_namespace: `minecraft:${MC_HOST}:${MC_PORT}`,
+    players: players,
     health: Math.floor(bot.health),
     food: Math.floor(bot.food),
     pos: {
