@@ -1,0 +1,376 @@
+"""Structured identity and runtime state for V.
+
+This first Character Core is intentionally process-local. Stable identity is code
+profile data; beliefs/preferences/interests have provenance and confidence; the
+existing relationship.json remains the source of the legacy mood/energy snapshot.
+No data is written to disk by this module.
+"""
+from __future__ import annotations
+
+import math
+import threading
+import uuid
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
+
+
+CLAIM_KINDS = frozenset({"belief", "preference", "interest", "value"})
+CLAIM_STATUSES = frozenset({"active", "tentative", "contested", "retracted"})
+SOURCE_TYPES = frozenset({
+    "system_profile",
+    "explicit_self_statement",
+    "observed_behavior",
+    "inference",
+    "tool_result",
+    "manual",
+})
+
+_KIND_LABELS = {
+    "belief": "убеждение",
+    "preference": "предпочтение",
+    "interest": "интерес",
+    "value": "ценность",
+}
+_SOURCE_LABELS = {
+    "system_profile": "структурированный профиль",
+    "explicit_self_statement": "прямое высказывание V",
+    "observed_behavior": "наблюдаемое поведение",
+    "inference": "вывод",
+    "tool_result": "результат инструмента",
+    "manual": "ручная запись",
+}
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _clean_text(value: Any, *, limit: int = 500) -> str:
+    return " ".join(str(value or "").split()).strip()[:limit]
+
+
+@dataclass(frozen=True)
+class CharacterIdentity:
+    """Stable persona anchor, independent from mood and current conversation."""
+
+    character_id: str = "v"
+    name: str = "V"
+    pronouns: str = "женский род"
+    stable_traits: Tuple[str, ...] = (
+        "начитанная",
+        "остроумная",
+        "интеллигентная",
+        "язвительная",
+        "с чёрным юмором",
+    )
+    communication_style: Tuple[str, ...] = (
+        "резкая и саркастичная манера допустима, но не обязана проявляться в каждой реплике",
+        "ненормативная лексика используется естественно, а не механически",
+        "обычный диалог — живая речь без обязательного markdown",
+    )
+    operating_principles: Tuple[str, ...] = (
+        "можно иметь собственную позицию, спорить, отказывать и предлагать альтернативы",
+        "инициатива добровольна: молчание тоже допустимый выбор",
+        "не выдумывать собственные убеждения, предпочтения, воспоминания и опыт",
+        "отделять устойчивые черты от временного настроения и состояния",
+        "желание или решение не равнозначно полномочию выполнить внешнее действие",
+    )
+
+
+@dataclass
+class ClaimEvidence:
+    source_type: str
+    confidence: float
+    source_ref: str = ""
+    recorded_at: str = field(default_factory=_utc_now)
+
+
+@dataclass
+class CharacterClaim:
+    claim_id: str
+    kind: str
+    statement: str
+    status: str
+    evidence: List[ClaimEvidence]
+    created_at: str = field(default_factory=_utc_now)
+    updated_at: str = field(default_factory=_utc_now)
+
+    @property
+    def confidence(self) -> float:
+        """Expose the strongest individual evidence; never add scores together."""
+        return max((item.confidence for item in self.evidence), default=0.0)
+
+
+@dataclass
+class CharacterRuntimeState:
+    """Mutable state; mood/energy are mirrored from the existing relationship layer."""
+
+    mood: str = "neutral"
+    energy: int = 70
+    attention_topic: str = ""
+    active_motives: Tuple[str, ...] = ()
+    updated_at: str = field(default_factory=_utc_now)
+
+
+class CharacterCore:
+    """Own stable identity, sourced character claims and process-local runtime state.
+
+    The class deliberately has no file/database persistence. In this first stage,
+    claims and motives live only for the current process/session. The stable profile
+    is supplied by DEFAULT_CHARACTER_IDENTITY and is not learned from test dialogue.
+    """
+
+    def __init__(
+        self,
+        identity: CharacterIdentity = CharacterIdentity(),
+        *,
+        max_claims: int = 128,
+    ) -> None:
+        self.identity = identity
+        self.max_claims = max(1, min(int(max_claims), 1000))
+        self._claims: List[CharacterClaim] = []
+        self._state = CharacterRuntimeState()
+        self._lock = threading.RLock()
+
+    def sync_relationship_state(self, relationship: Optional[Mapping[str, Any]]) -> None:
+        """Mirror legacy mood/energy without taking ownership of relationship.json."""
+        if not isinstance(relationship, Mapping):
+            return
+        with self._lock:
+            mood = _clean_text(relationship.get("mood") or "neutral", limit=40).casefold()
+            try:
+                energy = int(relationship.get("energy", 70))
+            except (TypeError, ValueError):
+                energy = 70
+            self._state.mood = mood or "neutral"
+            self._state.energy = max(0, min(100, energy))
+            self._state.updated_at = _utc_now()
+
+    def set_attention_topic(self, topic: str) -> None:
+        """Set a session-local focus when a future planner has a concrete reason."""
+        cleaned = _clean_text(topic, limit=240)
+        with self._lock:
+            self._state.attention_topic = cleaned
+            self._state.updated_at = _utc_now()
+
+    def set_active_motives(self, motives: Iterable[str]) -> None:
+        """Replace current motives; no motives are inferred or persisted automatically."""
+        cleaned: List[str] = []
+        seen = set()
+        for motive in motives or ():
+            value = _clean_text(motive, limit=180)
+            key = value.casefold()
+            if value and key not in seen:
+                seen.add(key)
+                cleaned.append(value)
+            if len(cleaned) >= 5:
+                break
+        with self._lock:
+            self._state.active_motives = tuple(cleaned)
+            self._state.updated_at = _utc_now()
+
+    def record_claim(
+        self,
+        kind: str,
+        statement: str,
+        *,
+        source_type: str,
+        confidence: float,
+        source_ref: str = "",
+        status: str = "active",
+    ) -> Dict[str, Any]:
+        """Record a sourced belief/preference/interest/value without auto-learning.
+
+        Repeated equivalent statements merge evidence. Different or conflicting
+        statements remain separate so disagreement is never silently overwritten.
+        Evidence confidence values are not summed; the strongest individual source
+        is exposed as the claim confidence.
+        """
+        normalized_kind = str(kind or "").strip().casefold()
+        normalized_status = str(status or "").strip().casefold()
+        normalized_source = str(source_type or "").strip().casefold()
+        cleaned = _clean_text(statement, limit=500)
+        if normalized_kind not in CLAIM_KINDS:
+            raise ValueError(f"Unsupported character claim kind: {kind}")
+        if normalized_status not in CLAIM_STATUSES:
+            raise ValueError(f"Unsupported character claim status: {status}")
+        if normalized_source not in SOURCE_TYPES:
+            raise ValueError(f"Unsupported character claim source type: {source_type}")
+        if len(cleaned) < 3:
+            raise ValueError("Character claim statement is too short")
+        try:
+            score = float(confidence)
+        except (TypeError, ValueError) as error:
+            raise ValueError("Confidence must be a number in [0, 1]") from error
+        if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+            raise ValueError("Confidence must be a finite number in [0, 1]")
+
+        # Weak claims cannot silently enter the stable/active set.
+        if normalized_status == "active" and score < 0.6:
+            normalized_status = "tentative"
+
+        evidence = ClaimEvidence(
+            source_type=normalized_source,
+            confidence=score,
+            source_ref=_clean_text(source_ref, limit=160),
+        )
+        key = cleaned.casefold()
+
+        with self._lock:
+            for existing in self._claims:
+                if existing.kind == normalized_kind and existing.statement.casefold() == key:
+                    duplicate_source = any(
+                        item.source_type == evidence.source_type
+                        and item.source_ref == evidence.source_ref
+                        for item in existing.evidence
+                    )
+                    if not duplicate_source:
+                        existing.evidence.append(evidence)
+                        existing.updated_at = _utc_now()
+                    return self._claim_to_dict(existing)
+
+            if len(self._claims) >= self.max_claims:
+                raise OverflowError("Character claim capacity reached; no existing claim was removed")
+
+            claim = CharacterClaim(
+                claim_id=uuid.uuid4().hex,
+                kind=normalized_kind,
+                statement=cleaned,
+                status=normalized_status,
+                evidence=[evidence],
+            )
+            self._claims.append(claim)
+            return self._claim_to_dict(claim)
+
+    def set_claim_status(self, claim_id: str, status: str) -> bool:
+        normalized_status = str(status or "").strip().casefold()
+        if normalized_status not in CLAIM_STATUSES:
+            raise ValueError(f"Unsupported character claim status: {status}")
+        with self._lock:
+            for claim in self._claims:
+                if claim.claim_id == claim_id:
+                    claim.status = normalized_status
+                    claim.updated_at = _utc_now()
+                    return True
+        return False
+
+    def get_claims(
+        self,
+        *,
+        kind: Optional[str] = None,
+        include_retracted: bool = False,
+    ) -> List[Dict[str, Any]]:
+        normalized_kind = str(kind or "").strip().casefold() if kind else None
+        if normalized_kind and normalized_kind not in CLAIM_KINDS:
+            raise ValueError(f"Unsupported character claim kind: {kind}")
+        with self._lock:
+            return [
+                self._claim_to_dict(claim)
+                for claim in self._claims
+                if (normalized_kind is None or claim.kind == normalized_kind)
+                and (include_retracted or claim.status != "retracted")
+            ]
+
+    def render_context(
+        self,
+        *,
+        include_tentative: bool = False,
+        max_claims: int = 8,
+    ) -> str:
+        """Render a compact identity layer; relation/mood text remains a separate layer."""
+        with self._lock:
+            identity = self.identity
+            lines = [
+                f"Ядро идентичности: ты — {identity.name}; твоя стабильная идентичность не меняется от смены режима.",
+                f"Род/обращение: {identity.pronouns}.",
+            ]
+            if identity.stable_traits:
+                lines.append("Устойчивые черты: " + "; ".join(identity.stable_traits) + ".")
+            if identity.communication_style:
+                lines.append("Стиль общения: " + "; ".join(identity.communication_style) + ".")
+            if identity.operating_principles:
+                lines.append("Принципы поведения: " + "; ".join(identity.operating_principles) + ".")
+
+            if self._state.attention_topic:
+                lines.append(
+                    "Текущий фокус внимания (временный, не черта личности): "
+                    + self._state.attention_topic
+                    + "."
+                )
+            if self._state.active_motives:
+                lines.append(
+                    "Активные мотивы этой сессии (могут измениться): "
+                    + "; ".join(self._state.active_motives)
+                    + "."
+                )
+
+            eligible: List[CharacterClaim] = []
+            for claim in self._claims:
+                if claim.status == "retracted":
+                    continue
+                if claim.status == "tentative" and not include_tentative:
+                    continue
+                if claim.status == "active" and claim.confidence < 0.6:
+                    continue
+                if claim.status == "contested" and claim.confidence < 0.35:
+                    continue
+                eligible.append(claim)
+            eligible.sort(key=lambda item: (item.confidence, item.updated_at), reverse=True)
+            selected = eligible[:max(0, min(int(max_claims), 20))]
+
+            if selected:
+                lines.append(
+                    "Твои собственные убеждения, предпочтения, интересы и ценности — "
+                    "записи с происхождением и степенью уверенности, а не объективные факты:"
+                )
+                for claim in selected:
+                    status_label = {
+                        "active": "актуально",
+                        "tentative": "предположительно",
+                        "contested": "оспаривается",
+                        "retracted": "отозвано",
+                    }[claim.status]
+                    sources = []
+                    for item in claim.evidence:
+                        label = _SOURCE_LABELS.get(item.source_type, item.source_type)
+                        if label not in sources:
+                            sources.append(label)
+                    source_text = ", ".join(sources) or "источник не указан"
+                    lines.append(
+                        f"- [{_KIND_LABELS[claim.kind]}; {status_label}; "
+                        f"уверенность {claim.confidence:.2f}; источник: {source_text}] "
+                        f"{claim.statement}"
+                    )
+
+            return "\n".join(lines)
+
+    def get_snapshot(self) -> Dict[str, Any]:
+        with self._lock:
+            return {
+                "identity": asdict(self.identity),
+                "state": asdict(self._state),
+                "claims": [self._claim_to_dict(item) for item in self._claims],
+                "persistence": "process_memory_only",
+            }
+
+    def reset_session_state(self) -> None:
+        """Clear session-learned claims/focus without changing identity or legacy mood."""
+        with self._lock:
+            self._claims.clear()
+            self._state.attention_topic = ""
+            self._state.active_motives = ()
+            self._state.updated_at = _utc_now()
+
+    @staticmethod
+    def _claim_to_dict(claim: CharacterClaim) -> Dict[str, Any]:
+        return {
+            "claim_id": claim.claim_id,
+            "kind": claim.kind,
+            "statement": claim.statement,
+            "status": claim.status,
+            "confidence": claim.confidence,
+            "evidence": [asdict(item) for item in claim.evidence],
+            "created_at": claim.created_at,
+            "updated_at": claim.updated_at,
+        }
