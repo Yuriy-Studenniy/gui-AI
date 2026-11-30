@@ -38,8 +38,16 @@ def prepare_minecraft_presence_observation(
             resolved = runtime.resolve_entity_alias(name, namespace=scope)
             if resolved.get("status") == "unknown":
                 cross_environment = runtime.resolve_entity_alias(name)
-                if cross_environment.get("status") in ("matched", "ambiguous"):
+                if cross_environment.get("status") == "ambiguous":
                     resolved = cross_environment
+                elif cross_environment.get("status") == "matched":
+                    global_candidate = (cross_environment.get("candidates") or [{}])[0]
+                    global_metadata = global_candidate.get("metadata") or {}
+                    # A unique *observed nickname* is not proof of cross-platform
+                    # identity. Only confirmed people (or explicitly registered
+                    # legacy entities without an unconfirmed marker) can match.
+                    if global_metadata.get("identity_status") != "observed_unconfirmed":
+                        resolved = cross_environment
 
             if resolved.get("status") == "matched":
                 candidate = resolved["candidates"][0]
