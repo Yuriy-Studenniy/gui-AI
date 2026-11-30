@@ -611,10 +611,14 @@ class PersonalMemoryStore:
                 uuid.NAMESPACE_URL, f"v-pending-identity:{uid}:{normalized}:{scope}"
             ).hex
             self._db.execute(
-                """INSERT OR IGNORE INTO pending_identity_confirmations
+                """INSERT INTO pending_identity_confirmations
                    (pending_id,entity_id,observed_alias,normalized_alias,namespace,status,
                     created_at,updated_at,source_ref)
-                   VALUES(?,?,?,?,?,'pending',?,?,?)""",
+                   VALUES(?,?,?,?,?,'pending',?,?,?)
+                   ON CONFLICT(entity_id,normalized_alias,namespace) DO UPDATE SET
+                     observed_alias=excluded.observed_alias,
+                     status='pending',created_at=excluded.created_at,
+                     updated_at=excluded.updated_at,source_ref=excluded.source_ref""",
                 (pending_id, uid, alias, normalized, scope, now, now, _clean(source_ref, 240)),
             )
             row = self._db.execute(
