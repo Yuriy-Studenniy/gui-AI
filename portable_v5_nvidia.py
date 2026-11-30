@@ -1852,16 +1852,42 @@ def format_retrieved_memories(
         scored.append((score, int(item.get("id") or 0), item))
 
     scored.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
-    selected = [entry[2] for entry in scored[:max(1, min(int(limit), 8))]]
+    selected = [entry[2] for entry in scored[:max(1, min(int(limit), 4))]]
+
+    # A matching line alone is often insufficient: include nearby turns so V
+    # can recover the alternatives, question, and reasoning around a decision.
+    expanded_by_uid = {}
+    matched_uids = {item.get("message_uid") for item in selected}
+    for item in selected:
+        try:
+            window = chat_history.message_window(
+                item.get("message_uid"),
+                before=1,
+                after=2,
+            )
+        except Exception:
+            window = [item]
+        for message in window:
+            uid = message.get("message_uid")
+            if uid:
+                expanded_by_uid[uid] = message
+        if len(expanded_by_uid) >= 14:
+            break
+
+    expanded_messages = sorted(
+        expanded_by_uid.values(),
+        key=lambda item: int(item.get("id") or 0),
+    )[:14]
 
     lines = []
-    for item in selected:
+    for item in expanded_messages:
         speaker = "Пользователь" if item.get("role") == "user" else "V"
         timestamp = str(item.get("created_at") or "")
         content = str(item.get("content") or "").strip()
-        if len(content) > 1200:
-            content = content[:1200] + "…"
-        lines.append(f"- [{timestamp}] {speaker}: {content}")
+        if len(content) > 900:
+            content = content[:900] + "…"
+        marker = " [совпадение]" if item.get("message_uid") in matched_uids else ""
+        lines.append(f"- [{timestamp}] {speaker}{marker}: {content}")
 
     try:
         eligible_event_uids = set(eligible_event_uids or [])
