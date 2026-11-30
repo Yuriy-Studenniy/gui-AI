@@ -31,7 +31,6 @@ from context_builder import ContextBuilder
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
 from experience_reviewer import ExperienceReviewer
-from experience_engine import ExperienceObservation
 from presence_tracker import PresenceTracker
 from minecraft_presence_adapter import prepare_minecraft_presence_observation
 try:
