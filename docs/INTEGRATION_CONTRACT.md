@@ -136,3 +136,23 @@
 ContextBuilder — чистая сборка: модуль не вызывает NVIDIA, не читает файлы и не исполняет действия. Он не заменяет mode-specific prompt, tool policy, tool executor или Memory Core. Служебные генерации рабочих сводок, эпизодов и извлечения постоянных фактов остаются за пределами conversational builder.
 
 CI run [46496025769](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769) подтвердил компиляцию и 24 unit-теста. Windows runtime этой интеграции ожидает проверки.
+
+
+## 8. Character Core
+
+В ветке feature/character-core модуль character_core.py добавляет слой устойчивой идентичности и структурированных собственных claims в общий Context Builder.
+
+- CharacterIdentity задаёт имя, местоимения, устойчивые черты, стиль общения и операционные принципы.
+- CharacterClaim описывает belief/preference/interest/value и содержит статус, confidence и evidence: source type, source reference, recorded timestamp.
+- Допустимые статусы: active, tentative, contested, retracted. Новая active-запись с confidence ниже 0.6 автоматически становится tentative.
+- Повторная формулировка того же тезиса объединяет новые evidence; разные или противоречащие тезисы остаются отдельными claims. Confidence от разных источников не суммируется.
+- Mood/energy зеркалируются из legacy relationship layer. Character Core не пишет и не меняет relationship.json.
+- Фокус внимания и активные мотивы существуют как session-local поля; автоматическая постановка мотивов пока не реализована.
+
+Context Builder добавляет Character Core после mode-specific base persona и перед relationship/memory/session layers. У всех режимов единый Character Core, но Minecraft сохраняет свой system prompt и mode-specific instructions.
+
+**Persistence contract:** в первой версии профиль зашит как кодовая конфигурация; claims/focus/motives живут только в памяти процесса. Нет автоматического извлечения из сообщений и нет записи в JSON/SQLite. clear_chat() и существующий UI clear-memory flow очищают session claims, attention и motives, но не сбрасывают стабильный identity profile и текущее legacy mood/energy. API record_claim() пока не доступен модели как инструмент.
+
+Принципы provenance/confidence и сосуществования противоречивых утверждений адаптированы из Yuriy-Studenniy/gpt/docs/WORLD_MODEL_DESIGN.md. Код S.T.A.L.K.E.R. и его игровые data structures не переносились.
+
+CI run [46500867950](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46500867950): compile пяти модулей и 37 unit-тестов passed. Windows runtime новой интеграции ещё не выполнялся.
