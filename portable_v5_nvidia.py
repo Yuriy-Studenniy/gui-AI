@@ -5078,6 +5078,7 @@ class App(ctk.CTk):
                     user_prompt=prompt,
                     recent_messages=recent_messages,
                     retrieval_query=_recent_user_retrieval_query(recent_messages, ctx),
+                    retrieval_namespace=mc_bridge.mc_server_namespace(),
                     max_memory_facts=2,
                 )
                 text = call_groq(
@@ -5135,6 +5136,7 @@ class App(ctk.CTk):
                         user_prompt=prompt,
                         recent_messages=recent_messages,
                         retrieval_query=_recent_user_retrieval_query(recent_messages, ctx),
+                        retrieval_namespace=mc_bridge.mc_server_namespace(),
                         max_memory_facts=2,
                     )
                     text = call_groq(
@@ -5181,6 +5183,7 @@ class App(ctk.CTk):
                     user_prompt=prompt,
                     recent_messages=recent_messages,
                     retrieval_query=_recent_user_retrieval_query(recent_messages, ctx),
+                    retrieval_namespace=mc_bridge.mc_server_namespace(),
                     max_memory_facts=2,
                 )
                 text = call_groq(
