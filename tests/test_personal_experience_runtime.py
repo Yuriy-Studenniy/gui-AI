@@ -70,9 +70,7 @@ class PersonalExperienceRuntimeTests(unittest.TestCase):
         # Entity creation is also explicit and therefore intentionally creates the database.
         runtime._get_activation()
         self.assertFalse(os.path.exists(self.path))
-        store = PersonalMemoryStore(self.path)
-        person = store.register_entity("person", "Алексей", aliases=["Raven"])
-        store.close()
+        person = runtime.register_entity("person", "Алексей", aliases=["Raven"])
 
         observation = ExperienceObservation(
             event_type="shared_milestone",
