@@ -7,6 +7,7 @@ on:
     paths:
       - "session_memory.py"
       - "episode_consolidation.py"
+      - "context_builder.py"
       - "portable_v5_nvidia.py"
       - "tests/**"
       - ".github/workflows/session-memory-tests.yml"
@@ -16,6 +17,7 @@ on:
     paths:
       - "session_memory.py"
       - "episode_consolidation.py"
+      - "context_builder.py"
       - "tests/**"
       - ".github/workflows/session-memory-tests.yml"
 
@@ -32,7 +34,7 @@ jobs:
           python-version: "3.11"
 
       - name: Compile application and session-memory modules
-        run: python -m py_compile portable_v5_nvidia.py session_memory.py episode_consolidation.py
+        run: python -m py_compile portable_v5_nvidia.py session_memory.py episode_consolidation.py context_builder.py
 
       - name: Run Session Memory unit tests
         run: python -m unittest discover -s tests -v
