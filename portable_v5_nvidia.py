@@ -25,6 +25,7 @@ from PIL import Image, ImageEnhance
 import datetime
 import computer_controller
 from collections import deque
+from session_memory import SessionMemory
 try:
     import psutil
     _has_psutil = True
@@ -232,7 +233,7 @@ AUTO_CHANCE_SCREENSHOT = AUTO_SCREENSHOT_CHANCE
 # ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ
 # ═══════════════════════════════════════
 gui_queue = queue.Queue()
-chat_history = []
+chat_history = SessionMemory()
 _chat_history_lock = threading.RLock()
 model = None
 sample_rate = 48000
@@ -976,61 +977,91 @@ def decay_energy_on_idle():
 # ═══════════════════════════════════════
 _session_context = ""
 _msg_since_summary = 0
-_summary_lock = threading.Lock()
+_summary_lock = threading.RLock()
+_session_summary_request_id = 0
 
-def _update_session_context():
-    """Фоновое обновление контекста сессии. Вызывать в потоке."""
+
+def _update_session_context(session_id: str, request_id: int):
+    """Update the short working summary without overwriting a newer session."""
     global _session_context, _msg_since_summary
-    with _summary_lock:
-        if len(chat_history) < 4:
-            _session_context = ""
-            _msg_since_summary = 0
+
+    try:
+        if chat_history.session_id != session_id:
             return
-        
-        recent = chat_history[-6:]
-        dialog = ""
+
+        recent = chat_history[-12:]
+        if len(recent) < 4:
+            return
+
+        dialog_lines = []
         for msg in recent:
-            role = "Пользователь" if msg["role"] == "user" else "V"
-            dialog += f"{role}: {msg['content']}\n"
-        
-        prompt = f"""Проанализируй диалог и напиши КРАТКУЮ сводку (1-2 предложения) о текущем контексте разговора.
-Что обсуждается? Какое настроение у пользователя? Есть ли важные детали?
-Только факты, не добавляй ничего от себя. Не более 30 слов.
+            role = "Пользователь" if msg.get("role") == "user" else "V"
+            dialog_lines.append(f"{role}: {msg.get('content', '')}")
+        dialog = "\n".join(dialog_lines)
+
+        prompt = f"""Проанализируй последние сообщения как краткое рабочее состояние текущего разговора.
+Укажи текущую тему, незавершённый вопрос или активную задачу, если они есть.
+Сохраняй только явно подтверждённые детали. Не додумывай причины и факты.
+Не более 60 слов. Это обновляемая рабочая заметка, а не замена полной истории.
 
 Диалог:
 {dialog}
 
-Сводка:"""
-        
-        try:
-            summary = call_groq(
-                messages=[{"role": "user", "content": prompt}],
-                options={"temperature": 0.3, "num_predict": 200},
-                timeout=15
-            ).strip()
-            # Валидация: если бред — сбросить
-            bad_markers = ["не знаю", "не могу", "ошибка", "без комментариев", "не уверена", "непонятно"]
-            if (len(summary) > 5 and len(summary) < 200 and 
-                not any(b in summary.lower() for b in bad_markers)):
-                _session_context = summary
-                print(f"📝 Контекст сессии: {summary}")
-            else:
-                print(f"⚠️ Плохой контекст сессии, пропускаем")
-        except Exception as e:
-            print(f"⚠️ Ошибка summary: {e}")
-        finally:
-            _msg_since_summary = 0
+Рабочая заметка:"""
+
+        summary = call_groq(
+            messages=[{"role": "user", "content": prompt}],
+            options={"temperature": 0.2, "num_predict": 220},
+            timeout=20,
+        ).strip()
+
+        bad_markers = (
+            "не знаю", "не могу", "ошибка",
+            "без комментариев", "не уверена", "непонятно"
+        )
+        if not (5 < len(summary) < 500) or any(
+            marker in summary.lower() for marker in bad_markers
+        ):
+            print("⚠️ Плохой контекст сессии, оставляю предыдущую заметку")
+            return
+
+        with _summary_lock:
+            if (
+                chat_history.session_id != session_id
+                or request_id != _session_summary_request_id
+            ):
+                print("ℹ️ Устаревшая сводка отброшена")
+                return
+            _session_context = summary
+            print(f"📝 Контекст сессии обновлён: {summary}")
+
+    except Exception as e:
+        print(f"⚠️ Ошибка summary: {e}")
+
 
 def format_session_context() -> str:
     if not _session_context:
         return ""
-    return f"Вы сейчас обсуждаете: {_session_context}"
+    return f"Текущая рабочая заметка о разговоре: {_session_context}"
+
 
 def maybe_update_session():
-    global _msg_since_summary
-    _msg_since_summary += 1
-    if _msg_since_summary >= 6:  # каждые 6 сообщений
-        threading.Thread(target=_update_session_context, daemon=True).start()
+    global _msg_since_summary, _session_summary_request_id
+
+    with _summary_lock:
+        _msg_since_summary += 1
+        if _msg_since_summary < 6:
+            return
+        _msg_since_summary = 0
+        _session_summary_request_id += 1
+        request_id = _session_summary_request_id
+        session_id = chat_history.session_id
+
+    threading.Thread(
+        target=_update_session_context,
+        args=(session_id, request_id),
+        daemon=True,
+    ).start()
 
 def _is_valid_fact(fact: str) -> bool:
     """Жёсткая валидация факта перед сохранением"""
@@ -1738,18 +1769,90 @@ def _recent_dialog_for_prompt(limit: int = 12) -> list:
     ]
 
 
+_MEMORY_STOPWORDS = {
+    "это", "этот", "эта", "эти", "того", "тому", "такая", "такой",
+    "как", "что", "чтобы", "почему", "зачем", "когда", "где", "кто",
+    "мы", "вы", "они", "она", "его", "её", "мне", "тебе", "нам",
+    "мог", "может", "можно", "надо", "нужно", "есть", "был", "была",
+    "были", "будет", "будем", "если", "или", "ли", "же", "уже",
+    "просто", "вообще", "ещё", "еще", "тоже", "очень", "сейчас",
+    "помнишь", "вспомни", "вспомнить", "говорили", "обсуждали",
+}
+
+
+def format_retrieved_memories(query: str, limit: int = 5) -> str:
+    """Retrieve older exact conversation excerpts relevant to the current query.
+
+    This first retrieval pass is lexical (SQLite FTS5/LIKE), not semantic.
+    Recent messages are omitted because they are already present in context.
+    """
+    tokens = [
+        token.casefold()
+        for token in re.findall(r"[\w'-]+", str(query or ""), flags=re.UNICODE)
+        if len(token) >= 3 and token.casefold() not in _MEMORY_STOPWORDS
+    ]
+    if not tokens:
+        return ""
+
+    search_query = " ".join(dict.fromkeys(tokens))
+    try:
+        recent_messages = chat_history[-12:]
+        recent_ids = {item.get("message_uid") for item in recent_messages}
+        candidates = chat_history.search_messages(search_query, limit=limit + 12)
+    except Exception as e:
+        print(f"⚠️ Ошибка поиска в Session Memory: {e}")
+        return ""
+
+    scored = []
+    for item in candidates:
+        if item.get("message_uid") in recent_ids:
+            continue
+        content = str(item.get("content") or "")
+        content_tokens = {
+            token.casefold()
+            for token in re.findall(r"[\w'-]+", content, flags=re.UNICODE)
+        }
+        overlap = len(set(tokens) & content_tokens)
+        if overlap <= 0:
+            continue
+        score = overlap / max(1, len(set(tokens)))
+        scored.append((score, int(item.get("id") or 0), item))
+
+    scored.sort(key=lambda entry: (entry[0], entry[1]), reverse=True)
+    selected = [entry[2] for entry in scored[:max(1, min(int(limit), 8))]]
+    if not selected:
+        return ""
+
+    lines = []
+    for item in selected:
+        speaker = "Пользователь" if item.get("role") == "user" else "V"
+        timestamp = str(item.get("created_at") or "")
+        content = str(item.get("content") or "").strip()
+        if len(content) > 1200:
+            content = content[:1200] + "…"
+        lines.append(f"- [{timestamp}] {speaker}: {content}")
+
+    return (
+        "НАЙДЕННЫЕ ФРАГМЕНТЫ ПРЕДЫДУЩЕЙ ПЕРЕПИСКИ. "
+        "Это исходные сообщения, найденные лексическим поиском; часть совпадений "
+        "может быть нерелевантной. Используй только те фрагменты, которые прямо "
+        "относятся к текущему вопросу. Не превращай предположения в факты и "
+        "не приписывай пользователю слова V.\n"
+        + "\n".join(lines)
+    )
+
+
 def _record_autonomous_reply(text: str):
-    """Записывает произнесённую инициативную реплику в общую историю диалога."""
+    """Update relationship state for an autonomous reply.
+
+    The actual visible message is recorded centrally by App.add_message().
+    Keeping persistence at the UI-delivery boundary prevents duplicate entries
+    and also covers autonomous messages produced by Minecraft/event handlers.
+    """
     text = str(text or "").strip()
     if not text:
         return
-    with _chat_history_lock:
-        if chat_history and chat_history[-1].get("role") == "assistant" and chat_history[-1].get("content") == text:
-            return
-        chat_history.append({"role": "assistant", "content": text})
     update_relationship_from_text(text, is_user=False)
-    maybe_update_session()
-    print("🧠 Автореплика добавлена в общую историю диалога")
 
 
 def ask_model(text: str, use_search: bool = False, image_path: str = "", save_history: bool = True) -> str:
@@ -1866,7 +1969,21 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     system_content = "\n\n".join(system_parts + [tool_policy])
 
     # --- История диалога ---
-    recent = chat_history[-MAX_HISTORY:]
+    # A user message is normally recorded when it becomes visible in the UI.
+    # Exclude the pending last user message: it is supplied below as user_content.
+    # Read one extra item so the model still receives MAX_HISTORY prior messages.
+    recent = chat_history[-(MAX_HISTORY + 1):]
+    if recent and recent[-1].get("role") == "user":
+        recent = recent[:-1]
+    recent = [
+        {"role": item.get("role"), "content": item.get("content", "")}
+        for item in recent
+        if item.get("role") in ("user", "assistant")
+    ]
+
+    retrieved_memory = format_retrieved_memories(text)
+    if retrieved_memory:
+        system_parts.append(retrieved_memory)
 
     # --- Собираем USER: текущая ситуация + запрос + "пинок" для стиля ---
     user_parts = []
@@ -2210,13 +2327,9 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 
     final_answer = extract_mc_commands(final_answer)
 
-    if save_history:
-        with _chat_history_lock:
-            chat_history.append({"role": "user", "content": text})
-            chat_history.append({"role": "assistant", "content": final_answer})
-
+    # Visible user/assistant messages are recorded by App.add_message().
+    # This avoids writing a second copy here and keeps all output paths unified.
     update_relationship_from_text(final_answer, is_user=False)
-    maybe_update_session()
     _llm_done_t = time.time()
     return final_answer
 
@@ -4551,7 +4664,8 @@ class App(ctk.CTk):
         self._watcher_stop.set()
         if self.subtitle_window is not None:
             self.subtitle_window.destroy()
-        self.extract_memory_on_exit()
+        # Session Memory is in-memory only. Do not promote test dialogue
+        # into memory.json automatically when the window closes.
         self.destroy()
 
     def update_activity(self):
@@ -5179,6 +5293,21 @@ class App(ctk.CTk):
     MAX_WIDGET_MESSAGES = 100
 
     def add_message(self, role: str, text: str):
+        # The chat UI is the single point where a message becomes visible.
+        # Record it here so typed, voice, autonomous and Minecraft replies
+        # all enter the same session history exactly once.
+        if role in ("user", "bot") and str(text or "").strip():
+            history_role = "user" if role == "user" else "assistant"
+            try:
+                chat_history.append({
+                    "role": history_role,
+                    "content": str(text),
+                    "source": "visible_ui",
+                })
+                maybe_update_session()
+            except Exception as memory_error:
+                print(f"⚠️ Не удалось записать сообщение в Session Memory: {memory_error}")
+
         msg_frame = ctk.CTkFrame(self.chat_container, fg_color="transparent")
         msg_frame.pack(fill="x", pady=(5, 0), padx=5)
         
@@ -5258,9 +5387,16 @@ class App(ctk.CTk):
         self.chat_container._parent_canvas.yview_moveto(1.0)
 
     def clear_chat(self):
+        global _session_context, _msg_since_summary, _session_summary_request_id
+        # Invalidate any summary generation that started before this reset.
+        with _summary_lock:
+            chat_history.clear()
+            _session_context = ""
+            _msg_since_summary = 0
+            _session_summary_request_id += 1
+
         for widget in self.chat_container.winfo_children():
             widget.destroy()
-        chat_history.clear()
         self._chat_labels.clear()
         self._chat_bubbles.clear()
         self.update_activity()
