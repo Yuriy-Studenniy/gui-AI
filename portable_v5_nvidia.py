@@ -1780,7 +1780,11 @@ _MEMORY_STOPWORDS = {
 }
 
 
-def format_retrieved_memories(query: str, limit: int = 5) -> str:
+def format_retrieved_memories(
+    query: str,
+    limit: int = 5,
+    eligible_event_uids=None,
+) -> str:
     """Retrieve older exact conversation excerpts relevant to the current query.
 
     This first retrieval pass is lexical (SQLite FTS5/LIKE), not semantic.
@@ -1831,19 +1835,16 @@ def format_retrieved_memories(query: str, limit: int = 5) -> str:
         lines.append(f"- [{timestamp}] {speaker}: {content}")
 
     try:
-        recent_event_ids = {
-            event.get("event_uid")
-            for event in chat_history.snapshot_events(limit=8)
-        }
-        event_hits = chat_history.search_events(search_query, limit=12)
+        eligible_event_uids = set(eligible_event_uids or [])
+        event_hits = chat_history.search_events(search_query, limit=20)
     except Exception as e:
         print(f"⚠️ Ошибка поиска событий Session Memory: {e}")
-        recent_event_ids = set()
+        eligible_event_uids = set()
         event_hits = []
 
     added_events = 0
     for event in event_hits:
-        if event.get("event_uid") in recent_event_ids:
+        if event.get("event_uid") not in eligible_event_uids:
             continue
         event_summary = str(event.get("summary") or "").strip()
         if not event_summary:
@@ -1904,6 +1905,13 @@ def _record_autonomous_reply(text: str):
 def ask_model(text: str, use_search: bool = False, image_path: str = "", save_history: bool = True) -> str:
     global chat_history, _turn_t0, _llm_done_t, _vision_done_t, _search_done_t
     _turn_t0 = time.time()
+    try:
+        event_uids_at_turn_start = {
+            event.get("event_uid")
+            for event in chat_history.snapshot_events()
+        }
+    except Exception:
+        event_uids_at_turn_start = set()
     _vision_done_t = 0.0
     _search_done_t = 0.0
 
@@ -2040,7 +2048,10 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         if item.get("role") in ("user", "assistant")
     ]
 
-    retrieved_memory = format_retrieved_memories(text)
+    retrieved_memory = format_retrieved_memories(
+        text,
+        eligible_event_uids=event_uids_at_turn_start,
+    )
     if retrieved_memory:
         system_parts.append(retrieved_memory)
         system_content = "\n\n".join(system_parts + [tool_policy])
