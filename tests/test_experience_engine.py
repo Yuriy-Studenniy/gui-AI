@@ -103,6 +103,10 @@ class ExperienceEngineTests(unittest.TestCase):
         prior = self.store.record_event(
             "first_meeting", "V впервые встретила Алексея",
             source_type="environment_observation", entities=[self.alex["entity_id"]])
+        self.store.apply_relationship_update(
+            self.alex["entity_id"], "familiarity", .12, confidence=.9,
+            source_event_id=prior["event_id"], rationale="Первое личное знакомство."
+        )
         prior_memory = self.store.create_memory(
             "relationship", "Первое знакомство с Алексеем",
             "Алексей раньше уже помогал V.",
@@ -128,6 +132,8 @@ class ExperienceEngineTests(unittest.TestCase):
         self.assertEqual(result.related_event_count, 1)
         self.assertEqual(requests[0].related_events[0]["event_id"], prior["event_id"])
         self.assertEqual(requests[0].related_memories[0]["memory_id"], prior_memory["memory_id"])
+        self.assertEqual(requests[0].related_relationships[0]["entity_id"], self.alex["entity_id"])
+        self.assertTrue(requests[0].related_relationships[0]["dimensions"]["familiarity"]["known"])
         self.assertIsNotNone(result.memory)
         self.assertEqual(result.memory["status"], "tentative")
         self.assertEqual(result.memory["confidence"], 0.8)  # Cannot exceed observation provenance.
