@@ -30,6 +30,7 @@ from episode_consolidation import SessionEpisodeConsolidator
 from context_builder import ContextBuilder
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
+from experience_reviewer import ExperienceReviewer
 try:
     import psutil
     _has_psutil = True
@@ -2155,6 +2156,33 @@ def _build_shared_context_messages(
         recent_messages=recent_messages,
         user_prompt=user_prompt,
     )
+
+
+def _submit_personal_experience_observation(observation):
+    """Explicit adapter entry point for reviewed long-term personal experience.
+
+    This function is not called for every chat message. A source adapter must
+    first normalize a meaningful event and deliberately submit it here.
+    """
+    try:
+        reviewer = ExperienceReviewer(
+            call_groq,
+            system_prompt=gui_settings.get("system_prompt", ""),
+            character_context=character_core.render_context,
+        )
+        result = personal_experience_runtime.process_observation(
+            observation,
+            reviewer=reviewer,
+        )
+        print(
+            f"[EXPERIENCE] status={result.status}; "
+            f"related_events={result.related_event_count}; "
+            f"memory={'yes' if result.memory else 'no'}."
+        )
+        return result
+    except Exception as experience_error:
+        print(f"⚠️ Не удалось обработать личный опыт: {type(experience_error).__name__}")
+        return None
 
 
 def _recent_user_retrieval_query(recent_messages, fallback: str = "") -> str:
