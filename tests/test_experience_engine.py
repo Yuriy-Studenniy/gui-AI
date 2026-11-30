@@ -165,6 +165,84 @@ class ExperienceEngineTests(unittest.TestCase):
         self.assertEqual(len(self.store.list_events()), 1)
         self.assertEqual(len(self.store.list_memories()), 1)
 
+    def test_reviewer_can_update_independent_relationship_dimensions(self):
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: ExperienceJudgement(
+                keep_event=True,
+                relationship_updates=(
+                    {
+                        "entity_id": self.alex["entity_id"],
+                        "dimension": "trust",
+                        "delta": .15,
+                        "confidence": .8,
+                        "rationale": "Алексей выполнил обещание.",
+                    },
+                    {
+                        "entity_id": self.alex["entity_id"],
+                        "dimension": "respect",
+                        "delta": .08,
+                        "confidence": .7,
+                        "rationale": "Алексей терпеливо объяснил механику.",
+                    },
+                ),
+                rationale="Два разных аспекта отношения получили отдельные основания.",
+            ),
+        )
+        result = engine.process(self.high_signal)
+        self.assertEqual(result.status, "relationship_updated")
+        self.assertEqual(len(result.relationship_updates), 2)
+        profile = self.store.get_relationship_profile(self.alex["entity_id"])
+        self.assertTrue(profile["dimensions"]["trust"]["known"])
+        self.assertTrue(profile["dimensions"]["respect"]["known"])
+        self.assertFalse(profile["dimensions"]["sympathy"]["known"])
+        self.assertAlmostEqual(profile["dimensions"]["trust"]["value"], .62)
+        self.assertAlmostEqual(profile["dimensions"]["respect"]["value"], .556)
+        self.assertEqual(len(self.store.get_relationship_history(self.alex["entity_id"])), 2)
+
+    def test_reviewer_cannot_change_relationship_for_unmentioned_person(self):
+        other = self.store.register_entity("person", "Дмитрий")
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: ExperienceJudgement(
+                keep_event=True,
+                relationship_updates=({
+                    "entity_id": other["entity_id"],
+                    "dimension": "trust",
+                    "delta": .2,
+                    "confidence": 1.0,
+                },),
+            ),
+        )
+        result = engine.process(self.high_signal)
+        self.assertEqual(result.status, "review_failed")
+        self.assertEqual(self.store.list_events(), [])
+        self.assertFalse(self.store.get_relationship_profile(other["entity_id"])
+                         ["dimensions"]["trust"]["known"])
+
+    def test_reviewer_cannot_apply_relationship_dimensions_to_a_game(self):
+        game = self.store.register_entity("game", "Deep Rock Galactic")
+        observation = ExperienceObservation(
+            event_type="game_session", summary="Сыграли миссию",
+            source_type="environment_observation", entities=(game["entity_id"],),
+            importance=1, novelty=1, future_relevance=1,
+        )
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: ExperienceJudgement(
+                keep_event=True,
+                relationship_updates=({
+                    "entity_id": game["entity_id"],
+                    "dimension": "trust",
+                    "delta": .1,
+                    "confidence": .8,
+                },),
+            ),
+        )
+        result = engine.process(observation)
+        self.assertEqual(result.status, "invalid_relationship_target")
+        self.assertEqual(self.store.list_events(), [])
+
     def test_invalid_reviewer_decision_is_rejected_without_writing(self):
         engine = ExperienceEngine(
             self.store,
