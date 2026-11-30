@@ -31,6 +31,8 @@ from context_builder import ContextBuilder
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
 from experience_reviewer import ExperienceReviewer
+from experience_engine import ExperienceObservation
+from presence_tracker import PresenceTracker
 try:
     import psutil
     _has_psutil = True
@@ -538,6 +540,7 @@ MEMORY_FILE = "memory.json"
 # The runtime adapter never creates it during ordinary application startup.
 PERSONAL_EXPERIENCE_FILE = "personal_experience.sqlite3"
 personal_experience_runtime = PersonalExperienceRuntime(PERSONAL_EXPERIENCE_FILE)
+mc_presence_tracker = PresenceTracker()
 
 def load_memory() -> list:
     if not os.path.exists(MEMORY_FILE):
@@ -2043,6 +2046,7 @@ def _build_shared_context_messages(
     session_summary=None,
     retrieved_memory=None,
     retrieval_query: str = "",
+    retrieval_namespace: str = "",
     eligible_event_uids=None,
     excluded_message_uids=None,
     max_memory_facts: int = 3,
@@ -2109,6 +2113,7 @@ def _build_shared_context_messages(
         try:
             personal_result = personal_experience_runtime.activate_text(
                 personal_query[:1800],
+                namespace=retrieval_namespace,
                 max_results=4,
             )
             if personal_result is not None:
