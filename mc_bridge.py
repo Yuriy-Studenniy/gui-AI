@@ -52,6 +52,17 @@ def mc_context_for_prompt() -> str:
         return ""
 
     parts = []
+    namespace = state.get("server_namespace")
+    if namespace:
+        parts.append(f"Среда: {namespace}.")
+    players = state.get("players", [])
+    player_names = [
+        str(item.get("name") or "").strip()
+        for item in players
+        if isinstance(item, dict) and str(item.get("name") or "").strip()
+    ]
+    if player_names:
+        parts.append("Игроки онлайн: " + ", ".join(player_names[:12]) + ".")
     parts.append(f"Твой HP: {state.get('health', '?')}, голод: {state.get('food', '?')}.")
     p = state.get('pos', {})
     parts.append(f"Ты на координатах X:{p.get('x','?')} Y:{p.get('y','?')} Z:{p.get('z','?')}.")
