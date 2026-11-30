@@ -232,9 +232,38 @@ AUTO_CHANCE_SCREENSHOT = AUTO_SCREENSHOT_CHANCE
 # ═══════════════════════════════════════
 # ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ
 # ═══════════════════════════════════════
-gui_queue = queue.Queue()
+_session_context_local = threading.local()
+
+
+class SessionAwareQueue(queue.Queue):
+    """Tag visible chat messages with the session active in their producer thread."""
+
+    def put(self, item, block=True, timeout=None):
+        if isinstance(item, tuple) and len(item) == 2 and item[0] in ("user", "bot"):
+            session_id = getattr(_session_context_local, "session_id", None)
+            if not session_id:
+                try:
+                    session_id = chat_history.session_id
+                except Exception:
+                    session_id = None
+            if session_id:
+                item = ("session_message", (session_id, item[0], item[1]))
+        return super().put(item, block=block, timeout=timeout)
+
+
+gui_queue = SessionAwareQueue()
 chat_history = SessionMemory()
 _chat_history_lock = threading.RLock()
+
+
+def _bind_current_session_to_thread():
+    """Mark queued UI messages from this worker as belonging to its start session."""
+    try:
+        _session_context_local.session_id = chat_history.session_id
+    except Exception:
+        _session_context_local.session_id = None
+
+
 model = None
 sample_rate = 48000
 whisper_model = None
@@ -1878,6 +1907,9 @@ def _record_session_event(
     payload=None,
 ):
     """Store an internal session event without presenting it as dialogue."""
+    producer_session_id = getattr(_session_context_local, "session_id", None)
+    if producer_session_id and producer_session_id != chat_history.session_id:
+        return
     try:
         chat_history.append_event(
             event_type,
@@ -1905,6 +1937,7 @@ def _record_autonomous_reply(text: str):
 def ask_model(text: str, use_search: bool = False, image_path: str = "", save_history: bool = True) -> str:
     global chat_history, _turn_t0, _llm_done_t, _vision_done_t, _search_done_t
     _turn_t0 = time.time()
+    _bind_current_session_to_thread()
     try:
         event_uids_at_turn_start = {
             event.get("event_uid")
@@ -4582,6 +4615,7 @@ class App(ctk.CTk):
 
     def _do_mc_hunger_reaction(self):
         def thread():
+            _bind_current_session_to_thread()
             self.is_auto_speaking = True
             set_busy(True)
             try:
@@ -4652,6 +4686,7 @@ class App(ctk.CTk):
             prompt = "\n\n".join(prompt_parts)
 
             def thread():
+                _bind_current_session_to_thread()
                 try:
                     text = call_groq(
                         messages=[
@@ -4684,6 +4719,7 @@ class App(ctk.CTk):
 
     def _do_mc_reaction(self, mob_name: str):
         def thread():
+            _bind_current_session_to_thread()
             self.is_auto_speaking = True
             set_busy(True)
             
@@ -5558,6 +5594,7 @@ class App(ctk.CTk):
 
     def _do_quick_reaction(self, event_type: str, style: str, context_data: str = ""):
         def thread():
+            _bind_current_session_to_thread()
             global _turn_t0, _llm_done_t, _vision_done_t, _search_done_t
             _turn_t0 = 0.0
             _llm_done_t = 0.0
@@ -5584,6 +5621,7 @@ class App(ctk.CTk):
     
     def auto_speak(self):
         def process():
+            _bind_current_session_to_thread()
             global _turn_t0, _llm_done_t, _vision_done_t, _search_done_t
             _turn_t0 = 0.0
             _llm_done_t = 0.0
@@ -5920,6 +5958,12 @@ class App(ctk.CTk):
                     self.status_bar.configure(text=f"{icon} {data.capitalize()}...")
                 else:
                     self.status_bar.configure(text="✅ Готов")
+            elif cmd == "session_message":
+                session_id, role, message_text = data
+                if session_id == chat_history.session_id:
+                    self.add_message(role, message_text)
+                else:
+                    print("ℹ️ Устаревшее сообщение отброшено после очистки сессии")
             elif cmd == "user":
                 self.add_message("user", data)
             elif cmd == "bot":
