@@ -210,6 +210,17 @@ class IdentityConfirmationReviewer:
         canonical_name = " ".join(str(data.get("canonical_name") or "").split()).strip()
         if len(canonical_name) < 2:
             raise ValueError("Confirmed identity requires a canonical name")
+        selected_pending = next(item for item in pending
+                                if str(item.get("pending_id") or "") == pending_id)
+        observed_alias = " ".join(str(selected_pending.get("observed_alias") or "").casefold().split())
+        canonical_key = " ".join(canonical_name.casefold().split())
+        generic_labels = {
+            "я", "он", "она", "это я", "пользователь", "мой друг",
+            "моя подруга", "мой ник", "моя кличка", "друг", "подруга",
+            "брат", "сестра", "коллега",
+        }
+        if canonical_key == observed_alias or canonical_key in generic_labels:
+            raise ValueError("A nickname or generic role is not a confirmed canonical name")
         try:
             confidence = float(data.get("confidence"))
         except (TypeError, ValueError) as error:
