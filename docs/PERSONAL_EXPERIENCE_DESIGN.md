@@ -1,6 +1,6 @@
 # Personal Experience Memory — личный опыт и активация памяти V
 
-**Статус:** storage, activation, ExperienceEngine, ExperienceReviewer и независимые relationship profiles реализованы в `feature/character-core`; read-through activation подключена к общему Context Builder. Явная submission-функция использует текущий model provider, но ни один живой адаптер пока не вызывает её автоматически.
+**Статус:** storage, activation, ExperienceEngine, ExperienceReviewer и независимые relationship profiles реализованы в `feature/character-core`; read-through activation подключена к общему Context Builder. Первый живой адаптер появления участников Minecraft вызывает явную submission-функцию. Остальные GUI/voice/Discord источники пока не подключены.
 
 ## 1. Назначение
 
@@ -203,3 +203,16 @@ Read-through activation подключён в `portable_v5_nvidia.py` внутр
 Confidence разных независимых событий аккумулируется отдельно от value. Это начальная инженерная эвристика, а не утверждение, что человеческие отношения можно объективно измерить числами. Исходные evidence/rationale сохраняются, чтобы V могла пересмотреть профиль позднее.
 
 MemoryActivation подмешивает профиль в контекст, только если человек разрешён однозначно и по измерению уже есть evidence. При неоднозначном нике ни один из возможных профилей не подмешивается; V сначала должна разобраться, о ком речь. ExperienceReviewer получает текущие профили известных участников вместе с прошлыми событиями/воспоминаниями и может предложить точечные изменения.
+
+
+## 11. Первый живой источник: присутствие игроков Minecraft
+
+PresenceTracker принимает снимки игроков по server namespace и возвращает только новые появления после отсутствия. Polling cadence не превращается в повторную запись: одинаковый список присутствующих не генерирует новые события. Потеря соединения сбрасывает snapshot, поэтому игроки после reconnect будут наблюдаться как новые участники текущего соединения.
+
+Minecraft bridge GET /state передаёт online players и стабильный server namespace (minecraft:host:port). Идентичность игрока разрешается через общую таблицу entities/aliases, а namespace используется как контекст источника, не как person ID.
+
+Если точного псевдонима в текущем namespace нет, адаптер проверяет уникальное совпадение по всем namespace. Однозначное совпадение связывается с той же person entity и получает дополнительный alias текущей Minecraft-среды; несколько кандидатов остаются ambiguous. Новый ник создаёт scoped person entity с metadata identity_status=observed_unconfirmed. Это placeholder наблюдавшегося имени, а не утверждение, что V знает настоящего человека.
+
+Каждый batch arrivals порождает одно normalized ExperienceObservation и один вызов ExperienceReviewer. При ambiguous identity event не привязывается к candidate entities, поэтому их relationship profiles/истории не утекут в контекст. Затем V получает отдельную реакцию через общий Context Builder с current namespace и объяснением статуса распознавания.
+
+Пока нет автоматического подтверждения личности после уточняющего ответа пользователя. Когда пользователь объяснит, что ник принадлежит конкретному знакомому, следующий отдельный шаг — явная, evidence-backed операция подтверждения/добавления глобального имени и связи псевдонимов. Не склеивать записи только на основании похожего имени.
