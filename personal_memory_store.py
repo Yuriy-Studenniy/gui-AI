@@ -598,7 +598,16 @@ class PersonalMemoryStore:
         score = _score(confidence, "confidence")
         if score <= 0:
             raise ValueError("Identity confirmation confidence must be greater than zero")
-        provided_aliases = _tags(aliases)
+        provided_aliases = []
+        seen_aliases = set()
+        for raw_alias in aliases or ():
+            alias_text = _clean(raw_alias, 240)
+            alias_key = _normalise_alias(alias_text)
+            if alias_key and alias_key not in seen_aliases:
+                seen_aliases.add(alias_key)
+                provided_aliases.append(alias_text)
+            if len(provided_aliases) >= 32:
+                break
         now = _utc_now()
         with self._lock:
             self._ensure_open()
