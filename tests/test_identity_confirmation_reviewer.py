@@ -131,6 +131,15 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reviewer.review("Raven — это он", self.pending)
 
+    def test_observed_nickname_cannot_be_reused_as_canonical_name(self):
+        reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
+            "confirmed": True, "pending_id": "pending-raven",
+            "canonical_name": "Raven", "aliases": [],
+            "confidence": .99, "rationale": "Повторил тот же ник."
+        })
+        with self.assertRaises(ValueError):
+            reviewer.review("Raven — мой ник", self.pending)
+
     def test_nickname_claim_does_not_allow_model_to_invent_users_real_name(self):
         reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
             "confirmed": True, "pending_id": "pending-raven",
