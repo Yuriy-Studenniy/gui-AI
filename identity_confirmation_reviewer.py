@@ -66,19 +66,23 @@ class IdentityConfirmationReviewer:
             alias = str(item.get("observed_alias") or "").strip().casefold()
             if alias and re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", folded):
                 return True
-        if cls.CUES.search(text):
-            return True
-        # A short reply after one recent identity question is plausibly an answer.
-        if len(pending) == 1 and len(text) <= 100 and pending[0].get("question_asked_at"):
-            try:
-                asked_at = datetime.fromisoformat(str(pending[0].get("question_asked_at") or ""))
-                if asked_at.tzinfo is None:
-                    asked_at = asked_at.replace(tzinfo=timezone.utc)
-                age_seconds = (datetime.now(timezone.utc) - asked_at).total_seconds()
-                return 0 <= age_seconds <= 600
-            except (TypeError, ValueError):
-                return False
-        return False
+
+        # A pronoun-based or short answer is only eligible while one recent
+        # question is actually awaiting a reply. This avoids stale pending
+        # identities consuming unrelated conversational fragments.
+        if len(pending) != 1 or not pending[0].get("question_asked_at"):
+            return False
+        try:
+            asked_at = datetime.fromisoformat(str(pending[0].get("question_asked_at") or ""))
+            if asked_at.tzinfo is None:
+                asked_at = asked_at.replace(tzinfo=timezone.utc)
+            age_seconds = (datetime.now(timezone.utc) - asked_at).total_seconds()
+            recent = 0 <= age_seconds <= 600
+        except (TypeError, ValueError):
+            return False
+        if not recent:
+            return False
+        return bool(cls.CUES.search(text) or len(text) <= 100)
 
     def _identity_context(self) -> str:
         value = self.character_context
