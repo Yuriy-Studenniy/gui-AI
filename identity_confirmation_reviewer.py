@@ -197,6 +197,24 @@ class IdentityConfirmationReviewer:
             if value and key not in seen:
                 aliases.append(value)
                 seen.add(key)
+
+        # The model may interpret the user's clarification, but it may not
+        # invent a canonical name that the user never supplied.
+        user_text = " ".join(str(user_message or "").casefold().split())
+        supplied_name = re.search(
+            r"(?<!\\w)" + re.escape(canonical_name.casefold()) + r"(?!\\w)",
+            user_text, flags=re.UNICODE
+        ) is not None
+        supplied_aliases = [
+            alias for alias in aliases
+            if re.search(
+                r"(?<!\\w)" + re.escape(alias.casefold()) + r"(?!\\w)",
+                user_text, flags=re.UNICODE
+            )
+        ]
+        if not supplied_name and not supplied_aliases:
+            raise ValueError("Canonical name/alias was not present in the user's message")
+        aliases = supplied_aliases
         return IdentityConfirmationDecision(
             True, pending_id, canonical_name, tuple(aliases), confidence,
             str(data.get("rationale") or "")[:500]
