@@ -155,6 +155,13 @@ class PersonalMemoryStore:
                     rationale TEXT NOT NULL, old_value REAL NOT NULL, new_value REAL NOT NULL,
                     recorded_at TEXT NOT NULL,
                     UNIQUE(entity_id, dimension, source_event_id));
+                CREATE TABLE IF NOT EXISTS entity_identity_history(
+                    history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                    old_canonical_name TEXT NOT NULL, new_canonical_name TEXT NOT NULL,
+                    confirmation_source TEXT NOT NULL, source_ref TEXT NOT NULL DEFAULT '',
+                    confidence REAL NOT NULL, aliases_json TEXT NOT NULL DEFAULT '[]',
+                    changed_at TEXT NOT NULL);
             """)
             try:
                 self._db.executescript("""
@@ -565,6 +572,107 @@ class PersonalMemoryStore:
                     if len(rows) >= cap:
                         break
             return [self._memory_dict(row) for row in rows]
+
+    def confirm_entity_identity(
+        self, entity_id: str, canonical_name: str, *,
+        aliases: Optional[Iterable[str]] = None,
+        confirmation_source: str = "user_report",
+        source_ref: str = "",
+        confidence: float = 1.0,
+        globalize_observed_aliases: bool = True,
+    ) -> dict[str, Any]:
+        """Confirm a person's identity while preserving all previously observed names.
+
+        This is an explicit operation, intended for a clear user confirmation or
+        another trusted source. It never merges two existing entity records.
+        Existing aliases may be promoted to global aliases; collisions therefore
+        remain visible as ambiguous resolutions rather than silent merges.
+        """
+        uid = str(entity_id or "").strip()
+        name = _clean(canonical_name, 240)
+        source = str(confirmation_source or "").strip().casefold()
+        if not uid or not name:
+            raise ValueError("entity_id and canonical_name are required")
+        if source not in {"user_report", "manual"}:
+            raise ValueError("Identity confirmation requires user_report or manual provenance")
+        score = _score(confidence, "confidence")
+        if score <= 0:
+            raise ValueError("Identity confirmation confidence must be greater than zero")
+        provided_aliases = _tags(aliases)
+        now = _utc_now()
+        with self._lock:
+            self._ensure_open()
+            try:
+                row = self._db.execute(
+                    "SELECT entity_type,canonical_name,metadata_json FROM entities WHERE entity_id=?",
+                    (uid,),
+                ).fetchone()
+                if row is None:
+                    raise KeyError(f"Unknown entity: {uid}")
+                if row["entity_type"] != "person":
+                    raise ValueError("Only person entities can receive identity confirmation")
+                old_name = str(row["canonical_name"])
+                metadata = json.loads(row["metadata_json"] or "{}")
+                if not isinstance(metadata, dict):
+                    metadata = {}
+                metadata.update({
+                    "identity_status": "confirmed",
+                    "identity_confirmed_at": now,
+                    "identity_confirmation_source": source,
+                    "identity_confirmation_source_ref": _clean(source_ref, 240),
+                    "identity_confidence": score,
+                })
+                existing_aliases = self._db.execute(
+                    "SELECT DISTINCT alias FROM entity_aliases WHERE entity_id=?",
+                    (uid,),
+                ).fetchall()
+                aliases_to_promote = []
+                if globalize_observed_aliases:
+                    aliases_to_promote.extend(str(item["alias"]) for item in existing_aliases)
+                aliases_to_promote.extend(provided_aliases)
+                aliases_to_promote.append(name)
+                aliases_to_promote = list(dict.fromkeys(
+                    item for item in aliases_to_promote if _normalise_alias(item)
+                ))
+                self._db.execute(
+                    "UPDATE entities SET canonical_name=?,metadata_json=?,updated_at=? WHERE entity_id=?",
+                    (name, _json(metadata), now, uid),
+                )
+                for alias in aliases_to_promote:
+                    self._insert_alias(uid, alias, "", source, score)
+                self._db.execute(
+                    """INSERT INTO entity_identity_history
+                       (entity_id,old_canonical_name,new_canonical_name,confirmation_source,
+                        source_ref,confidence,aliases_json,changed_at)
+                       VALUES(?,?,?,?,?,?,?,?)""",
+                    (uid, old_name, name, source, _clean(source_ref, 240),
+                     score, _json(aliases_to_promote), now),
+                )
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                raise
+        return self.get_entity(uid)  # type: ignore[return-value]
+
+    def get_entity_identity_history(self, entity_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                """SELECT old_canonical_name,new_canonical_name,confirmation_source,
+                          source_ref,confidence,aliases_json,changed_at
+                   FROM entity_identity_history WHERE entity_id=?
+                   ORDER BY history_id""",
+                (str(entity_id),),
+            ).fetchall()
+            return [{
+                "old_canonical_name": row["old_canonical_name"],
+                "new_canonical_name": row["new_canonical_name"],
+                "confirmation_source": row["confirmation_source"],
+                "source_ref": row["source_ref"],
+                "confidence": float(row["confidence"]),
+                "aliases": json.loads(row["aliases_json"] or "[]"),
+                "changed_at": row["changed_at"],
+            } for row in rows]
 
     def get_relationship_profile(self, entity_id: str) -> Optional[dict[str, Any]]:
         """Return independent evidence-backed relationship dimensions for a person."""
