@@ -317,7 +317,7 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 - случайная реплика, шутка, ролевая сцена, тест или кратковременное настроение не должны автоматически переписывать устойчивую личность;
 - начальная версия профиля должна оставаться доступна, но фактические знания из неё могут уточняться/исправляться с сохранением истории.
 
-Это согласованный принцип проектирования, не реализованная полностью функция. Первый backend долговременного опыта, retrieval и ExperienceEngine теперь описаны в разделах 20–21; интеграция с приложением, самоанализ, автоматическое обновление и пересмотр Character Core ещё впереди.
+Это согласованный принцип проектирования, не реализованная полностью функция. Первый backend долговременного опыта, retrieval и ExperienceEngine теперь описаны в разделах 20–21; read-through интеграция Personal Memory в общий Context Builder добавлена в разделе 22; подключение reviewer к модели, источники событий, самоанализ и автоматический пересмотр Character Core ещё впереди.
 
 ## 20. Personal Experience Memory и Memory Activation
 
@@ -330,7 +330,7 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 - Новые воспоминания по умолчанию tentative; отозванные и заменённые записи не включаются в обычный retrieval.
 - Добавлены 27 unit-тестов в `tests/test_personal_memory_store.py` и `tests/test_memory_activation.py`, включая регрессию: один ник в заголовке старой записи не должен активировать её при голом упоминании ника; добавлен GitHub Actions workflow `.github/workflows/personal-memory-tests.yml` для Python 3.11.
 
-**Граница этапа 6.1:** новые модули пока не подключены к `portable_v5_nvidia.py`, ContextBuilder, голосу или игровым мостам. Никакая постоянная БД не создаётся автоматически. GitHub Actions status для нового workflow на момент этой записи не был доступен через проверку commit status; Windows runtime не выполнялся.
+**Граница backend-этапа 6.1:** storage и activation реализованы отдельно; их read-through подключение к общему builder зафиксировано в разделе 22. Постоянная БД не создаётся автоматически. Windows runtime ещё не выполнялся.
 
 
 ## 21. Reviewed Experience Engine
@@ -349,4 +349,23 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 
 Добавлены 12 unit-тестов `tests/test_experience_engine.py`. Вместе с 27 тестами хранилища и активации в трёх новых test-файлах находится **39 unit-тестов**. Workflow `.github/workflows/personal-memory-tests.yml` компилирует все три новых модуля и запускает общий unittest discovery.
 
-**Пока не реализовано:** reviewer не подключён к NVIDIA/model provider; GUI, voice и game adapters не передают observations в Engine; путь постоянной БД в приложении ещё не настроен; relationship model и пересмотр claims Character Core не меняются автоматически. Поэтому backend и orchestration layer существуют, но полноценное автономное накопление личного опыта в Windows-приложении пока не включено. Статус нового GitHub Actions run не удалось подтвердить через доступный commit-status интерфейс; Windows runtime не выполнялся.
+**Пока не реализовано:** reviewer не подключён к NVIDIA/model provider; GUI, voice и game adapters не передают observations в Engine; автоматическое создание/заполнение постоянной БД приложением не включено; relationship model и пересмотр claims Character Core не меняются автоматически. Read-through Context Builder использует базу только если она уже существует. Полноценное автономное накопление личного опыта в Windows-приложении пока не включено. Статус нового GitHub Actions run не удалось подтвердить через доступный commit-status интерфейс; Windows runtime не выполнялся.
+
+
+## 22. Lazy read-through integration в общий Context Builder
+
+В portable_v5_nvidia.py подключён PersonalExperienceRuntime с явным относительным путём personal_experience.sqlite3. Runtime создаётся при старте как лёгкий объект без открытия SQLite. При каждом общем context build:
+
+- берётся retrieval_query; если он отсутствует, используется текущий user_prompt;
+- если файл базы отсутствует, personal activation ничего не открывает, не создаёт и не изменяет;
+- если файл существует, activation выдаёт до четырёх воспоминаний; в Context Builder добавляется не более 2800 символов личного опыта;
+- существующий SessionMemory retrieval остаётся отдельным источником и объединяется с persistent memories;
+- общий путь покрывает обычный ask_model, generate_reaction/инициативные реакции, auto_speak и Minecraft callers shared builder;
+- диагностика [CONTEXT] дополнена personal memories=N; текст личной памяти не попадает в диагностический лог;
+- ошибка persistent-memory runtime обрабатывается fail-open и не должна ломать обычную генерацию.
+
+В ask_model retrieval_query передаётся отдельно как исходный пользовательский текст, чтобы команды/инструкции prompt не становились главным поисковым запросом.
+
+Добавлен personal_experience_runtime.py и четыре unit-теста в tests/test_personal_experience_runtime.py: отсутствие БД не создаёт файл; существующая база открывается лениво и возвращает знакомого человека; повреждённая база не ломает чат; пустой запрос не открывает хранилище. Workflow py_compile теперь включает runtime и portable_v5_nvidia.py.
+
+**Ограничения проверки:** приложение и путь Context Builder проверены статически по исходнику; Windows GUI runtime, реальный запуск с отсутствующей/тестовой DB и выполнение новой GitHub Actions run пока не подтверждены. В реальном приложении файл personal_experience.sqlite3 пока никто автоматически не создаёт и не заполняет.
