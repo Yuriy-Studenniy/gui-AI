@@ -4858,11 +4858,16 @@ class App(ctk.CTk):
 
 Ты — V в Minecraft. Ты очень голодна, еды нет, и ты можешь умереть. Реагируй коротко (1-2 предложения). Пожалуйся, погрози, или потребуй еду. Не используй markdown."""
 
+                recent_messages = chat_history.snapshot_messages(limit=14, visible_only=True)
+                messages = _build_shared_context_messages(
+                    system_prompt=gui_settings.get("system_prompt_mc", gui_settings["system_prompt"]),
+                    user_prompt=prompt,
+                    recent_messages=recent_messages,
+                    retrieval_query=_recent_user_retrieval_query(recent_messages, ctx),
+                    max_memory_facts=2,
+                )
                 text = call_groq(
-                    messages=[
-                        {"role": "system", "content": gui_settings.get("system_prompt_mc", gui_settings["system_prompt"])},
-                        {"role": "user", "content": prompt}
-                    ],
+                    messages=messages,
                     options={"temperature": 0.9, "num_predict": 300},
                     timeout=60
                 )
@@ -4900,33 +4905,26 @@ class App(ctk.CTk):
             if not ctx:
                 continue
 
-            rel = format_relationship_for_prompt()
-            mem = format_memory_for_prompt(_memory_facts, max_facts=2)
-            session = format_session_context()
+            prompt = f"""{ctx}
 
-            prompt_parts = []
-            if rel:
-                prompt_parts.append(rel)
-            if mem:
-                prompt_parts.append(mem)
-            if session:
-                prompt_parts.append(session)
-            prompt_parts.append(ctx)
-            prompt_parts.append("""Ты — V. Ты свободна, никто тебя не просит. Оглянись на свою ситуацию и реши, чем заняться прямо сейчас.
+Ты — V. Ты свободна, никто тебя не просит. Оглянись на свою ситуацию и реши, чем заняться прямо сейчас.
 Если есть хоть малейшее желание что-то сделать — сделай. Действие лучше бездействия.
 Используй [MC:...] для действия и добавь короткую реплику (1-2 предложения).
-Если реально нечего делать — напиши "скучно".""")
-
-            prompt = "\n\n".join(prompt_parts)
+Если реально нечего делать — напиши "скучно"."""
 
             def thread():
                 _bind_current_session_to_thread()
                 try:
+                    recent_messages = chat_history.snapshot_messages(limit=14, visible_only=True)
+                    messages = _build_shared_context_messages(
+                        system_prompt=gui_settings.get("system_prompt_mc", gui_settings["system_prompt"]),
+                        user_prompt=prompt,
+                        recent_messages=recent_messages,
+                        retrieval_query=_recent_user_retrieval_query(recent_messages, ctx),
+                        max_memory_facts=2,
+                    )
                     text = call_groq(
-                        messages=[
-                            {"role": "system", "content": gui_settings.get("system_prompt_mc", gui_settings["system_prompt"])},
-                            {"role": "user", "content": prompt}
-                        ],
+                        messages=messages,
                         options={"temperature": 0.95, "num_predict": 400},
                         timeout=60
                     ).strip()
@@ -4963,11 +4961,16 @@ class App(ctk.CTk):
 Ты — V в Minecraft. Рядом {mob_name}! Реагируй коротко (1-2 предложения). Паника, сарказм или команда. Можешь добавить [MC:jump] или [MC:attack:{mob_name}] если хочешь."""
             
             try:
+                recent_messages = chat_history.snapshot_messages(limit=14, visible_only=True)
+                messages = _build_shared_context_messages(
+                    system_prompt=gui_settings.get("system_prompt_mc", gui_settings["system_prompt"]),
+                    user_prompt=prompt,
+                    recent_messages=recent_messages,
+                    retrieval_query=_recent_user_retrieval_query(recent_messages, ctx),
+                    max_memory_facts=2,
+                )
                 text = call_groq(
-                    messages=[
-                        {"role": "system", "content": gui_settings.get("system_prompt_mc", gui_settings["system_prompt"])},
-                        {"role": "user", "content": prompt}
-                    ],
+                    messages=messages,
                     options={"temperature": 0.9, "num_predict": 300},
                     timeout=60
                 )
