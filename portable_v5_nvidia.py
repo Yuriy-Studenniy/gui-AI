@@ -3071,6 +3071,7 @@ def _post_speech_cooldown():
 
 def _vad_process_thread(audio_np: np.ndarray):
     global _pending_image
+    _bind_current_session_to_thread()
     update_activity()  # <-- сбрасываем idle-таймер при обработке речи
     set_busy(True)
     try:
