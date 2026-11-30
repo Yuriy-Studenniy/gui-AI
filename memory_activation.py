@@ -222,7 +222,8 @@ class MemoryActivation:
         if query_tokens:
             for memory in self.store.search_memories(query, limit=self.candidate_limit):
                 candidates[memory["memory_id"]] = memory
-        entity_ids = structured_ids | structured_ambiguous | text_ids | text_ambiguous
+        # Ambiguous aliases must not retrieve either candidate's private history.
+        entity_ids = structured_ids | text_ids
         if entity_ids:
             for memory in self.store.list_memories(
                 entity_ids=entity_ids, memory_types=context.memory_types or None,
