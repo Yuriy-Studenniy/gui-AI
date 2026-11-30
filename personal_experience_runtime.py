@@ -78,6 +78,30 @@ class PersonalExperienceRuntime:
         )
         return self.activate(context)
 
+    def register_entity(self, entity_type: str, canonical_name: str, **kwargs):
+        """Explicitly create a persistent person/game/place identity when needed."""
+        with self._lock:
+            if self._disabled:
+                raise RuntimeError("Personal experience runtime is disabled after a storage error")
+            if self._store is None:
+                self._store = PersonalMemoryStore(self.database_path)
+                self._activation = MemoryActivation(self._store)
+            store = self._store
+        return store.register_entity(entity_type, canonical_name, **kwargs)
+
+    def add_entity_alias(self, entity_id: str, alias: str, **kwargs) -> bool:
+        """Explicitly attach another verified name/nickname to an existing entity."""
+        with self._lock:
+            if self._disabled:
+                raise RuntimeError("Personal experience runtime is disabled after a storage error")
+            if self._store is None:
+                if not self.database_path.is_file():
+                    raise RuntimeError("Cannot add an alias before an entity/database exists")
+                self._store = PersonalMemoryStore(self.database_path)
+                self._activation = MemoryActivation(self._store)
+            store = self._store
+        return store.add_entity_alias(entity_id, alias, **kwargs)
+
     def process_observation(self, observation: ExperienceObservation, *, reviewer) -> ExperienceProcessResult:
         """Explicitly persist an observation after review.
 
