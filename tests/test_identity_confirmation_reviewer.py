@@ -111,6 +111,15 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reviewer.review("Raven — это он", self.pending)
 
+    def test_nickname_claim_does_not_allow_model_to_invent_users_real_name(self):
+        reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
+            "confirmed": True, "pending_id": "pending-raven",
+            "canonical_name": "Пользователь", "aliases": ["Raven"],
+            "confidence": .99, "rationale": "Модель решила, что это ник пользователя.",
+        })
+        with self.assertRaises(ValueError):
+            reviewer.review("Raven — мой ник", self.pending)
+
     def test_reviewer_keeps_only_aliases_explicitly_written_by_user(self):
         reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
             "confirmed": True, "pending_id": "pending-raven",
