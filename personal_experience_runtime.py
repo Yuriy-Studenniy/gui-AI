@@ -1,0 +1,86 @@
+"""Lazy, read-through runtime adapter for PersonalMemoryStore.
+
+Constructing this object never creates a database. The store is opened only
+after the explicitly configured database file already exists.
+"""
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+from typing import Optional
+
+from memory_activation import ActivationContext, MemoryActivation, MemoryActivationResult
+from personal_memory_store import PersonalMemoryStore
+
+
+class PersonalExperienceRuntime:
+    """Expose persistent-memory activation without changing application startup.
+
+    A missing database is treated as "memory not configured yet". This allows
+    the GUI to call activation on every context build without silently creating
+    an empty SQLite database or enabling permanent capture.
+    """
+
+    def __init__(self, database_path: str | Path) -> None:
+        raw = str(database_path or "").strip()
+        if not raw:
+            raise ValueError("database_path must be explicit")
+        self.database_path = Path(raw).expanduser()
+        self._lock = threading.RLock()
+        self._store: Optional[PersonalMemoryStore] = None
+        self._activation: Optional[MemoryActivation] = None
+        self._disabled = False
+
+    @property
+    def configured(self) -> bool:
+        return self.database_path.is_file()
+
+    def _get_activation(self) -> Optional[MemoryActivation]:
+        with self._lock:
+            if self._disabled:
+                return None
+            if self._activation is not None:
+                return self._activation
+            # A missing file is not an invitation to initialise persistent storage.
+            if not self.database_path.is_file():
+                return None
+            try:
+                store = PersonalMemoryStore(self.database_path)
+                activation = MemoryActivation(store)
+            except Exception:
+                self._disabled = True
+                return None
+            self._store = store
+            self._activation = activation
+            return activation
+
+    def activate(self, context: ActivationContext) -> Optional[MemoryActivationResult]:
+        activation = self._get_activation()
+        if activation is None:
+            return None
+        try:
+            result = activation.activate(context)
+        except Exception:
+            # A memory backend failure must never break ordinary chat/voice/game.
+            return None
+        if not result.memories and not result.identity_resolutions:
+            return None
+        return result
+
+    def activate_text(self, text: str, *, namespace: str = "",
+                      max_results: int = 6) -> Optional[MemoryActivationResult]:
+        query = str(text or "").strip()
+        if not query:
+            return None
+        context = ActivationContext.from_values(
+            text=query[:1800], source_namespace=namespace, max_results=max_results
+        )
+        return self.activate(context)
+
+    def close(self) -> None:
+        with self._lock:
+            if self._store is not None:
+                self._store.close()
+            self._store = None
+            self._activation = None
+            self._disabled = True
