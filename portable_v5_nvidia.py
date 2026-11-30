@@ -2082,6 +2082,26 @@ def _build_shared_context_messages(
                 excluded_message_uids=excluded_message_uids,
             )
 
+    if globals().get("LOG_PROMPT_SUMMARY", False):
+        recent_count = sum(
+            1 for item in recent_messages
+            if item.get("role") in ("user", "assistant")
+            and str(item.get("content") or "").strip()
+        )
+        extra_count = sum(
+            1 for item in (additional_system_texts or [])
+            if str(item or "").strip()
+        )
+        print(
+            "[CONTEXT] Собран общий контекст: "
+            f"recent={recent_count}; "
+            f"relationship={'yes' if relationship_text else 'no'}; "
+            f"facts={'yes' if persistent_memory_text else 'no'}; "
+            f"session={'yes' if session_summary else 'no'}; "
+            f"retrieved={len(str(retrieved_memory or ''))} chars; "
+            f"mode/tool rules={extra_count}."
+        )
+
     return ContextBuilder.build_messages(
         system_prompt,
         relationship_text=relationship_text,
