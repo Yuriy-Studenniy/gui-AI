@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/session-memory-core
+      - feature/unified-context-builder
     paths:
       - "session_memory.py"
       - "episode_consolidation.py"
