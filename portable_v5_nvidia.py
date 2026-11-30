@@ -26,6 +26,7 @@ import datetime
 import computer_controller
 from collections import deque
 from session_memory import SessionMemory
+from episode_consolidation import SessionEpisodeConsolidator
 try:
     import psutil
     _has_psutil = True
@@ -255,6 +256,23 @@ class SessionAwareQueue(queue.Queue):
 
 gui_queue = SessionAwareQueue()
 chat_history = SessionMemory()
+
+
+def _summarize_session_episode(prompt: str) -> str:
+    """Use the configured NVIDIA model to summarize one bounded session batch."""
+    return call_groq(
+        messages=[{"role": "user", "content": prompt}],
+        options={"temperature": 0.2, "num_predict": 520},
+        timeout=30,
+    )
+
+
+episode_consolidator = SessionEpisodeConsolidator(
+    chat_history,
+    _summarize_session_episode,
+    min_messages=12,
+    max_messages=20,
+)
 _chat_history_lock = threading.RLock()
 
 
@@ -1105,6 +1123,14 @@ def maybe_update_session():
         daemon=True,
     ).start()
 
+    # Build a separate, source-linked episode only after enough new dialogue.
+    # This runs in its own daemon worker and never writes to persistent memory.
+    try:
+        if episode_consolidator.maybe_start():
+            print("🧩 Запущена консолидация эпизода сессии")
+    except Exception as episode_error:
+        print(f"⚠️ Не удалось запустить консолидацию эпизода: {episode_error}")
+
 def _is_valid_fact(fact: str) -> bool:
     """Жёсткая валидация факта перед сохранением"""
     if not fact or len(fact) < 8 or len(fact) > 120:
@@ -1924,6 +1950,57 @@ def format_retrieved_memories(
         added_events += 1
         if added_events >= 4:
             break
+
+    # Episode summaries help recover a topic even when the user's wording differs
+    # from any single source message. Every episode remains linked to its originals.
+    try:
+        episode_hits = chat_history.search_episodes(search_query, limit=3)
+    except Exception as episode_error:
+        print(f"⚠️ Ошибка поиска эпизодов Session Memory: {episode_error}")
+        episode_hits = []
+
+    for episode in episode_hits:
+        source_uids = [
+            str(uid) for uid in episode.get("source_message_uids", [])
+            if str(uid) and str(uid) not in excluded_message_uids
+        ]
+        if not source_uids:
+            continue
+        title = str(episode.get("title") or "").strip()
+        summary = str(episode.get("summary") or "").strip()
+        if not title or not summary:
+            continue
+        tags = ", ".join(str(tag) for tag in episode.get("tags", [])[:5])
+        tag_text = f"; темы: {tags}" if tags else ""
+        lines.append(
+            f"- Эпизод сессии [{episode.get('started_at') or episode.get('created_at', '')}] "
+            f"{title}{tag_text}: {summary[:1000]}"
+        )
+
+        for source_uid in source_uids[:2]:
+            if source_uid in expanded_by_uid:
+                continue
+            try:
+                source_window = chat_history.message_window(
+                    source_uid,
+                    before=0,
+                    after=0,
+                )
+            except Exception:
+                source_window = []
+            for source_message in source_window:
+                uid = source_message.get("message_uid")
+                if not uid or uid in excluded_message_uids or uid in expanded_by_uid:
+                    continue
+                expanded_by_uid[uid] = source_message
+                speaker = "Пользователь" if source_message.get("role") == "user" else "V"
+                content = str(source_message.get("content") or "").strip()
+                if len(content) > 700:
+                    content = content[:700] + "…"
+                lines.append(
+                    f"- [{source_message.get('created_at', '')}] "
+                    f"Исходное сообщение эпизода, {speaker}: {content}"
+                )
 
     if not lines:
         return ""
@@ -5597,6 +5674,7 @@ class App(ctk.CTk):
         # Invalidate any summary generation that started before this reset.
         with _summary_lock:
             chat_history.clear()
+            episode_consolidator.reset()
             _session_context = ""
             _msg_since_summary = 0
             _session_summary_request_id += 1
