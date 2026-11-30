@@ -1813,6 +1813,7 @@ def format_retrieved_memories(
     query: str,
     limit: int = 5,
     eligible_event_uids=None,
+    excluded_message_uids=None,
 ) -> str:
     """Retrieve older exact conversation excerpts relevant to the current query.
 
@@ -1829,16 +1830,15 @@ def format_retrieved_memories(
 
     search_query = " ".join(dict.fromkeys(tokens))
     try:
-        recent_messages = chat_history[-12:]
-        recent_ids = {item.get("message_uid") for item in recent_messages}
-        candidates = chat_history.search_messages(search_query, limit=limit + 12)
+        excluded_message_uids = set(excluded_message_uids or [])
+        candidates = chat_history.search_messages(search_query, limit=limit + 20)
     except Exception as e:
         print(f"⚠️ Ошибка поиска в Session Memory: {e}")
         return ""
 
     scored = []
     for item in candidates:
-        if item.get("message_uid") in recent_ids:
+        if item.get("message_uid") in excluded_message_uids:
             continue
         content = str(item.get("content") or "")
         content_tokens = {
@@ -1869,7 +1869,7 @@ def format_retrieved_memories(
             window = [item]
         for message in window:
             uid = message.get("message_uid")
-            if uid:
+            if uid and uid not in excluded_message_uids:
                 expanded_by_uid[uid] = message
         if len(expanded_by_uid) >= 14:
             break
@@ -2098,18 +2098,32 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     # A user message is normally recorded when it becomes visible in the UI.
     # Exclude the pending last user message: it is supplied below as user_content.
     # Read one extra item so the model still receives MAX_HISTORY prior messages.
-    recent = chat_history[-(MAX_HISTORY + 1):]
-    if recent and recent[-1].get("role") == "user":
-        recent = recent[:-1]
+    recent_source = chat_history[-(MAX_HISTORY + 1):]
+    pending_user_item = None
+    if recent_source and recent_source[-1].get("role") == "user":
+        pending_user_item = recent_source[-1]
+        recent_source = recent_source[:-1]
+
+    # Exclude only the messages actually passed in this request, plus the
+    # pending user message which is supplied separately as user_content.
+    excluded_message_uids = {
+        item.get("message_uid")
+        for item in recent_source
+        if item.get("message_uid")
+    }
+    if pending_user_item and pending_user_item.get("message_uid"):
+        excluded_message_uids.add(pending_user_item["message_uid"])
+
     recent = [
         {"role": item.get("role"), "content": item.get("content", "")}
-        for item in recent
+        for item in recent_source
         if item.get("role") in ("user", "assistant")
     ]
 
     retrieved_memory = format_retrieved_memories(
         text,
         eligible_event_uids=event_uids_at_turn_start,
+        excluded_message_uids=excluded_message_uids,
     )
     if retrieved_memory:
         system_parts.append(retrieved_memory)
