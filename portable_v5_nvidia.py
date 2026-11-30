@@ -1984,6 +1984,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     retrieved_memory = format_retrieved_memories(text)
     if retrieved_memory:
         system_parts.append(retrieved_memory)
+        system_content = "\\n\\n".join(system_parts + [tool_policy])
 
     # --- Собираем USER: текущая ситуация + запрос + "пинок" для стиля ---
     user_parts = []
