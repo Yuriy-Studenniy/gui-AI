@@ -2190,6 +2190,113 @@ def _submit_personal_experience_observation(observation):
         return None
 
 
+def _record_mc_player_arrivals(player_names, namespace: str):
+    """Resolve and review one batch of Minecraft participant arrivals."""
+    names = []
+    seen = set()
+    for raw in player_names or ():
+        name = " ".join(str(raw or "").split()).strip()
+        key = name.casefold()
+        if name and key not in seen:
+            names.append(name[:80])
+            seen.add(key)
+    if not names:
+        return None
+
+    entity_links = []
+    identity_resolutions = []
+    for name in names:
+        try:
+            resolution = personal_experience_runtime.resolve_entity_alias(
+                name, namespace=namespace
+            )
+            # A unique exact alias in another environment can establish a
+            # cross-platform match; collisions remain ambiguous.
+            if resolution.get("status") == "unknown":
+                global_resolution = personal_experience_runtime.resolve_entity_alias(name)
+                if global_resolution.get("status") in ("matched", "ambiguous"):
+                    resolution = global_resolution
+
+            if resolution.get("status") == "matched":
+                candidate = resolution["candidates"][0]
+                entity_id = str(candidate["entity_id"])
+                try:
+                    personal_experience_runtime.add_entity_alias(
+                        entity_id, name, namespace=namespace,
+                        source="environment_observation", confidence=.9,
+                    )
+                except Exception:
+                    pass
+                entity_links.append({"entity_id": entity_id, "role": "participant"})
+                identity_resolutions.append({
+                    "name": name, "status": "matched",
+                    "entity_id": entity_id,
+                    "canonical_name": candidate.get("canonical_name"),
+                    "identity_status": (candidate.get("metadata") or {}).get("identity_status", "known"),
+                })
+            elif resolution.get("status") == "ambiguous":
+                identity_resolutions.append({
+                    "name": name, "status": "ambiguous",
+                    "candidates": [
+                        {"entity_id": item.get("entity_id"),
+                         "canonical_name": item.get("canonical_name")}
+                        for item in resolution.get("candidates", [])[:5]
+                    ],
+                })
+            else:
+                # A new nickname is stored as an unconfirmed observation, not
+                # as proof that V already knows the person behind it.
+                entity = personal_experience_runtime.register_entity(
+                    "person", name, namespace=namespace,
+                    alias_source="environment_observation", confidence=.9,
+                    description="Впервые замеченное отображаемое имя; личность ещё не подтверждена.",
+                    metadata={
+                        "identity_status": "observed_unconfirmed",
+                        "first_seen_source": "minecraft",
+                        "source_namespace": namespace,
+                    },
+                )
+                entity_links.append({"entity_id": entity["entity_id"], "role": "participant"})
+                identity_resolutions.append({
+                    "name": name, "status": "new_unconfirmed",
+                    "entity_id": entity["entity_id"],
+                    "canonical_name": entity["canonical_name"],
+                })
+        except Exception as identity_error:
+            identity_resolutions.append({
+                "name": name, "status": "unresolved",
+                "error_type": type(identity_error).__name__,
+            })
+
+    observation = ExperienceObservation(
+        event_type="participant_presence",
+        summary="В Minecraft появились игроки: " + ", ".join(names),
+        source_type="environment_observation",
+        source_ref=str(namespace or "minecraft:default"),
+        confidence=.9,
+        details={
+            "environment": "minecraft",
+            "namespace": str(namespace or "minecraft:default"),
+            "arrivals": names,
+            "identity_resolutions": identity_resolutions,
+        },
+        entities=tuple(entity_links),
+        tags=("minecraft", "participant_presence"),
+        importance=.35,
+        novelty=.9,
+        future_relevance=.65,
+        relationship_impact=.55,
+        recurrence=.2,
+    )
+    result = _submit_personal_experience_observation(observation)
+    print(
+        f"[EXPERIENCE] Minecraft arrivals={len(names)}; "
+        f"resolved={len(entity_links)}; ambiguous="
+        f"{sum(1 for item in identity_resolutions if item['status'] == 'ambiguous')}."
+    )
+    return result
+
+
 def _recent_user_retrieval_query(recent_messages, fallback: str = "") -> str:
     """Combine recent user topic with the current autonomous event/situation."""
     user_texts = [
@@ -4915,11 +5022,31 @@ class App(ctk.CTk):
         while True:
             time.sleep(4)
             if not _mc_connected():
+                mc_presence_tracker.reset()
                 continue
+
+            # Presence observation must continue while V is speaking/busy;
+            # only the LLM reaction is queued until the shared cooldown allows it.
+            state = mc_bridge.mc_state()
+            if not state.get("connected"):
+                mc_presence_tracker.reset()
+                continue
+            namespace = str(state.get("server_namespace") or "minecraft:default")
+            players = [
+                str(item.get("name") or "").strip()
+                for item in state.get("players", [])
+                if isinstance(item, dict) and str(item.get("name") or "").strip()
+            ]
+            arrivals = mc_presence_tracker.update(namespace, players)
+            if arrivals:
+                gui_queue.put(("mc_players_joined", {
+                    "players": arrivals,
+                    "namespace": namespace,
+                }))
+
             if _is_bot_speaking or is_recording or self.is_auto_speaking:
                 continue
 
-            state = mc_bridge.mc_state()
             if state.get('hunger_warning'):
                 now = time.time()
                 last = getattr(self, '_last_hunger_warning', 0)
@@ -4945,6 +5072,63 @@ class App(ctk.CTk):
                     gui_queue.put(("mc_danger", "creeper"))
                 else:
                     gui_queue.put(("mc_danger", danger[0].get("name", "mob")))
+
+    def _do_mc_players_joined(self, data, *, trigger_reserved=False):
+        """React to a batch of new Minecraft participants and review the encounter."""
+        players = list(data.get("players") or []) if isinstance(data, dict) else []
+        namespace = str(data.get("namespace") or "minecraft:default")
+        if not players:
+            return
+
+        def thread():
+            _bind_current_session_to_thread()
+            self.is_auto_speaking = True
+            set_busy(True)
+            try:
+                # The review step sees prior events/memories/relationship dimensions.
+                _record_mc_player_arrivals(players, namespace)
+
+                ctx = mc_bridge.mc_context_for_prompt()
+                names = ", ".join(str(name) for name in players)
+                prompt = f"""{ctx}
+
+В твоём мире Minecraft только что появились игроки: {names}.
+Восприми их как участников текущей ситуации, а не как команду пользователя.
+Используй извлечённый личный опыт естественно:
+- если ник однозначно связан с человеком, которого ты уже знаешь, учитывай вашу историю;
+- если это только ранее замеченный, но неподтверждённый ник, не притворяйся, что знаешь человека, и при уместности спроси, кто это;
+- если ник неоднозначен, не выбирай одного кандидата наугад и можешь уточнить личность;
+- если человек действительно знаком, не пересказывай ему содержимое базы и не перечисляй служебные поля.
+Реагируй от себя, свободно и естественно. Не обязательно задавать вопрос, если ситуация этого не требует. 1-3 предложения."""
+
+                recent_messages = chat_history.snapshot_messages(limit=14, visible_only=True)
+                messages = _build_shared_context_messages(
+                    system_prompt=gui_settings.get("system_prompt_mc", gui_settings["system_prompt"]),
+                    user_prompt=prompt,
+                    recent_messages=recent_messages,
+                    retrieval_query=_recent_user_retrieval_query(recent_messages, prompt),
+                    retrieval_namespace=namespace,
+                    max_memory_facts=2,
+                )
+                text = call_groq(
+                    messages=messages,
+                    options={"temperature": 0.92, "num_predict": 360},
+                    timeout=60,
+                )
+                text = strip_emotion_tags(text)
+                text = extract_mc_commands(text)
+                if text:
+                    gui_queue.put(("bot", text))
+                    gui_queue.put(("status", "🗣️ Озвучиваю..."))
+                    speak(text)
+                    gui_queue.put(("status", "✅ Готов"))
+            except Exception as error:
+                print(f"⚠️ MC participant arrival error: {type(error).__name__}: {error}")
+            finally:
+                set_busy(False)
+                self.is_auto_speaking = False
+
+        threading.Thread(target=thread, daemon=True).start()
 
     def _do_mc_hunger_reaction(self):
         def thread():
@@ -6334,6 +6518,27 @@ class App(ctk.CTk):
                 self._do_quick_reaction("sleep", style, str(minutes))
             elif cmd == "mc_danger":
                 self._do_mc_reaction(data)
+            elif cmd == "mc_players_joined":
+                pending = getattr(self, "_pending_mc_player_batches", None)
+                if pending is None:
+                    self._pending_mc_player_batches = deque()
+                    pending = self._pending_mc_player_batches
+                namespace = str(data.get("namespace") or "minecraft:default")
+                names = list(data.get("players") or [])
+                # Merge arrivals from the same environment while V is busy,
+                # preventing one LLM call per player in a crowded join burst.
+                existing = next((item for item in pending if item["namespace"] == namespace), None)
+                if existing is not None:
+                    seen = {str(name).casefold() for name in existing["players"]}
+                    existing["players"].extend(
+                        name for name in names if str(name).casefold() not in seen
+                    )
+                elif len(pending) < 16:
+                    pending.append({"namespace": namespace, "players": names})
+
+        pending = getattr(self, "_pending_mc_player_batches", None)
+        if pending and _try_auto_trigger(min_gap=20):
+            self._do_mc_players_joined(pending.popleft(), trigger_reserved=True)
         self.after(100, self.check_queue)
 # ═══════════════════════════════════════
 # ЗАПУСК
