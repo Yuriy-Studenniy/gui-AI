@@ -4,7 +4,7 @@
 **Репозиторий:** Yuriy-Studenniy/gui-AI  
 **Исходная проверенная ветка:** main
 **Активная рабочая ветка:** feature/character-core
-**Последний добавленный code/test commit:** 4abdbdde03ee904fab7db971597a6471a0269804
+**Текущий feature branch HEAD (после последнего документационного обновления):** f4fc14a347a5742a369a69d0fdef3ccef76dbc15
 **Пользовательская Windows-проверка:** подтверждены поиск старых сообщений, создание эпизода и последующее извлечение эпизода в контекст; запуск Unified Context Builder и появление [CONTEXT] для основного диалога также проверены. Character Core ещё не проверен в Windows.  
 **HEAD исходной main-ветки на момент первичного аудита:** d6027fafea067f4da4ee0105367a47f68e88720f  
 **Активный основной файл:** portable_v5_nvidia.py
@@ -328,7 +328,7 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 - Псевдонимы не привязывают человека к Discord или другой платформе. Коллизии ника возвращают `ambiguous`, а не сливают людей.
 - Простое упоминание одного имени распознаётся, но само по себе не загружает историю человека. Структурированное наблюдение участника адаптером имеет больший вес.
 - Новые воспоминания по умолчанию tentative; отозванные и заменённые записи не включаются в обычный retrieval.
-- Добавлены 33 unit-теста в `tests/test_personal_memory_store.py` и `tests/test_memory_activation.py`, включая регрессию: один ник в заголовке старой записи не должен активировать её при голом упоминании ника; добавлен GitHub Actions workflow `.github/workflows/personal-memory-tests.yml` для Python 3.11.
+- Добавлены 34 unit-теста в `tests/test_personal_memory_store.py` и `tests/test_memory_activation.py`, включая регрессию: один ник в заголовке старой записи не должен активировать её при голом упоминании ника; добавлен GitHub Actions workflow `.github/workflows/personal-memory-tests.yml` для Python 3.11.
 
 **Граница backend-этапа 6.1:** storage и activation реализованы отдельно; их read-through подключение к общему builder зафиксировано в разделе 22. Постоянная БД не создаётся автоматически. Windows runtime ещё не выполнялся.
 
@@ -347,7 +347,7 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 7. Созданная память привязывается к исходному событию и сущностям, confidence не выше confidence наблюдения, статус всегда `tentative`.
 8. Повтор с тем же event ID и типом/названием воспоминания не создаёт дубликат.
 
-Добавлены 15 unit-тестов `tests/test_experience_engine.py`. Вместе с 33 тестами хранилища и активации в трёх test-файлах находится **48 unit-тестов**. Workflow `.github/workflows/personal-memory-tests.yml` компилирует новые модули и запускает общий unittest discovery.
+Добавлены 15 unit-тестов `tests/test_experience_engine.py`. Вместе с 34 тестами хранилища и активации в трёх test-файлах находится **49 unit-тестов**. Workflow `.github/workflows/personal-memory-tests.yml` компилирует новые модули и запускает общий unittest discovery.
 
 **Пока не реализовано:** ни один живой GUI/voice/game adapter пока не передаёт observations в Engine автоматически; автоматическое создание/заполнение постоянной БД потоком приложения не включено; пересмотр claims Character Core не меняется автоматически. ExperienceReviewer уже подключён к call_groq через явную submission-функцию, но вызывается только при её прямом вызове. Read-through Context Builder использует базу только если она уже существует. Полноценное автономное накопление личного опыта в Windows-приложении пока не включено. Статус нового GitHub Actions run не удалось подтвердить через доступный commit-status интерфейс; Windows runtime не выполнялся.
 
@@ -381,7 +381,7 @@ portable_v5_nvidia.py теперь содержит явную функцию _s
 
 MemoryActivation возвращает relationship profile только для однозначно распознанного человека и только по измерениям с evidence. Ambiguous alias не раскрывает ни один из возможных профилей. ExperienceReviewer получает существующий профиль и может предложить независимые изменения, но не может менять отношения с лицом, отсутствующим в наблюдении, или с сущностью не типа person.
 
-Новые тесты по relationship profile добавлены к трём существующим test-файлам. Также добавлено шесть тестов ExperienceReviewer. Итого новые personal-experience test suites содержат **60 unit-тестов**: store 15, activation 18, engine 15, runtime 6, reviewer 6. Workflow компилирует personal_memory_store.py, memory_activation.py, experience_engine.py, experience_reviewer.py, personal_experience_runtime.py и portable_v5_nvidia.py.
+Новые тесты по relationship profile добавлены к трём существующим test-файлам. Также добавлено шесть тестов ExperienceReviewer. Итого новые personal-experience test suites на момент этого этапа содержали **61 unit-тест**: store 15, activation 19, engine 15, runtime 6, reviewer 6. Workflow компилирует personal_memory_store.py, memory_activation.py, experience_engine.py, experience_reviewer.py, personal_experience_runtime.py и portable_v5_nvidia.py.
 
 **Проверка:** исходники и workflow проверены через GitHub; новый CI run и Windows runtime пока не подтверждены. В частности, требуется прогнать обычный чат без personal_experience.sqlite3, затем создать тестовую базу, зарегистрировать знакомого человека и проверить, что профиль появляется в следующем контексте. Автоматический сбор событий адаптерами ещё не включён.
 
