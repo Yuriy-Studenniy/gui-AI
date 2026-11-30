@@ -54,14 +54,20 @@ def prepare_minecraft_presence_observation(
                     # fails; the current event retains the resolved entity link.
                     pass
                 entity_links.append({"entity_id": entity_id, "role": "participant"})
+                identity_status = (candidate.get("metadata") or {}).get("identity_status", "known")
+                if identity_status == "observed_unconfirmed":
+                    try:
+                        runtime.queue_pending_identity_confirmation(
+                            entity_id, name, namespace=scope, source_ref=scope
+                        )
+                    except Exception:
+                        pass
                 resolutions.append({
                     "name": name,
                     "status": "matched",
                     "entity_id": entity_id,
                     "canonical_name": candidate.get("canonical_name"),
-                    "identity_status": (candidate.get("metadata") or {}).get(
-                        "identity_status", "known"
-                    ),
+                    "identity_status": identity_status,
                 })
             elif resolved.get("status") == "ambiguous":
                 resolutions.append({
@@ -85,6 +91,9 @@ def prepare_minecraft_presence_observation(
                     },
                 )
                 entity_links.append({"entity_id": entity["entity_id"], "role": "participant"})
+                runtime.queue_pending_identity_confirmation(
+                    entity["entity_id"], name, namespace=scope, source_ref=scope
+                )
                 resolutions.append({
                     "name": name,
                     "status": "new_unconfirmed",
