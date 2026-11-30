@@ -232,6 +232,43 @@ class PersonalMemoryStoreTests(unittest.TestCase):
             self.store.confirm_entity_identity(
                 person["entity_id"], "Алексей", confirmation_source="model_inference")
 
+    def test_pending_identity_queue_is_idempotent_and_lists_only_unresolved_people(self):
+        person = self.store.register_entity(
+            "person", "Raven", namespace="minecraft:server-a",
+            metadata={"identity_status": "observed_unconfirmed"},
+        )
+        first = self.store.queue_pending_identity_confirmation(
+            person["entity_id"], "Raven", namespace="minecraft:server-a",
+            source_ref="minecraft:server-a",
+        )
+        second = self.store.queue_pending_identity_confirmation(
+            person["entity_id"], "RAVEN", namespace="minecraft:server-a",
+        )
+        pending = self.store.list_pending_identity_confirmations()
+        self.assertEqual(first["pending_id"], second["pending_id"])
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["observed_alias"], "Raven")
+        self.assertEqual(pending[0]["entity_id"], person["entity_id"])
+
+    def test_pending_identity_confirmation_resolves_question_and_preserves_audit(self):
+        person = self.store.register_entity(
+            "person", "Raven", namespace="minecraft:server-a",
+            metadata={"identity_status": "observed_unconfirmed"},
+        )
+        pending = self.store.queue_pending_identity_confirmation(
+            person["entity_id"], "Raven", namespace="minecraft:server-a",
+        )
+        result = self.store.confirm_pending_identity(
+            pending["pending_id"], "Алексей Иванов",
+            aliases=["Alex"], confirmation_source="user_report",
+            source_ref="user-chat-reply:sample-1", confidence=.97,
+        )
+        self.assertTrue(result["confirmed"])
+        self.assertEqual(result["entity"]["metadata"]["identity_status"], "confirmed")
+        self.assertEqual(self.store.list_pending_identity_confirmations(), [])
+        history = self.store.get_entity_identity_history(person["entity_id"])
+        self.assertEqual(history[0]["source_ref"], "user-chat-reply:sample-1")
+
     def test_invalid_confidence_and_unknown_entity_are_rejected(self):
         with self.assertRaises(ValueError):
             self.store.register_entity("person", "Тест", confidence=1.5)
