@@ -55,6 +55,53 @@ class PersonalExperienceRuntimeTests(unittest.TestCase):
         self.assertFalse(os.path.exists(self.path))
         runtime.close()
 
+    def test_persistence_requires_explicit_reviewer(self):
+        runtime = PersonalExperienceRuntime(self.path)
+        with self.assertRaises(ValueError):
+            runtime.process_observation(object(), reviewer=None)
+        self.assertFalse(os.path.exists(self.path))
+        runtime.close()
+
+    def test_explicit_reviewed_observation_is_the_only_runtime_write_path(self):
+        from experience_engine import ExperienceJudgement, ExperienceObservation
+
+        runtime = PersonalExperienceRuntime(self.path)
+        person = None
+        # Entity creation is also explicit and therefore intentionally creates the database.
+        runtime._get_activation()
+        self.assertFalse(os.path.exists(self.path))
+        store = PersonalMemoryStore(self.path)
+        person = store.register_entity("person", "Алексей", aliases=["Raven"])
+        store.close()
+
+        observation = ExperienceObservation(
+            event_type="shared_milestone",
+            summary="Алексей помог V завершить совместное задание.",
+            source_type="environment_observation",
+            source_ref="game-session-1",
+            confidence=.9,
+            entities=({"entity_id": person["entity_id"], "role": "participant"},),
+            importance=.9,
+            novelty=.8,
+            future_relevance=.7,
+            relationship_impact=.9,
+        )
+        result = runtime.process_observation(
+            observation,
+            reviewer=lambda request: ExperienceJudgement(
+                create_memory=True, memory_type="relationship",
+                title="Алексей помог V", summary="Алексей помог V в совместной игре.",
+                content="Во время совместной игры Алексей помог V пройти сложный участок.",
+                confidence=.88, significance=.8,
+            ),
+        )
+        self.assertEqual(result.status, "memory_created")
+        self.assertTrue(runtime.configured)
+        activated = runtime.activate_text("Raven снова зашёл в лобби")
+        self.assertIsNotNone(activated)
+        self.assertEqual(activated.memories[0].memory["title"], "Алексей помог V")
+        runtime.close()
+
 
 if __name__ == "__main__":
     unittest.main()
