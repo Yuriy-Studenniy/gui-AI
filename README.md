@@ -78,3 +78,13 @@ V не должна быть искусственно сведена к посл
 V is an experimental AI companion and autonomous agent project. The goal is to build a persistent, recognizable virtual personality with session memory, episodic recall, autonomous initiative, tool use, environment awareness, and verified action execution. The language model provides reasoning and dialogue; the surrounding software provides continuity, memory, character state, agency, and permission-aware execution. The project does not claim machine consciousness. Its central engineering challenge is to make memory, personality, initiative, and real-world capabilities operate as one coherent system.
 
 **Keywords:** AI companion, autonomous AI agent, persistent AI personality, episodic memory, conversational memory, agent architecture, tool use, NVIDIA Nemotron, computer interaction, virtual companion, character core, memory core.
+
+
+## Текущая рабочая ветка
+
+Разработка Session Memory Core ведётся в ветке `feature/session-memory-core`.
+- [Аудит текущей истории](docs/SESSION_MEMORY_AUDIT.md)
+- [Тесты Session Memory](docs/SESSION_MEMORY_TESTS.md)
+- [Изолированный модуль памяти](session_memory.py)
+
+Пока модуль не подключён к GUI. Ветка служит отдельной площадкой для безопасной интеграции и проверки.
