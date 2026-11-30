@@ -5018,7 +5018,7 @@ class App(ctk.CTk):
 
                 ctx = mc_bridge.mc_context_for_prompt()
                 names = ", ".join(str(name) for name in players)
-                identity_context = "\\n".join(identity_notes)
+                identity_context = "\n".join(identity_notes)
                 prompt = f"""{ctx}
 
 В твоём мире Minecraft только что появились игроки: {names}.
