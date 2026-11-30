@@ -62,7 +62,7 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
             }"""
 
         reviewer = IdentityConfirmationReviewer(fake_model, system_prompt="Профиль V")
-        result = reviewer.review("Raven — это Алексей Иванов, он мой друг.", self.pending)
+        result = reviewer.review("Raven — это Алексей Иванов, его зовут Лёха или Alex, он мой друг.", self.pending)
         self.assertIsInstance(result, IdentityConfirmationDecision)
         self.assertTrue(result.confirmed)
         self.assertEqual(result.canonical_name, "Алексей Иванов")
