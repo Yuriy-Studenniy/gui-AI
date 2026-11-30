@@ -9,6 +9,7 @@ import threading
 from pathlib import Path
 from typing import Optional
 
+from experience_engine import ExperienceEngine, ExperienceObservation, ExperienceProcessResult
 from memory_activation import ActivationContext, MemoryActivation, MemoryActivationResult
 from personal_memory_store import PersonalMemoryStore
 
@@ -76,6 +77,25 @@ class PersonalExperienceRuntime:
             text=query[:1800], source_namespace=namespace, max_results=max_results
         )
         return self.activate(context)
+
+    def process_observation(self, observation: ExperienceObservation, *, reviewer) -> ExperienceProcessResult:
+        """Explicitly persist an observation after review.
+
+        This is the only runtime operation that may create the configured DB.
+        Callers must provide V's reviewer; no unreviewed automatic write path exists.
+        """
+        if not callable(reviewer):
+            raise ValueError("A reviewer callback is required for experience persistence")
+        with self._lock:
+            if self._disabled:
+                raise RuntimeError("Personal experience runtime is disabled after a storage error")
+            if self._store is None:
+                # The DB file is created only after this explicit write request.
+                store = PersonalMemoryStore(self.database_path)
+                self._store = store
+                self._activation = MemoryActivation(store)
+            store = self._store
+        return ExperienceEngine(store, reviewer).process(observation)
 
     def close(self) -> None:
         with self._lock:
