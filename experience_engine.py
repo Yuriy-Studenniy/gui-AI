@@ -50,6 +50,7 @@ class ExperienceObservation:
 class ExperienceReviewRequest:
     observation: ExperienceObservation
     related_events: tuple[Mapping[str, Any], ...]
+    related_memories: tuple[Mapping[str, Any], ...]
     signal_score: float
 
 
@@ -86,7 +87,7 @@ class ExperienceEngine:
         store: PersonalMemoryStore,
         reviewer: Optional[Callable[[ExperienceReviewRequest], ExperienceJudgement | Mapping[str, Any] | None]] = None,
         *,
-        review_threshold: float = .22,
+        review_threshold: float = 0.0,
         related_event_limit: int = 12,
     ) -> None:
         self.store = store
@@ -178,7 +179,8 @@ class ExperienceEngine:
                 signal, related_event_count=0
             )
         related = self.store.list_events(entity_ids=entity_ids, limit=self.related_event_limit) if entity_ids else []
-        request = ExperienceReviewRequest(observation, tuple(related), signal)
+        related_memories = self.store.list_memories(entity_ids=entity_ids, limit=self.related_event_limit) if entity_ids else []
+        request = ExperienceReviewRequest(observation, tuple(related), tuple(related_memories), signal)
         try:
             raw_decision = self.reviewer(request)
             decision = self._normalise_judgement(raw_decision, observation)
