@@ -324,6 +324,39 @@ class SessionMemory:
             rows = self._connection.execute(sql, params).fetchall()
             return [self._message_row(row) for row in rows]
 
+    def message_window(
+        self,
+        message_uid: str,
+        *,
+        before: int = 2,
+        after: int = 2,
+    ) -> List[Dict[str, Any]]:
+        """Return a small chronological window around a message in this session."""
+        before = max(0, min(int(before), 10))
+        after = max(0, min(int(after), 10))
+        with self._lock:
+            self._ensure_open()
+            anchor = self._connection.execute(
+                "SELECT id FROM messages WHERE session_id = ? AND message_uid = ?",
+                (self._session_id, str(message_uid)),
+            ).fetchone()
+            if anchor is None:
+                return []
+            anchor_id = int(anchor["id"])
+            rows = self._connection.execute(
+                """
+                SELECT * FROM messages
+                WHERE session_id = ? AND id BETWEEN ? AND ?
+                ORDER BY id
+                """,
+                (
+                    self._session_id,
+                    max(1, anchor_id - before),
+                    anchor_id + after,
+                ),
+            ).fetchall()
+            return [self._message_row(row) for row in rows]
+
     def _fts_match_expression(self, query: str) -> str:
         tokens = _safe_tokens(query)
         return " OR ".join('"' + token.replace('"', '""') + '"' for token in tokens)
