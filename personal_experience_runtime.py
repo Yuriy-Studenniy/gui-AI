@@ -99,6 +99,19 @@ class PersonalExperienceRuntime:
             store = self._store
         return store.register_entity(entity_type, canonical_name, **kwargs)
 
+    def confirm_entity_identity(self, entity_id: str, canonical_name: str, **kwargs):
+        """Apply an explicit, provenance-bearing identity confirmation."""
+        with self._lock:
+            if self._disabled:
+                raise RuntimeError("Personal experience runtime is disabled after a storage error")
+            if self._store is None:
+                if not self.database_path.is_file():
+                    raise RuntimeError("Cannot confirm identity before a person entity exists")
+                self._store = PersonalMemoryStore(self.database_path)
+                self._activation = MemoryActivation(self._store)
+            store = self._store
+        return store.confirm_entity_identity(entity_id, canonical_name, **kwargs)
+
     def add_entity_alias(self, entity_id: str, alias: str, **kwargs) -> bool:
         """Explicitly attach another verified name/nickname to an existing entity."""
         with self._lock:
