@@ -29,6 +29,7 @@ from session_memory import SessionMemory
 from episode_consolidation import SessionEpisodeConsolidator
 from context_builder import ContextBuilder
 from character_core import CharacterCore
+from personal_experience_runtime import PersonalExperienceRuntime
 try:
     import psutil
     _has_psutil = True
@@ -532,6 +533,10 @@ def _try_auto_trigger(min_gap: float = 60.0) -> bool:
     return True
 
 MEMORY_FILE = "memory.json"
+# Personal experience is read only when this explicitly configured database already exists.
+# The runtime adapter never creates it during ordinary application startup.
+PERSONAL_EXPERIENCE_FILE = "personal_experience.sqlite3"
+personal_experience_runtime = PersonalExperienceRuntime(PERSONAL_EXPERIENCE_FILE)
 
 def load_memory() -> list:
     if not os.path.exists(MEMORY_FILE):
@@ -2095,6 +2100,28 @@ def _build_shared_context_messages(
                 excluded_message_uids=excluded_message_uids,
             )
 
+    # Long-term personal experience is activated for every conversational mode.
+    # An explicit retrieval query is preferred; otherwise use the current request.
+    personal_memory_count = 0
+    personal_query = str(retrieval_query or user_prompt or "").strip()
+    if personal_query:
+        try:
+            personal_result = personal_experience_runtime.activate_text(
+                personal_query[:1800],
+                max_results=4,
+            )
+            if personal_result is not None:
+                personal_memory_count = len(personal_result.memories)
+                personal_context = personal_result.render_context(max_chars=2800)
+                if personal_context:
+                    retrieved_memory = "\n\n".join(
+                        part for part in (str(retrieved_memory or "").strip(), personal_context)
+                        if part
+                    )
+        except Exception as personal_memory_error:
+            # Persistent memory is an optional enrichment; it must not break chat.
+            print(f"⚠️ Не удалось активировать личный опыт: {type(personal_memory_error).__name__}")
+
     if globals().get("LOG_PROMPT_SUMMARY", False):
         recent_count = sum(
             1 for item in recent_messages
@@ -2113,6 +2140,7 @@ def _build_shared_context_messages(
             f"facts={'yes' if persistent_memory_text else 'no'}; "
             f"session={'yes' if session_summary else 'no'}; "
             f"retrieved={len(str(retrieved_memory or ''))} chars; "
+            f"personal memories={personal_memory_count}; "
             f"mode/tool rules={extra_count}."
         )
 
@@ -2381,6 +2409,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         persistent_memory_text=memory_text,
         session_summary=session_ctx,
         retrieved_memory=retrieved_memory,
+        retrieval_query=text,
         additional_system_texts=[tool_policy],
     )
     system_content = messages[0]["content"]
