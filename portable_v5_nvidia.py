@@ -27,6 +27,7 @@ import computer_controller
 from collections import deque
 from session_memory import SessionMemory
 from episode_consolidation import SessionEpisodeConsolidator
+from context_builder import ContextBuilder
 try:
     import psutil
     _has_psutil = True
@@ -2025,6 +2026,92 @@ def format_retrieved_memories(
     )
 
 
+def _build_shared_context_messages(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    recent_messages=None,
+    recent_limit: int = 14,
+    relationship_text=None,
+    persistent_memory_text=None,
+    session_summary=None,
+    retrieved_memory=None,
+    retrieval_query: str = "",
+    eligible_event_uids=None,
+    excluded_message_uids=None,
+    max_memory_facts: int = 3,
+    additional_system_texts=None,
+) -> list:
+    """Build the same shared context for interactive and autonomous V requests."""
+    if recent_messages is None:
+        try:
+            recent_messages = chat_history.snapshot_messages(
+                limit=recent_limit,
+                visible_only=True,
+            )
+        except Exception as history_error:
+            print(f"⚠️ Не удалось получить общую историю для контекста: {history_error}")
+            recent_messages = []
+    else:
+        recent_messages = list(recent_messages)
+
+    if relationship_text is None:
+        relationship_text = format_relationship_for_prompt()
+    if persistent_memory_text is None:
+        persistent_memory_text = format_memory_for_prompt(
+            _memory_facts,
+            max_facts=max_memory_facts,
+        )
+    if session_summary is None:
+        session_summary = format_session_context()
+
+    if retrieved_memory is None:
+        retrieved_memory = ""
+        if str(retrieval_query or "").strip():
+            if eligible_event_uids is None:
+                try:
+                    eligible_event_uids = {
+                        event.get("event_uid")
+                        for event in chat_history.snapshot_events()
+                    }
+                except Exception:
+                    eligible_event_uids = set()
+            if excluded_message_uids is None:
+                excluded_message_uids = {
+                    item.get("message_uid")
+                    for item in recent_messages
+                    if item.get("message_uid")
+                }
+            retrieved_memory = format_retrieved_memories(
+                retrieval_query,
+                eligible_event_uids=eligible_event_uids,
+                excluded_message_uids=excluded_message_uids,
+            )
+
+    return ContextBuilder.build_messages(
+        system_prompt,
+        relationship_text=relationship_text,
+        persistent_memory_text=persistent_memory_text,
+        session_summary=session_summary,
+        retrieved_memories=retrieved_memory,
+        additional_system_texts=additional_system_texts,
+        recent_messages=recent_messages,
+        user_prompt=user_prompt,
+    )
+
+
+def _recent_user_retrieval_query(recent_messages, fallback: str = "") -> str:
+    """Use recent user-authored topic text for memory lookup in autonomous modes."""
+    user_texts = [
+        str(item.get("content") or "").strip()
+        for item in (recent_messages or [])
+        if item.get("role") == "user" and str(item.get("content") or "").strip()
+    ]
+    if user_texts:
+        return " ".join(user_texts[-2:])[:1200]
+    return str(fallback or "")[:1200]
+
+
 def _record_session_event(
     event_type: str,
     summary: str,
@@ -2119,24 +2206,15 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     # --- Обновляем отношения ПЕРЕД формированием промпта ---
     update_relationship_from_text(text, is_user=True)
 
-    # --- Собираем SYSTEM: выбираем промпт в зависимости от режима ---
+    # --- Shared context sources: one builder, mode-specific persona/policy ---
     is_mc = _mc_connected()
-    if is_mc:
-        system_parts = [gui_settings.get("system_prompt_mc", gui_settings["system_prompt"]).strip()]
-    else:
-        system_parts = [gui_settings["system_prompt"].strip()]
-
+    base_system_prompt = (
+        gui_settings.get("system_prompt_mc", gui_settings["system_prompt"]).strip()
+        if is_mc else gui_settings["system_prompt"].strip()
+    )
     rel_text = format_relationship_for_prompt()
-    if rel_text:
-        system_parts.append(rel_text)
-
     memory_text = format_memory_for_prompt(_memory_facts)
-    if memory_text:
-        system_parts.append(memory_text)
-
     session_ctx = format_session_context()
-    if session_ctx:
-        system_parts.append(session_ctx)
 
     tool_policy = """ДОСТУПНЫЕ ИНСТРУМЕНТЫ — ТВОЙ РЕАЛЬНЫЙ ИНСТРУМЕНТАРИЙ:
 Используй только перечисленные команды и только когда они помогают ответить или выполнить просьбу.
@@ -2201,8 +2279,6 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 - При использовании источников отделяй найденные факты от собственных выводов и не выдумывай содержимое, которого в источнике нет.
 - Команды пиши в квадратных скобках точно в указанном формате. Не переименовывай их и не придумывай новые.
 """
-    system_content = "\n\n".join(system_parts + [tool_policy])
-
     # --- История диалога ---
     # A user message is normally recorded when it becomes visible in the UI.
     # Exclude the pending last user message: it is supplied below as user_content.
@@ -2236,10 +2312,6 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         eligible_event_uids=event_uids_at_turn_start,
         excluded_message_uids=excluded_message_uids,
     )
-    if retrieved_memory:
-        system_parts.append(retrieved_memory)
-        system_content = "\n\n".join(system_parts + [tool_policy])
-
     # --- Собираем USER: текущая ситуация + запрос + "пинок" для стиля ---
     user_parts = []
 
@@ -2271,12 +2343,18 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 
     user_content = "\n\n".join(user_parts)
 
-    # Формируем начальные сообщения
-    messages = [
-        {"role": "system", "content": system_content},
-        *recent,
-        {"role": "user", "content": user_content}
-    ]
+    # Единственная точка сборки общего контекста для основного диалога.
+    messages = _build_shared_context_messages(
+        system_prompt=base_system_prompt,
+        user_prompt=user_content,
+        recent_messages=recent,
+        relationship_text=rel_text,
+        persistent_memory_text=memory_text,
+        session_summary=session_ctx,
+        retrieved_memory=retrieved_memory,
+        additional_system_texts=[tool_policy],
+    )
+    system_content = messages[0]["content"]
 
     # Сводка что ушло в LLM
     if LOG_PROMPT_SUMMARY:
