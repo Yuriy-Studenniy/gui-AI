@@ -1,6 +1,6 @@
 # Personal Experience Memory — личный опыт и активация памяти V
 
-**Статус:** первый backend-срез реализован в `feature/character-core`; интеграция в GUI, голос, игровые мосты и автоматический сбор опыта пока не включены.
+**Статус:** storage, activation и reviewed ExperienceEngine реализованы в `feature/character-core`; read-through activation подключена к общему Context Builder. Reviewer пока не связан с model provider, event adapters и автоматическая запись опыта не включены.
 
 ## 1. Назначение
 
