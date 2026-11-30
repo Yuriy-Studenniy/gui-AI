@@ -19,6 +19,8 @@ ENTITY_TYPES = frozenset({"person", "game", "place", "project", "organization", 
 EVENT_SOURCES = frozenset({"user_report", "assistant_action", "environment_observation", "tool_result", "model_inference", "manual"})
 MEMORY_TYPES = frozenset({"episode", "knowledge", "skill", "preference", "relationship", "task", "observation", "reflection"})
 MEMORY_STATUSES = frozenset({"tentative", "active", "contested", "superseded", "retracted"})
+RELATIONSHIP_DIMENSIONS = frozenset({"familiarity", "trust", "respect", "sympathy", "irritation", "closeness"})
+RELATIONSHIP_DEFAULTS = {"familiarity": 0.0, "trust": 0.5, "respect": 0.5, "sympathy": 0.5, "irritation": 0.0, "closeness": 0.0}
 
 
 def _utc_now() -> str:
@@ -141,6 +143,18 @@ class PersonalMemoryStore:
                     memory_id TEXT NOT NULL REFERENCES personal_memories(memory_id),
                     old_status TEXT, new_status TEXT NOT NULL, reason TEXT NOT NULL,
                     changed_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS relationship_dimensions(
+                    entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                    dimension TEXT NOT NULL, value REAL NOT NULL, confidence REAL NOT NULL,
+                    evidence_count INTEGER NOT NULL, updated_at TEXT NOT NULL,
+                    PRIMARY KEY(entity_id, dimension));
+                CREATE TABLE IF NOT EXISTS relationship_evidence(
+                    evidence_id TEXT PRIMARY KEY, entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                    dimension TEXT NOT NULL, delta REAL NOT NULL, confidence REAL NOT NULL,
+                    source_event_id TEXT NOT NULL REFERENCES experience_events(event_id),
+                    rationale TEXT NOT NULL, old_value REAL NOT NULL, new_value REAL NOT NULL,
+                    recorded_at TEXT NOT NULL,
+                    UNIQUE(entity_id, dimension, source_event_id));
             """)
             try:
                 self._db.executescript("""
@@ -549,6 +563,157 @@ class PersonalMemoryStore:
                     if len(rows) >= cap:
                         break
             return [self._memory_dict(row) for row in rows]
+
+    def get_relationship_profile(self, entity_id: str) -> Optional[dict[str, Any]]:
+        """Return independent evidence-backed relationship dimensions for a person."""
+        with self._lock:
+            self._ensure_open()
+            entity = self._db.execute(
+                "SELECT entity_type,canonical_name FROM entities WHERE entity_id=?",
+                (str(entity_id),),
+            ).fetchone()
+            if entity is None:
+                return None
+            if entity["entity_type"] != "person":
+                raise ValueError("Relationship profiles are only defined for person entities")
+            rows = self._db.execute(
+                "SELECT dimension,value,confidence,evidence_count,updated_at "
+                "FROM relationship_dimensions WHERE entity_id=?",
+                (str(entity_id),),
+            ).fetchall()
+            by_dimension = {row["dimension"]: row for row in rows}
+            dimensions = {}
+            for dimension, default_value in RELATIONSHIP_DEFAULTS.items():
+                row = by_dimension.get(dimension)
+                dimensions[dimension] = {
+                    "value": float(row["value"]) if row else default_value,
+                    "confidence": float(row["confidence"]) if row else 0.0,
+                    "evidence_count": int(row["evidence_count"]) if row else 0,
+                    "updated_at": row["updated_at"] if row else None,
+                    "known": bool(row and row["evidence_count"]),
+                }
+            return {
+                "entity_id": str(entity_id),
+                "canonical_name": entity["canonical_name"],
+                "dimensions": dimensions,
+            }
+
+    def apply_relationship_update(
+        self, entity_id: str, dimension: str, delta: float, *,
+        confidence: float, source_event_id: str, rationale: str = "",
+    ) -> dict[str, Any]:
+        """Apply one V-reviewed, event-backed change to a single relationship dimension.
+
+        The per-event uniqueness constraint makes retries idempotent. Updates
+        from different dimensions remain independent; there is no scalar score.
+        """
+        uid, kind = str(entity_id or "").strip(), str(dimension or "").strip().casefold()
+        if kind not in RELATIONSHIP_DIMENSIONS:
+            raise ValueError(f"Unsupported relationship dimension: {dimension}")
+        change = float(delta)
+        if not math.isfinite(change) or not -0.2 <= change <= 0.2:
+            raise ValueError("relationship delta must be finite and in [-0.2, 0.2]")
+        if kind == "familiarity" and change < 0:
+            raise ValueError("familiarity cannot decrease through an experience update")
+        evidence_confidence = _score(confidence, "confidence")
+        source_event = str(source_event_id or "").strip()
+        if not source_event:
+            raise ValueError("source_event_id is required")
+        with self._lock:
+            self._ensure_open()
+            try:
+                entity = self._db.execute(
+                    "SELECT entity_type FROM entities WHERE entity_id=?", (uid,)
+                ).fetchone()
+                if entity is None:
+                    raise KeyError(f"Unknown entity: {uid}")
+                if entity["entity_type"] != "person":
+                    raise ValueError("Relationship updates require a person entity")
+                event = self._db.execute(
+                    "SELECT 1 FROM experience_events WHERE event_id=?", (source_event,)
+                ).fetchone()
+                if event is None:
+                    raise KeyError(f"Unknown source event: {source_event}")
+                linked = self._db.execute(
+                    "SELECT 1 FROM event_entities WHERE event_id=? AND entity_id=?",
+                    (source_event, uid),
+                ).fetchone()
+                if linked is None:
+                    raise ValueError("Source event is not linked to the person being updated")
+                previous_update = self._db.execute(
+                    """SELECT old_value,new_value,confidence,rationale,recorded_at
+                       FROM relationship_evidence
+                       WHERE entity_id=? AND dimension=? AND source_event_id=?""",
+                    (uid, kind, source_event),
+                ).fetchone()
+                if previous_update is not None:
+                    profile = self.get_relationship_profile(uid)
+                    return {
+                        "applied": False, "reason": "duplicate_source_event",
+                        "entity_id": uid, "dimension": kind,
+                        "old_value": float(previous_update["old_value"]),
+                        "new_value": float(previous_update["new_value"]),
+                        "profile": profile,
+                    }
+                row = self._db.execute(
+                    "SELECT value,confidence,evidence_count FROM relationship_dimensions "
+                    "WHERE entity_id=? AND dimension=?", (uid, kind)
+                ).fetchone()
+                old_value = float(row["value"]) if row else RELATIONSHIP_DEFAULTS[kind]
+                old_confidence = float(row["confidence"]) if row else 0.0
+                old_count = int(row["evidence_count"]) if row else 0
+                new_value = max(0.0, min(1.0, old_value + change * evidence_confidence))
+                new_confidence = 1.0 - ((1.0 - old_confidence) * (1.0 - evidence_confidence))
+                now = _utc_now()
+                self._db.execute(
+                    """INSERT INTO relationship_evidence
+                       (evidence_id,entity_id,dimension,delta,confidence,source_event_id,
+                        rationale,old_value,new_value,recorded_at)
+                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                    (uuid.uuid4().hex, uid, kind, change, evidence_confidence, source_event,
+                     _clean(rationale, 700), old_value, new_value, now),
+                )
+                self._db.execute(
+                    """INSERT INTO relationship_dimensions
+                       (entity_id,dimension,value,confidence,evidence_count,updated_at)
+                       VALUES(?,?,?,?,?,?)
+                       ON CONFLICT(entity_id,dimension) DO UPDATE SET
+                         value=excluded.value, confidence=excluded.confidence,
+                         evidence_count=excluded.evidence_count, updated_at=excluded.updated_at""",
+                    (uid, kind, new_value, new_confidence, old_count + 1, now),
+                )
+                self._db.commit()
+                profile = self.get_relationship_profile(uid)
+                return {
+                    "applied": True, "reason": "", "entity_id": uid, "dimension": kind,
+                    "old_value": old_value, "new_value": new_value,
+                    "delta": change, "confidence": evidence_confidence,
+                    "source_event_id": source_event, "rationale": _clean(rationale, 700),
+                    "profile": profile,
+                }
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def get_relationship_history(
+        self, entity_id: str, *, dimension: Optional[str] = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        clauses, params = ["entity_id=?"], [str(entity_id)]
+        if dimension is not None:
+            kind = str(dimension).strip().casefold()
+            if kind not in RELATIONSHIP_DIMENSIONS:
+                raise ValueError(f"Unsupported relationship dimension: {dimension}")
+            clauses.append("dimension=?")
+            params.append(kind)
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                "SELECT dimension,delta,confidence,source_event_id,rationale,old_value,new_value,recorded_at "
+                "FROM relationship_evidence WHERE " + " AND ".join(clauses) +
+                " ORDER BY recorded_at DESC,evidence_id DESC LIMIT ?",
+                params + [max(1, min(int(limit), 500))],
+            ).fetchall()
+            return [dict(row) for row in rows]
 
     def get_status_counts(self) -> dict[str, int]:
         with self._lock:
