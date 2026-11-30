@@ -195,7 +195,7 @@ class MemoryActivation:
         alias_tokens: set[str] = set()
         for resolution in resolutions:
             alias_tokens.update(_tokens(resolution.get("query") or ""))
-        raw_terms = re.findall(r"[\\w'-]+", " ".join((context.text, context.task)), flags=re.UNICODE)
+        raw_terms = re.findall(r"[\w'-]+", " ".join((context.text, context.task)), flags=re.UNICODE)
         lexical_terms = [term for term in raw_terms if term.casefold() not in alias_tokens]
         query = " ".join((*lexical_terms, *context.tags))
         query_tokens = _tokens(query)
