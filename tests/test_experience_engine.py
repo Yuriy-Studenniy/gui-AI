@@ -1,0 +1,193 @@
+import unittest
+
+from experience_engine import ExperienceEngine, ExperienceJudgement, ExperienceObservation
+from personal_memory_store import PersonalMemoryStore
+
+
+class ExperienceEngineTests(unittest.TestCase):
+    def setUp(self):
+        self.store = PersonalMemoryStore(":memory:")
+        self.alex = self.store.register_entity("person", "Алексей", aliases=["Raven"])
+        self.high_signal = ExperienceObservation(
+            event_type="shared_milestone",
+            summary="Алексей помог V завершить первую совместную миссию.",
+            source_type="environment_observation",
+            source_ref="game-session-1",
+            confidence=0.8,
+            entities=({"entity_id": self.alex["entity_id"], "role": "participant"},),
+            importance=0.9,
+            novelty=0.8,
+            future_relevance=0.7,
+            relationship_impact=0.9,
+            recurrence=0.4,
+            event_id="experience-1",
+        )
+
+    def tearDown(self):
+        self.store.close()
+
+    def test_low_signal_observation_is_not_written_or_reviewed(self):
+        called = []
+        engine = ExperienceEngine(self.store, lambda request: called.append(request))
+        observation = ExperienceObservation(
+            event_type="minor_ui_change", summary="Кнопка слегка изменила цвет",
+            source_type="environment_observation")
+        result = engine.process(observation)
+        self.assertEqual(result.status, "below_review_threshold")
+        self.assertEqual(called, [])
+        self.assertEqual(self.store.list_events(), [])
+        self.assertEqual(self.store.list_memories(), [])
+
+    def test_test_roleplay_and_hypothetical_contexts_are_excluded(self):
+        for flag in ("test", "roleplay", "hypothetical", "quoted"):
+            engine = ExperienceEngine(
+                self.store,
+                lambda request: ExperienceJudgement(keep_event=True),
+                review_threshold=0.0,
+            )
+            observation = ExperienceObservation(
+                event_type="conversation", summary="Сюжетная реплика",
+                source_type="user_report", context_flags=(flag,), explicit_capture=True,
+                importance=1, novelty=1, future_relevance=1,
+            )
+            result = engine.process(observation)
+            self.assertEqual(result.status, "excluded_context")
+        self.assertEqual(self.store.list_events(), [])
+
+    def test_no_reviewer_never_auto_creates_permanent_memory(self):
+        result = ExperienceEngine(self.store).process(
+            ExperienceObservation(
+                event_type="milestone", summary="Существенное событие",
+                source_type="environment_observation",
+                importance=1, novelty=1, future_relevance=1,
+            )
+        )
+        self.assertEqual(result.status, "review_required")
+        self.assertEqual(self.store.list_events(), [])
+        self.assertEqual(self.store.list_memories(), [])
+
+    def test_explicit_capture_bypasses_signal_prefilter_but_not_review(self):
+        calls = []
+        engine = ExperienceEngine(self.store, lambda request: calls.append(request) or None)
+        result = engine.process(ExperienceObservation(
+            event_type="explicit_memory_request", summary="V попросили запомнить эту встречу",
+            source_type="user_report", explicit_capture=True,
+        ))
+        self.assertEqual(result.status, "review_pending")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.store.list_events(), [])
+
+    def test_reviewer_can_reject_without_persisting_event_or_memory(self):
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: ExperienceJudgement(rationale="Это был случайный тестовый диалог."),
+        )
+        result = engine.process(self.high_signal)
+        self.assertEqual(result.status, "rejected_by_reviewer")
+        self.assertEqual(self.store.list_events(), [])
+        self.assertEqual(self.store.list_memories(), [])
+
+    def test_event_can_be_kept_without_creating_a_curated_memory(self):
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: ExperienceJudgement(keep_event=True, rationale="Событие может быть полезно позже."),
+        )
+        result = engine.process(self.high_signal)
+        self.assertEqual(result.status, "event_recorded")
+        self.assertIsNotNone(result.event)
+        self.assertEqual(result.memory, None)
+        self.assertEqual(len(self.store.list_events(entity_ids=[self.alex["entity_id"]])), 1)
+        self.assertEqual(self.store.list_memories(), [])
+
+    def test_reviewer_gets_prior_events_and_can_create_tentative_memory(self):
+        prior = self.store.record_event(
+            "first_meeting", "V впервые встретила Алексея",
+            source_type="environment_observation", entities=[self.alex["entity_id"]])
+        requests = []
+
+        def reviewer(request):
+            requests.append(request)
+            return ExperienceJudgement(
+                keep_event=True, create_memory=True, memory_type="relationship",
+                title="Алексей помог в совместной миссии",
+                summary="Алексей помог V завершить совместную миссию.",
+                content="Во время совместной игры Алексей помог разобраться с механикой и завершить задание.",
+                confidence=0.99, significance=0.82, tags=("совместная игра", "помощь"),
+                rationale="Повторное полезное взаимодействие может быть важно для отношений.",
+            )
+
+        result = ExperienceEngine(self.store, reviewer).process(self.high_signal)
+        self.assertEqual(result.status, "memory_created")
+        self.assertEqual(result.related_event_count, 1)
+        self.assertEqual(requests[0].related_events[0]["event_id"], prior["event_id"])
+        self.assertIsNotNone(result.memory)
+        self.assertEqual(result.memory["status"], "tentative")
+        self.assertEqual(result.memory["confidence"], 0.8)  # Cannot exceed observation provenance.
+        self.assertEqual(result.memory["source_event_ids"], ["experience-1"])
+        self.assertEqual(result.memory["source_ref"], "experience-1")
+
+    def test_create_memory_automatically_retains_its_source_event(self):
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: ExperienceJudgement(
+                create_memory=True, memory_type="episode", title="Совместная миссия",
+                summary="V и Алексей завершили задание.",
+                content="Подробности события с участием Алексея.",
+                confidence=.7, significance=.8,
+            ),
+        )
+        result = engine.process(self.high_signal)
+        self.assertEqual(result.status, "memory_created")
+        self.assertIsNotNone(result.event)
+        self.assertEqual(result.memory["source_event_ids"], ["experience-1"])
+
+    def test_repeating_same_decision_is_idempotent(self):
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: ExperienceJudgement(
+                create_memory=True, memory_type="episode", title="Первая совместная миссия",
+                summary="V и Алексей завершили миссию.", content="Подробности миссии.",
+                confidence=.8, significance=.8,
+            ),
+        )
+        first = engine.process(self.high_signal)
+        second = engine.process(self.high_signal)
+        self.assertEqual(first.status, "memory_created")
+        self.assertEqual(second.status, "duplicate_memory")
+        self.assertEqual(len(self.store.list_events()), 1)
+        self.assertEqual(len(self.store.list_memories()), 1)
+
+    def test_invalid_reviewer_decision_is_rejected_without_writing(self):
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: {"keep_event": "yes", "create_memory": False},
+        )
+        result = engine.process(self.high_signal)
+        self.assertEqual(result.status, "review_failed")
+        self.assertEqual(self.store.list_events(), [])
+
+    def test_reviewer_exception_does_not_break_the_pipeline_or_write_data(self):
+        def broken_reviewer(_request):
+            raise RuntimeError("model unavailable")
+
+        result = ExperienceEngine(self.store, broken_reviewer).process(self.high_signal)
+        self.assertEqual(result.status, "review_failed")
+        self.assertIn("RuntimeError", result.reason)
+        self.assertEqual(self.store.list_events(), [])
+
+    def test_invalid_entity_reference_is_reported_without_persistence(self):
+        observation = ExperienceObservation(
+            event_type="meeting", summary="Unknown participant",
+            source_type="environment_observation", entities=("missing-entity",),
+            importance=1, novelty=1, future_relevance=1,
+        )
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: ExperienceJudgement(keep_event=True),
+        )
+        with self.assertRaises(KeyError):
+            engine.process(observation)
+
+
+if __name__ == "__main__":
+    unittest.main()
