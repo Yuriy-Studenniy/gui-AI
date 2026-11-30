@@ -261,3 +261,12 @@ Person entities can be confirmed through PersonalMemoryStore.confirm_entity_iden
 It never merges entity records. If the confirmed canonical name or nickname already belongs to another person, alias resolution returns ambiguous. This is deliberate: a name collision is a reason to clarify, not permission to merge people.
 
 The API is implemented and tested, but natural-language detection of a user's answer and automatic invocation from the normal chat path are not yet wired. The next step is a bounded pending-identity confirmation flow that only runs when V has an unresolved participant and the current conversation plausibly answers that question.
+
+
+## 18. Pending identity clarification lifecycle
+
+Для observed_unconfirmed person entity создаётся pending identity record. Он хранит observed alias, entity, namespace, status, timestamps и `question_asked_at`. Новый arrival той же сущности/alias переоткрывает pending record и очищает `question_asked_at`.
+
+Само создание pending record не означает, что V задала вопрос. Только после фактически сгенерированной реплики, содержащей nickname и вопросительный знак, приложение вызывает mark_identity_question_asked(). Короткий ответ/указательное выражение пользователя может запускать IdentityConfirmationReviewer только для одного pending-вопроса с question_asked_at не старше 10 минут. Прямая привязка никнейма к имени рассматривается отдельно, но всё равно проходит model reviewer.
+
+Reviewer не подтверждает личность сам по себе: он возвращает структурированное решение, которое проверяется по списку pending IDs и confidence >= 0.85. Затем подтверждение проходит через confirm_pending_identity() с provenance user_report. История имён сохраняется, сущности не сливаются. При отсутствии ожидающего вопроса и неявной связи дополнительный reviewer call не делается.
