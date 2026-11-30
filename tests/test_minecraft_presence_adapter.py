@@ -70,6 +70,22 @@ class MinecraftPresenceAdapterTests(unittest.TestCase):
         self.assertEqual(resolutions[0]["status"], "new_unconfirmed")
         self.assertNotEqual(first.entities[0]["entity_id"], second.entities[0]["entity_id"])
 
+    def test_confirmed_identity_can_resolve_nickname_in_another_environment(self):
+        first, _ = prepare_minecraft_presence_observation(
+            self.runtime, ["Raven"], "minecraft:server-a"
+        )
+        entity_id = first.entities[0]["entity_id"]
+        self.runtime.confirm_entity_identity(
+            entity_id, "Алексей Иванов",
+            confirmation_source="user_report", source_ref="chat-answer-1", confidence=.98,
+        )
+        second, resolutions = prepare_minecraft_presence_observation(
+            self.runtime, ["Raven"], "minecraft:server-b"
+        )
+        self.assertEqual(resolutions[0]["status"], "matched")
+        self.assertEqual(resolutions[0]["identity_status"], "confirmed")
+        self.assertEqual(second.entities[0]["entity_id"], entity_id)
+
     def test_returning_player_resolves_to_existing_unconfirmed_entity(self):
         first, first_resolution = prepare_minecraft_presence_observation(
             self.runtime, ["Raven"], "minecraft:server-a"
