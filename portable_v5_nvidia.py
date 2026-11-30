@@ -240,6 +240,8 @@ class SessionAwareQueue(queue.Queue):
 
     def put(self, item, block=True, timeout=None):
         if isinstance(item, tuple) and len(item) == 2 and item[0] in ("user", "bot"):
+            if item[0] == "bot" and not str(item[1] or "").strip():
+                return
             session_id = getattr(_session_context_local, "session_id", None)
             if not session_id:
                 try:
@@ -262,6 +264,17 @@ def _bind_current_session_to_thread():
         _session_context_local.session_id = chat_history.session_id
     except Exception:
         _session_context_local.session_id = None
+
+
+def _thread_session_is_current() -> bool:
+    """Return False when this worker belongs to a session that was cleared."""
+    session_id = getattr(_session_context_local, "session_id", None)
+    if not session_id:
+        return True
+    try:
+        return session_id == chat_history.session_id
+    except Exception:
+        return False
 
 
 model = None
@@ -1955,7 +1968,7 @@ def _record_autonomous_reply(text: str):
     and also covers autonomous messages produced by Minecraft/event handlers.
     """
     text = str(text or "").strip()
-    if not text:
+    if not text or not _thread_session_is_current():
         return
     update_relationship_from_text(text, is_user=False)
 
@@ -1964,6 +1977,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     global chat_history, _turn_t0, _llm_done_t, _vision_done_t, _search_done_t
     _turn_t0 = time.time()
     _bind_current_session_to_thread()
+    request_session_id = chat_history.session_id
     try:
         event_uids_at_turn_start = {
             event.get("event_uid")
@@ -1989,6 +2003,10 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         _vision_done_t = time.time()
         gui_queue.put(("status", "✅ Увидела" if vision_desc else "⚠️ Не разглядела"))
 
+    if not _thread_session_is_current():
+        print("ℹ️ Запрос отменён: сессия была очищена во время подготовки изображения")
+        return ""
+
     # --- Search: если пользователь явно попросил ---
     search_context = ""
     if use_search and not image_path:
@@ -2006,6 +2024,10 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         else:
             gui_queue.put(("status", "⚠️ Не нашла, отвечаю сама"))
             use_search = False
+
+    if not _thread_session_is_current():
+        print("ℹ️ Запрос отменён: активная сессия изменилась")
+        return ""
 
     # --- Обновляем отношения ПЕРЕД формированием промпта ---
     update_relationship_from_text(text, is_user=True)
@@ -2210,9 +2232,16 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     while iteration < max_iterations:
         iteration += 1
 
+        if not _thread_session_is_current() or chat_history.session_id != request_session_id:
+            print("ℹ️ Скрытый цикл запроса остановлен: сессия была очищена")
+            return ""
+
         # --- Отправляем запрос к модели ---
         try:
             answer = call_groq(messages=messages, options=options, timeout=180)
+            if not _thread_session_is_current() or chat_history.session_id != request_session_id:
+                print("ℹ️ Ответ модели отброшен: сессия уже очищена")
+                return ""
             if answer:
                 preview = answer.replace("\n", " ⏎ ").strip()[:150]
                 print(f"🤖 V думала: {preview}")
@@ -2499,6 +2528,9 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 
     # Visible user/assistant messages are recorded by App.add_message().
     # This avoids writing a second copy here and keeps all output paths unified.
+    if not _thread_session_is_current() or chat_history.session_id != request_session_id:
+        print("ℹ️ Финальный ответ отброшен: сессия была очищена")
+        return ""
     update_relationship_from_text(final_answer, is_user=False)
     _llm_done_t = time.time()
     return final_answer
