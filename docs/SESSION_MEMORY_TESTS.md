@@ -1,91 +1,78 @@
-# Session Memory и Context Builder — тестирование
+# V Core — тестирование памяти, контекста и Character Core
 
 ## Автоматические проверки
 
-Из корня репозитория:
+Из корня репозитория запусти:
 
-```powershell
-py -m py_compile portable_v5_nvidia.py session_memory.py episode_consolidation.py context_builder.py
-py -m unittest discover -s tests -v
-```
+    py -m py_compile portable_v5_nvidia.py session_memory.py episode_consolidation.py context_builder.py character_core.py
+    py -m unittest discover -s tests -v
 
-Текущий CI:
-- run [46496025769](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769)
-- commit: `c7cf9ad23d0300a0939438862aca9419cd9fb898`
-- компиляция основного файла и трёх модулей прошла;
-- 24 unit-теста прошли;
-- платформа: Ubuntu / Python 3.11;
-- GUI, реальный NVIDIA API, аудиоустройства и Minecraft runtime в CI не запускаются.
+Последний CI:
+- run [46500867950](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46500867950)
+- commit: 8d2900794011e289544f9749b1da9d4cddfb45ec
+- компиляция пяти Python-модулей: passed;
+- 37 unit-тестов: passed;
+- Ubuntu / Python 3.11;
+- GUI, NVIDIA API, голос и Minecraft runtime в CI не запускаются.
 
-Тесты покрывают:
+### Распределение тестов
 
-**SessionMemory**
-- list-совместимость истории;
-- поиск старых сообщений и контекстное окно;
-- журнал и поиск внутренних событий;
-- поиск эпизодов;
-- смену session ID и полную очистку;
-- идемпотентность записи и параллельные добавления;
-- закрытие in-memory database.
+- test_session_memory.py: 8 тестов хранилища и поиска сообщений/событий.
+- test_episode_consolidation.py: 8 тестов JSON-консолидации, source links, retry и session reset.
+- test_context_builder.py: 9 тестов порядка слоёв, очистки пустых слоёв, ролей и режимных инструкций.
+- test_character_core.py: 12 тестов профиля, provenance/confidence, дублей/конфликтов claims, session state, reset и лимитов.
 
-**Episode consolidation**
-- безопасное формирование prompt из исходных сообщений;
-- разбор и проверку JSON-ответа модели;
-- создание эпизода с source message UID и поиск по его сводке;
-- пропуск бессодержательного фрагмента без создания пустого эпизода;
-- повторную попытку после пустого/некорректного ответа;
-- отбрасывание результата старой сессии после очистки;
-- счётчики диагностического статуса.
+## Session Memory — Windows-подтверждение
 
-**Context Builder**
-- стабильный порядок общих слоёв;
-- исключение пустых слоёв;
-- включение только видимых ролей user/assistant;
-- текущий запрос последним сообщением;
-- сохранение mode-specific prompt;
-- отсутствие мутаций исходной истории;
-- проверку обязательного base system prompt.
+Пользователь подтвердил:
+- поиск старых сообщений;
+- создание эпизода после 12 новых видимых сообщений;
+- retrieval созданного эпизода в следующий запрос.
 
-## Как работает сессионная консолидация
+Диагностика эпизодов:
+- [EPISODE] Порог достигнут — набрано 12 сообщений;
+- [EPISODE] Ответ модели получен — NVIDIA вернула ответ;
+- [EPISODE] СОЗДАН — эпизод записан в in-memory store;
+- [EPISODE] Retrieval: в контекст добавлено эпизодов: 1 — сводка передана модели.
 
-- После каждых шести видимых сообщений запускается рабочая заметка сессии.
-- После 12 новых необработанных видимых сообщений фоновая задача может отправить до 20 сообщений модели NVIDIA.
-- Результат валидируется как JSON. Модель может пропустить бессодержательную партию.
-- Каждый сохранённый эпизод содержит заголовок, сводку, теги и ссылки на исходные message UID.
-- Переписка остаётся первоисточником и не удаляется.
-- Эпизоды хранятся только в SQLite `:memory:`, исчезают при закрытии процесса и очистке чата; в `memory.json` они не записываются.
+Эпизоды хранятся в SQLite :memory:, исчезают при закрытии процесса и очистке чата, не пишутся в memory.json.
 
-Пользователь подтвердил Windows-сценарий: лог показал достижение порога, успешный ответ модели, создание одного эпизода, а затем `Retrieval: в контекст добавлено эпизодов: 1`.
+## Unified Context Builder — Windows-подтверждение
 
-## Unified Context Builder
+Пользователь подтвердил запуск приложения с новой веткой и появление строки [CONTEXT] Собран общий контекст при обычном запросе. Строка выводит число recent messages, наличие основных слоёв, размер retrieved context и число mode/tool правил; текст переписки не печатается.
 
-`context_builder.py` содержит только чистую сборку списка сообщений. Общие слои идут в порядке: выбранная persona → relationship state → persistent facts → session working summary → retrieved memories → mode/tool policy → recent visible dialogue → current request.
+Unified Context Builder используется основным ask_model(), generate_reaction(), App.auto_speak() и Minecraft hunger/danger/autonomy paths. Mode-specific system prompts и tool policy остаются отдельными.
 
-В приложении общий helper используется для:
-- обычного текстового/голосового `ask_model()`;
-- инициативной реакции `generate_reaction()`;
-- автономной речи `App.auto_speak()`;
-- Minecraft hunger reaction;
-- Minecraft autonomy watcher;
-- Minecraft danger reaction.
+## Character Core — архитектура
 
-Minecraft сохраняет свой base system prompt и специальные игровые инструкции. Служебные вызовы сводок/консолидации и извлечения фактов не являются conversational modes и намеренно остаются отдельными.
+character_core.py добавляет:
+- стабильный identity profile V;
+- записи belief/preference/interest/value с provenance/confidence/status;
+- объединение повторного evidence для одинакового тезиса;
+- сохранение разных/конфликтующих формулировок отдельно;
+- session-local focus and motives;
+- зеркало mood/energy из legacy relationship state.
 
-## Следующая Windows-проверка
+Ограничения первой версии:
+- claims не извлекаются автоматически из переписки;
+- нет model-driven belief revision;
+- нет записи claims в файлы/SQLite;
+- record_claim() существует как программный API и пока не открыт модели;
+- relationship.json остаётся источником истины для mood/energy/trust;
+- тестовые реплики не превращаются в постоянные факты V.
 
-Активная ветка: `feature/unified-context-builder`.
+## Windows live-test для feature/character-core
 
-1. Обновить `portable_v5_nvidia.py` и добавить рядом новый `context_builder.py`. Существующие `session_memory.py` и `episode_consolidation.py` оставить.
-2. Обновить/добавить `tests/test_context_builder.py` и запускать обе команды из раздела автоматических проверок.
-3. Запустить приложение именно из PowerShell: `py portable_v5_nvidia.py`.
-4. Проверить обычный текстовый вопрос и вопрос по раннему воспоминанию: в консоли должен сохраниться прежний формат `🧠 В LLM`, а retrieval — работать.
-5. Проверить голосовой ввод/ответ и автономную реплику: они должны видеть ту же историю, отношения, рабочую заметку и найденные эпизоды.
-6. При доступном Minecraft-мосте проверить одну реакцию/инициативу и убедиться, что игровые команды остались в прежнем формате.
-7. Проверить, что сообщения записываются один раз и очистка чата не пропускает старые queued-ответы в новую сессию.
+Активная ветка: feature/character-core.
 
-Ожидается не буквальное совпадение текста ответов, а сохранение состава контекста и поведения маршрутов. Не считать CI запуском Windows GUI или подтверждением NVIDIA API runtime.
+1. Обновить portable_v5_nvidia.py и добавить рядом character_core.py.
+2. Оставить существующие session_memory.py, episode_consolidation.py и context_builder.py.
+3. Добавить tests/test_character_core.py в текущую папку tests; обновить tests/test_context_builder.py.
+4. Запустить команды из раздела автоматических проверок. Ожидается Ran 37 tests и OK.
+5. Запустить приложение из PowerShell: py portable_v5_nvidia.py.
+6. Отправить обычное сообщение. Ожидаемая строка диагностики: [CONTEXT] ... character=yes/0 claims; relationship=... . Это подтверждает, что ядро включено даже при пустом реестре claims.
+7. Проверить, что обычный стиль V и текущее настроение не изменились непредсказуемо, а старый поиск/эпизодическая память работают.
+8. Проверить одну автономную реплику. При доступном Minecraft-мосте — одну игровую реакцию, убедившись, что его system prompt и команды не изменились.
+9. Очистить чат и убедиться, что session claims/focus/motives очищаются; стабильный профиль остаётся. Сейчас реестр claims по умолчанию пуст, поэтому проверка reset mainly относится к программным тестам.
 
-
-### Диагностика Context Builder
-
-При каждом conversational вызове при включённом `LOG_PROMPT_SUMMARY` появляется строка `[CONTEXT] Собран общий контекст`. Она показывает количество недавних реплик, наличие блока отношений/фактов/рабочей сводки, размер найденного контекста и количество дополнительных mode/tool правил. Содержимое сообщений не печатается.
+Не считать CI проверкой Windows GUI, NVIDIA API, голосовых устройств или Minecraft. После этой live-проверки проектировать только контролируемый путь обновления убеждений, не обучать их на каждой случайной реплике.
