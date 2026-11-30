@@ -1831,12 +1831,20 @@ def format_retrieved_memories(query: str, limit: int = 5) -> str:
         lines.append(f"- [{timestamp}] {speaker}: {content}")
 
     try:
-        event_hits = chat_history.search_events(search_query, limit=4)
+        recent_event_ids = {
+            event.get("event_uid")
+            for event in chat_history.snapshot_events(limit=8)
+        }
+        event_hits = chat_history.search_events(search_query, limit=12)
     except Exception as e:
         print(f"⚠️ Ошибка поиска событий Session Memory: {e}")
+        recent_event_ids = set()
         event_hits = []
 
+    added_events = 0
     for event in event_hits:
+        if event.get("event_uid") in recent_event_ids:
+            continue
         event_summary = str(event.get("summary") or "").strip()
         if not event_summary:
             continue
@@ -1844,6 +1852,9 @@ def format_retrieved_memories(query: str, limit: int = 5) -> str:
             f"- [{event.get('created_at', '')}] Событие ({event.get('event_type', 'unknown')}): "
             f"{event_summary[:700]}"
         )
+        added_events += 1
+        if added_events >= 4:
+            break
 
     if not lines:
         return ""
