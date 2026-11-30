@@ -64,7 +64,7 @@ class ExperienceReviewerTests(unittest.TestCase):
         self.assertIn("old-event", messages[1]["content"])
         self.assertIn("old-memory", messages[1]["content"])
         self.assertIn("relationship_profiles", messages[1]["content"])
-        self.assertIn("не своди их к общему баллу", messages[1]["content"])
+        self.assertIn("Не своди их к общему баллу", messages[1]["content"])
 
     def test_reviewer_parses_json_fence_and_calls_configured_model(self):
         calls = []
