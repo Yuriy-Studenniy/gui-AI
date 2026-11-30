@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime, timezone
 
 from identity_confirmation_reviewer import IdentityConfirmationDecision, IdentityConfirmationReviewer
 
@@ -11,7 +12,7 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
                 "entity_id": "entity-raven",
                 "observed_alias": "Raven",
                 "namespace": "minecraft:server-a",
-                "created_at": "2026-12-01T10:00:00+00:00",
+                "created_at": datetime.now(timezone.utc).isoformat(),
             }
         ]
 
@@ -28,6 +29,11 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
             "observed_alias": "Shadow", "namespace": "minecraft:server-a",
         }]
         self.assertFalse(IdentityConfirmationReviewer.should_review("Алексей", two))
+
+    def test_old_pending_question_does_not_trigger_short_reply_review(self):
+        old = [dict(self.pending[0], created_at="2020-01-01T00:00:00+00:00")]
+        self.assertFalse(IdentityConfirmationReviewer.should_review("Алексей", old))
+        self.assertTrue(IdentityConfirmationReviewer.should_review("Raven — это Алексей", old))
 
     def test_explicit_user_confirmation_is_parsed_and_scoped_to_pending_id(self):
         calls = []
