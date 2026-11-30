@@ -4,7 +4,7 @@
 **Репозиторий:** Yuriy-Studenniy/gui-AI  
 **Исходная проверенная ветка:** main
 **Активная рабочая ветка:** feature/character-core
-**Последний добавленный code/test commit:** 22a5f6805b36a8575c29fed64418708094862ed5
+**Последний добавленный code/test commit:** 4abdbdde03ee904fab7db971597a6471a0269804
 **Пользовательская Windows-проверка:** подтверждены поиск старых сообщений, создание эпизода и последующее извлечение эпизода в контекст; запуск Unified Context Builder и появление [CONTEXT] для основного диалога также проверены. Character Core ещё не проверен в Windows.  
 **HEAD исходной main-ветки на момент первичного аудита:** d6027fafea067f4da4ee0105367a47f68e88720f  
 **Активный основной файл:** portable_v5_nvidia.py
@@ -330,4 +330,23 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 - Новые воспоминания по умолчанию tentative; отозванные и заменённые записи не включаются в обычный retrieval.
 - Добавлены 27 unit-тестов в `tests/test_personal_memory_store.py` и `tests/test_memory_activation.py`, включая регрессию: один ник в заголовке старой записи не должен активировать её при голом упоминании ника; добавлен GitHub Actions workflow `.github/workflows/personal-memory-tests.yml` для Python 3.11.
 
-**Граница текущего этапа:** новые модули пока не подключены к `portable_v5_nvidia.py`, ContextBuilder, голосу или игровым мостам. Никакая постоянная БД не создаётся автоматически; автоматическое сохранение всей переписки/действий, Experience Engine, автоматические изменения отношений и личности ещё не включены. GitHub Actions status для нового workflow на момент этой записи не был доступен через проверку commit status; Windows runtime не выполнялся.
+**Граница этапа 6.1:** новые модули пока не подключены к `portable_v5_nvidia.py`, ContextBuilder, голосу или игровым мостам. Никакая постоянная БД не создаётся автоматически. GitHub Actions status для нового workflow на момент этой записи не был доступен через проверку commit status; Windows runtime не выполнялся.
+
+
+## 21. Reviewed Experience Engine
+
+В `feature/character-core` добавлен `experience_engine.py` — первый контролируемый переход от нормализованного события к личному опыту.
+
+Текущая цепочка:
+1. Адаптер/внешний вызывающий код передаёт `ExperienceObservation`. Это уже значимое нормализованное наблюдение, не поток сырых сообщений, кадров, нажатий или тиков.
+2. Явные флаги `test`, `roleplay`, `hypothetical` и `quoted` отсекаются до записи.
+3. Считается вспомогательный signal score. По умолчанию он не блокирует reviewer (`review_threshold=0.0`), поэтому оценку значимости делает reviewer; порог можно явно поднять при необходимости.
+4. По связанным сущностям движок загружает ограниченный список прошлых событий и curated memories.
+5. Reviewer получает `ExperienceReviewRequest` и возвращает структурированное решение.
+6. V/reviewer может отклонить опыт, сохранить только исходное событие или создать воспоминание.
+7. Созданная память привязывается к исходному событию и сущностям, confidence не выше confidence наблюдения, статус всегда `tentative`.
+8. Повтор с тем же event ID и типом/названием воспоминания не создаёт дубликат.
+
+Добавлены 12 unit-тестов `tests/test_experience_engine.py`. Вместе с 27 тестами хранилища и активации в трёх новых test-файлах находится **39 unit-тестов**. Workflow `.github/workflows/personal-memory-tests.yml` компилирует все три новых модуля и запускает общий unittest discovery.
+
+**Пока не реализовано:** reviewer не подключён к NVIDIA/model provider; GUI, voice и game adapters не передают observations в Engine; путь постоянной БД в приложении ещё не настроен; relationship model и пересмотр claims Character Core не меняются автоматически. Поэтому backend и orchestration layer существуют, но полноценное автономное накопление личного опыта в Windows-приложении пока не включено. Статус нового GitHub Actions run не удалось подтвердить через доступный commit-status интерфейс; Windows runtime не выполнялся.
