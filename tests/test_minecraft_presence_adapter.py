@@ -28,6 +28,9 @@ class MinecraftPresenceAdapterTests(unittest.TestCase):
         self.assertEqual(entity["status"], "matched")
         self.assertEqual(entity["candidates"][0]["entity_id"], entity_id)
         self.assertEqual(entity["candidates"][0]["metadata"]["identity_status"], "observed_unconfirmed")
+        pending = self.runtime.list_pending_identity_confirmations()
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(pending[0]["observed_alias"], "Raven")
 
     def test_known_global_person_is_resolved_and_alias_is_scoped_to_minecraft(self):
         person = self.runtime.register_entity("person", "Алексей Иванов", aliases=["Alex"])
