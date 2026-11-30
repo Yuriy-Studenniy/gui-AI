@@ -1863,7 +1863,7 @@ def _record_session_event(
     summary: str,
     *,
     source: str = "application",
-    payload: dict | None = None,
+    payload=None,
 ):
     """Store an internal session event without presenting it as dialogue."""
     try:
@@ -1901,6 +1901,13 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     if image_path and os.path.exists(image_path):
         gui_queue.put(("status", "👁️ Смотрю..."))
         vision_desc = describe_image(image_path, context=text)
+        if vision_desc:
+            _record_session_event(
+                "vision.observation",
+                "Получено визуальное описание изображения/экрана.",
+                source="vision",
+                payload={"description": vision_desc[:4000]},
+            )
         _vision_done_t = time.time()
         gui_queue.put(("status", "✅ Увидела" if vision_desc else "⚠️ Не разглядела"))
 
@@ -1909,6 +1916,12 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     if use_search and not image_path:
         gui_queue.put(("status", "🔍 Ищу..."))
         search_context = web_search(text)
+        _record_session_event(
+            "web.search",
+            f"Выполнен поиск по запросу: {text[:250]}. Результат: {'получен' if search_context else 'пустой ответ'}.",
+            source="web_search",
+            payload={"query": text[:500], "result_excerpt": search_context[:4000]},
+        )
         _search_done_t = time.time()
         if search_context:
             gui_queue.put(("status", "✅ Нашла"))
@@ -2201,6 +2214,12 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                     result = f"ОШИБКА выполнения команды: {type(e).__name__}: {e}"
                     print(f"   ❌ COMPUTER {command} → {result}")
 
+                _record_session_event(
+                    "computer.list_windows",
+                    f"Получен результат списка окон. {str(result)[:400]}",
+                    source="computer_tool",
+                    payload={"command": command, "result": str(result)[:4000]},
+                )
                 tool_results.append(f"[COMPUTER:{command}]\n{result}")
 
             # Не сохраняем промежуточную реплику как сказанную пользователю:
@@ -2232,6 +2251,12 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                 gui_queue.put(("state", "searching"))
                 print(f"🔍 Модель запросила поиск: {search_query}")
                 search_results = web_search(search_query, max_results=3)
+                _record_session_event(
+                    "web.search",
+                    f"V запросила поиск: {search_query[:250]}. Результат: {'получен' if search_results else 'пустой ответ'}.",
+                    source="web_search",
+                    payload={"query": search_query[:500], "result_excerpt": search_results[:4000]},
+                )
 
                 if search_results:
                     print("✅ Результаты поиска получены")
@@ -2278,6 +2303,12 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                 gui_queue.put(("state", "reading"))
                 print(f"📄 Модель запросила чтение: {url}")
                 read_ok, page_result = fetch_url_content(url)
+                _record_session_event(
+                    "web.read",
+                    f"Чтение страницы {'успешно' if read_ok else 'завершилось ошибкой'}: {url[:350]}",
+                    source="web_read",
+                    payload={"url": url[:1000], "success": bool(read_ok), "excerpt": str(page_result)[:4000]},
+                )
 
                 if read_ok:
                     print(f"✅ Контент получен ({len(page_result)} символов)")
@@ -2317,6 +2348,12 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
             gui_queue.put(("state", "reading"))
             print("📖 V читает свой дневник")
             content = computer_controller.diary_read()
+            _record_session_event(
+                "diary.read",
+                "V прочитала локальный diary.txt.",
+                source="diary",
+                payload={"excerpt": str(content)[:4000]},
+            )
 
             user_query_with_content = (
                 f"Вопрос: {text}\n\n"
