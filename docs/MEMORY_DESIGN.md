@@ -252,3 +252,12 @@ ExperienceReviewer получает эти профили и может верн
 Ник разрешается сначала в server namespace, затем при отсутствии scoped result проверяется уникальное exact совпадение по всем средам. Однозначное совпадение может добавить наблюдавшийся scoped alias к person entity; неоднозначность не сливается и не раскрывает истории кандидатов. Новый ник сохраняется как observed_unconfirmed person entity, чтобы V могла спросить, кто стоит за ним.
 
 Сразу после появления участников отправляется одно нормализованное событие на batch. Оно оценивается V через ExperienceReviewer; затем V формирует естественную реакцию с использованием общего MemoryActivation. Пока это единственный живой источник событий. Подтверждение личности после ответа пользователя и другие источники ещё не реализованы.
+
+
+## 17. Explicit identity confirmation
+
+Person entities can be confirmed through PersonalMemoryStore.confirm_entity_identity() or PersonalExperienceRuntime.confirm_entity_identity(). This operation requires user_report/manual provenance, updates canonical name and identity metadata, retains observed nicknames, can promote confirmed aliases to global scope, and appends entity_identity_history.
+
+It never merges entity records. If the confirmed canonical name or nickname already belongs to another person, alias resolution returns ambiguous. This is deliberate: a name collision is a reason to clarify, not permission to merge people.
+
+The API is implemented and tested, but natural-language detection of a user's answer and automatic invocation from the normal chat path are not yet wired. The next step is a bounded pending-identity confirmation flow that only runs when V has an unresolved participant and the current conversation plausibly answers that question.
