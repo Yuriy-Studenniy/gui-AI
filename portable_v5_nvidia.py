@@ -2204,7 +2204,7 @@ def _record_mc_player_arrivals(player_names, namespace: str):
         f"resolved={len(observation.entities)}; "
         f"ambiguous={sum(1 for item in resolutions if item['status'] == 'ambiguous')}."
     )
-    return result
+    return resolutions
 
 
 def _recent_user_retrieval_query(recent_messages, fallback: str = "") -> str:
@@ -4996,13 +4996,34 @@ class App(ctk.CTk):
             set_busy(True)
             try:
                 # The review step sees prior events/memories/relationship dimensions.
-                _record_mc_player_arrivals(players, namespace)
+                identity_resolutions = _record_mc_player_arrivals(players, namespace) or []
+                identity_notes = []
+                for item in identity_resolutions:
+                    name = item.get("name", "неизвестный ник")
+                    status = item.get("status")
+                    if status == "new_unconfirmed":
+                        identity_notes.append(f"{name}: ник замечен впервые, личность не подтверждена.")
+                    elif status == "ambiguous":
+                        candidates = ", ".join(
+                            str(candidate.get("canonical_name") or "неизвестный человек")
+                            for candidate in item.get("candidates", [])
+                        )
+                        identity_notes.append(f"{name}: неоднозначное совпадение ({candidates}); не выбирай одного наугад.")
+                    elif status == "matched" and item.get("identity_status") == "observed_unconfirmed":
+                        identity_notes.append(f"{name}: ник уже встречался, но личность всё ещё не подтверждена.")
+                    elif status == "matched":
+                        identity_notes.append(f"{name}: однозначно сопоставлен с известной сущностью.")
+                    else:
+                        identity_notes.append(f"{name}: личность пока не удалось разрешить.")
 
                 ctx = mc_bridge.mc_context_for_prompt()
                 names = ", ".join(str(name) for name in players)
+                identity_context = "\\n".join(identity_notes)
                 prompt = f"""{ctx}
 
 В твоём мире Minecraft только что появились игроки: {names}.
+Сведения о распознавании участников:
+{identity_context}
 Восприми их как участников текущей ситуации, а не как команду пользователя.
 Используй извлечённый личный опыт естественно:
 - если ник однозначно связан с человеком, которого ты уже знаешь, учитывай вашу историю;
