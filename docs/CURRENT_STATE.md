@@ -402,3 +402,17 @@ MemoryActivation возвращает relationship profile только для �
 Добавлены tests/test_minecraft_presence_adapter.py (6 тестов) и tests/test_minecraft_context.py (5 тестов); tests/test_presence_tracker.py содержит 6 тестов. Итого новые personal-experience и Minecraft test suites содержат 78 тестов. Workflow дополнен node --check mc_bot.js и py_compile новых модулей/portable_v5_nvidia.py.
 
 Ограничения: пока подключено только событие появления/возвращения игрока. Нет подтверждения/объединения личности после ответа пользователя, событий ухода, полноценного игрового progress/event stream и voice/GUI/Discord adapters. На момент записи статический diff проверен через GitHub; выполнение GitHub Actions и Windows/Minecraft runtime ещё не подтверждены.
+
+
+## 25. Explicit identity confirmation
+
+PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confirm_entity_identity() позволяют явно подтвердить личность ранее замеченного person entity. Операция:
+- принимает canonical name, дополнительные aliases, provenance (только user_report/manual), source_ref и confidence;
+- обновляет identity_status=confirmed, canonical_name и identity metadata;
+- сохраняет исходные никнеймы, при необходимости добавляет их как глобальные alias для будущих сред;
+- записывает entity_identity_history с прежним/новым именем, source, confidence, aliases и timestamp;
+- никогда не сливает две entity. При совпадающем подтверждённом имени обычный resolver вернёт ambiguous.
+
+Добавлены три store-теста и один runtime-тест на identity confirmation. Суммарно восемь новых suite сейчас содержат **82 unit-теста**: store 18, activation 19, engine 15, runtime 7, reviewer 6, presence tracker 6, Minecraft identity adapter 6, Minecraft context 5.
+
+**Ограничение:** сама операция подтверждения доступна как API, но автоматический разбор естественного ответа пользователя («Raven — это Алексей») и вызов этого API ещё не подключены к обычному диалогу. До этого V может задать вопрос и сохранить неподтверждённый ник, но для закрепления имени требуется явный вызов операции. Windows/Minecraft runtime и новый GitHub Actions run остаются непроверенными.
