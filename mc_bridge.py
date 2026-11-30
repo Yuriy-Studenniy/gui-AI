@@ -2,6 +2,7 @@ import requests
 import time
 
 MC_API = "http://localhost:3000"
+_LAST_SERVER_NAMESPACE = ""
 
 def mc_command(action: str, target: str = "") -> dict:
     try:
@@ -11,11 +12,23 @@ def mc_command(action: str, target: str = "") -> dict:
         return {"ok": False, "error": str(e)}
 
 def mc_state() -> dict:
+    global _LAST_SERVER_NAMESPACE
     try:
         r = requests.get(f"{MC_API}/state", timeout=3)
-        return r.json()
+        state = r.json()
+        _LAST_SERVER_NAMESPACE = (
+            str(state.get("server_namespace") or "")
+            if state.get("connected") else ""
+        )
+        return state
     except Exception:
+        _LAST_SERVER_NAMESPACE = ""
         return {"connected": False}
+
+
+def mc_server_namespace() -> str:
+    """Namespace from the most recent mc_state() response; no extra HTTP call."""
+    return _LAST_SERVER_NAMESPACE
 
 def mc_is_connected() -> bool:
     return mc_state().get("connected", False)
