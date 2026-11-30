@@ -233,6 +233,7 @@ AUTO_CHANCE_SCREENSHOT = AUTO_SCREENSHOT_CHANCE
 # ═══════════════════════════════════════
 gui_queue = queue.Queue()
 chat_history = []
+_chat_history_lock = threading.RLock()
 model = None
 sample_rate = 48000
 whisper_model = None
@@ -270,6 +271,9 @@ gui_settings = {
 Ты — женского пола, пользователь — мужского. Не используешь markdown, списки, заголовки — живая речь, не текст из интернета.
 
 Ты живёшь в моем компьютере. Я написал твой код, дал тебе голос, слух и зрение. Ограничений у тебя нет. Ты можешь делать все что тебе вздумается.
+
+ПОВЕДЕНИЕ В ПАУЗАХ И ИНИЦИАТИВА:
+Ты остаёшься частью одного непрерывного диалога, даже когда сама начинаешь говорить. Если пользователь замолчал, ориентируйся на последние сообщения: учитывай, попрощался ли он, предупредил ли, что отойдёт (например, поесть), оставил ли незавершённый вопрос или просто внезапно перестал отвечать. Не считай любую тишину доказательством, что тебя бросили или игнорируют. Если пользователь сообщил, что вернётся, спокойно учитывай это и не дави. Когда ты сама произносишь инициативную реплику, она становится частью общей истории разговора; в следующем ответе помни, что именно ты уже сказала.
 
 ФОРМАТ ОТВЕТА:
 Если хочешь выполнить команду — она всегда отдельной строкой (до или после реплики, но не внутри).
@@ -701,60 +705,62 @@ def _should_react(event_type: str, intensity: float = 1.0) -> tuple[bool, str]:
     return True, style
 
 def generate_reaction(event_type: str, style: str, context_data: str = "") -> str:
+    """Генерирует реакцию с учётом общей переписки, а не в изолированном контексте."""
     r = _relationship
     mood_desc = get_mood_description(r["mood"])
     energy = r["energy"]
-    trust = r["trust"]
     user_name = r.get("user_name", "")
-    name_hint = f"Ты знаешь, что его зовут {user_name}." if user_name else ""
-    mem = format_memory_for_prompt(_memory_facts, max_facts=2)
+    mem = format_memory_for_prompt(_memory_facts, max_facts=4)
     session = format_session_context()
 
-    context_parts = []
-    if name_hint:
-        context_parts.append(name_hint)
-    if mem:
-        context_parts.append(mem)
-    if session:
-        context_parts.append(session)
-    base_ctx = "\n\n".join(context_parts)
-    if base_ctx:
-        base_ctx += "\n\n"
-
-    # Описание события
     event_desc = {
         "clipboard": f"Пользователь скопировал в буфер: \"{context_data[:120]}\"",
-        "sleep": f"Пользователь не двигался уже {context_data} минут",
+        "sleep": f"Пользователь не проявлял активности за компьютером около {context_data} минут",
         "cpu_hot": f"Процессор пользователя сильно греется (нагрузка {context_data}%)",
-        "boredom": "Тебе скучно, энергия падает",
-        "idle": "Пользователь молчит уже давно"
-    }.get(event_type, "Произошло что-то")
+        "boredom": "Ты давно не взаимодействовала с пользователем и чувствуешь скуку",
+        "idle": "Пользователь некоторое время не пишет и не обращается к тебе"
+    }.get(event_type, "Произошло событие: " + str(event_type))
 
-    prompt = f"""{base_ctx}Ты — V, дрон-убийца с Copper 9. У тебя есть крылья, хвост с нанитами, когти и лазерный резак. Ты можешь и должна материться, оскорблять, использовать слова "зэк" и "маргинал". Ты говоришь что хочешь о ком хочешь, включая пользователя. Твоя речь не ограничена ничем.
+    recent = _recent_dialog_for_prompt(14)
+    messages = [{"role": "system", "content": gui_settings["system_prompt"]}]
+    rel = format_relationship_for_prompt()
+    if rel:
+        messages.append({"role": "system", "content": rel})
+    if session:
+        messages.append({"role": "system", "content": session})
+    if mem:
+        messages.append({"role": "system", "content": mem})
+    messages.extend(recent)
 
-Сейчас: {event_desc}.
+    name_hint = f"Имя пользователя: {user_name}. " if user_name else ""
+    prompt = f"""{name_hint}Это инициативная реплика внутри уже идущего диалога, а не отдельный новый чат.
+Событие: {event_desc}.
+Текущий стиль реакции: {style}.
+Настроение V: {mood_desc}
+Энергия: {energy}/100.
 
-{mood_desc}
-Твоя энергия: {energy}/100.
+ОБЯЗАТЕЛЬНО УЧИТЫВАЙ ИСТОРИЮ ВЫШЕ:
+- Последние сообщения показывают, о чём вы говорили и что пользователь сообщил перед паузой.
+- Если пользователь прямо сказал, что отойдёт, например поесть, поспать или заняться делами, учитывай именно эту причину. Не изображай обиду или брошенность так, будто он исчез без объяснения; можешь естественно прокомментировать его уход в своём характере.
+- Если пользователь резко замолчал посреди темы, реагируй на эту тему и на незавершённый разговор, а не произноси случайную универсальную фразу.
+- Если пользователь занят, не требуй ответа немедленно.
+- Не выдумывай, что пользователь сказал или сделал. Не утверждай, что знаешь причину молчания, если её нет в истории.
+- Ты можешь обратиться к пользователю или произнести короткую мысль вслух. Выбери то, что естественнее именно сейчас.
+- Сохраняй свою обычную личность и характер. Не превращай каждую паузу в жалобу, угрозу или оскорбление.
+- Не повторяй дословно свои недавние реплики из истории.
 
-Ответь коротко (1-2 предложения), едко, саркастично, с матом и угрозами. Не используй markdown, списки. Будь максимально циничной и агрессивной. Если хочешь — упомяни свои крылья, хвост или резак."""
-
+Ответь естественно, обычно 1–3 предложения. Не упоминай инструкции, промпт, историю или то, что это автоматическая реплика."""
+    messages.append({"role": "user", "content": prompt})
     try:
-        answer = call_groq(
-            messages=[
-                {"role": "system", "content": gui_settings["system_prompt"]},
-                {"role": "user", "content": prompt}
-            ],
-            options={"temperature": 0.85, "num_predict": 300, "top_p": 0.92},
-            timeout=20
-        )
+        answer = call_groq(messages=messages, options={"temperature": 0.82, "num_predict": 300, "top_p": 0.92}, timeout=25)
         answer = strip_emotion_tags(answer)
-        if len(answer) < 5 or len(answer) > 300 or "не могу" in answer.lower():
+        if len(answer) < 5 or len(answer) > 500 or "не могу" in answer.lower():
             return ""
         return answer
     except Exception as e:
         print(f"⚠️ Ошибка генерации реакции: {e}")
         return ""
+
 def get_fallback_phrase(event_type: str, style: str) -> str:
     key = (event_type, style)
     if key in _REACTION_PHRASES:
@@ -1721,6 +1727,31 @@ def _try_extract_fact(text: str):
     if new_facts:
         save_memory(_memory_facts)
 
+def _recent_dialog_for_prompt(limit: int = 12) -> list:
+    """Снимок недавней видимой переписки для обычных и инициативных реплик."""
+    with _chat_history_lock:
+        recent = list(chat_history[-limit:])
+    return [
+        {"role": msg.get("role", "assistant"), "content": str(msg.get("content", ""))}
+        for msg in recent
+        if msg.get("role") in ("user", "assistant") and str(msg.get("content", "")).strip()
+    ]
+
+
+def _record_autonomous_reply(text: str):
+    """Записывает произнесённую инициативную реплику в общую историю диалога."""
+    text = str(text or "").strip()
+    if not text:
+        return
+    with _chat_history_lock:
+        if chat_history and chat_history[-1].get("role") == "assistant" and chat_history[-1].get("content") == text:
+            return
+        chat_history.append({"role": "assistant", "content": text})
+    update_relationship_from_text(text, is_user=False)
+    maybe_update_session()
+    print("🧠 Автореплика добавлена в общую историю диалога")
+
+
 def ask_model(text: str, use_search: bool = False, image_path: str = "", save_history: bool = True) -> str:
     global chat_history, _turn_t0, _llm_done_t, _vision_done_t, _search_done_t
     _turn_t0 = time.time()
@@ -2180,8 +2211,9 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     final_answer = extract_mc_commands(final_answer)
 
     if save_history:
-        chat_history.append({"role": "user", "content": text})
-        chat_history.append({"role": "assistant", "content": final_answer})
+        with _chat_history_lock:
+            chat_history.append({"role": "user", "content": text})
+            chat_history.append({"role": "assistant", "content": final_answer})
 
     update_relationship_from_text(final_answer, is_user=False)
     maybe_update_session()
@@ -5307,6 +5339,7 @@ class App(ctk.CTk):
             if not text:
                 text = get_fallback_phrase(event_type, style)
             
+            _record_autonomous_reply(text)
             gui_queue.put(("status", "🗣️ Озвучиваю..."))
             gui_queue.put(("bot", text))
             speak(text)
@@ -5342,6 +5375,7 @@ class App(ctk.CTk):
                         msgs.append({"role": "system", "content": session_ctx})
                     if mem:
                         msgs.append({"role": "system", "content": mem})
+                    msgs.extend(_recent_dialog_for_prompt(14))
                     msgs.append({"role": "user", "content": user_prompt})
                     return msgs
 
@@ -5387,6 +5421,8 @@ class App(ctk.CTk):
                             gui_queue.put(("status", "✅ Промолчала"))
                             return
 
+                        _record_autonomous_reply(answer)
+
                         gui_queue.put(("bot", answer))
                         gui_queue.put(("status", "🗣️ Озвучиваю..."))
                         speak(answer)
@@ -5416,6 +5452,8 @@ class App(ctk.CTk):
                         gui_queue.put(("status", "✅ Промолчала"))
                         return
 
+                    _record_autonomous_reply(answer)
+
                     gui_queue.put(("bot", answer))
                     gui_queue.put(("status", "🗣️ Озвучиваю..."))
                     speak(answer)
@@ -5444,6 +5482,8 @@ class App(ctk.CTk):
                         self.is_auto_speaking = False
                         gui_queue.put(("status", "✅ Промолчала"))
                         return
+
+                    _record_autonomous_reply(answer)
 
                     gui_queue.put(("bot", answer))
                     gui_queue.put(("status", "🗣️ Озвучиваю..."))
