@@ -1,0 +1,557 @@
+"""Persistent, provider-agnostic store for V's personal experience.
+
+Only explicitly submitted events and curated memories are written. There is no
+automatic chat ingestion, platform-specific identity, or default database path.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import sqlite3
+import threading
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable, Mapping, Optional, Sequence
+
+ENTITY_TYPES = frozenset({"person", "game", "place", "project", "organization", "object", "other"})
+EVENT_SOURCES = frozenset({"user_report", "assistant_action", "environment_observation", "tool_result", "model_inference", "manual"})
+MEMORY_TYPES = frozenset({"episode", "knowledge", "skill", "preference", "relationship", "task", "observation", "reflection"})
+MEMORY_STATUSES = frozenset({"tentative", "active", "contested", "superseded", "retracted"})
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def _clean(value: Any, limit: int = 4000) -> str:
+    return " ".join(str(value or "").split()).strip()[:limit]
+
+
+def _normalise_alias(value: Any) -> str:
+    return " ".join(str(value or "").casefold().split()).strip()
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), default=str)
+
+
+def _score(value: Any, field: str) -> float:
+    try:
+        score = float(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{field} must be a number in [0, 1]") from error
+    if not math.isfinite(score) or not 0 <= score <= 1:
+        raise ValueError(f"{field} must be a finite number in [0, 1]")
+    return score
+
+
+def _tags(values: Optional[Iterable[Any]]) -> list[str]:
+    result, seen = [], set()
+    for raw in values or ():
+        text = _clean(raw, 80)
+        if text and text.casefold() not in seen:
+            seen.add(text.casefold())
+            result.append(text)
+        if len(result) >= 32:
+            break
+    return result
+
+
+class PersonalMemoryStore:
+    """SQLite personal-memory backend; callers must opt in with an explicit path.
+
+    Use ":memory:" for tests. A filesystem path persists across process restarts.
+    Events are append-only; changes to a curated memory's status are audited.
+    """
+
+    def __init__(self, database_path: str | Path, *, timeout: float = 5.0) -> None:
+        path = str(database_path)
+        if not path:
+            raise ValueError("database_path must be explicit")
+        if path != ":memory:":
+            target = Path(path).expanduser()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            path = str(target)
+        self.database_path = path
+        self._lock = threading.RLock()
+        self._closed = False
+        self._db = sqlite3.connect(path, timeout=max(.1, float(timeout)),
+                                   check_same_thread=False, isolation_level="DEFERRED")
+        self._db.row_factory = sqlite3.Row
+        self._db.execute("PRAGMA foreign_keys=ON")
+        if path != ":memory:":
+            self._db.execute("PRAGMA journal_mode=WAL")
+        self._fts_available = False
+        self._schema()
+
+    @property
+    def fts_available(self) -> bool:
+        return self._fts_available
+
+    def _ensure_open(self) -> None:
+        if self._closed:
+            raise RuntimeError("PersonalMemoryStore is closed")
+
+    def _schema(self) -> None:
+        with self._lock:
+            self._ensure_open()
+            self._db.executescript("""
+                CREATE TABLE IF NOT EXISTS entities(
+                    entity_id TEXT PRIMARY KEY, entity_type TEXT NOT NULL,
+                    canonical_name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+                    metadata_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS entity_aliases(
+                    alias_id TEXT PRIMARY KEY, entity_id TEXT NOT NULL REFERENCES entities(entity_id),
+                    alias TEXT NOT NULL, normalized_alias TEXT NOT NULL,
+                    namespace TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'observed',
+                    confidence REAL NOT NULL, created_at TEXT NOT NULL,
+                    UNIQUE(entity_id, normalized_alias, namespace));
+                CREATE INDEX IF NOT EXISTS idx_alias_lookup ON entity_aliases(normalized_alias, namespace);
+                CREATE TABLE IF NOT EXISTS experience_events(
+                    event_id TEXT PRIMARY KEY, event_type TEXT NOT NULL, summary TEXT NOT NULL,
+                    details_json TEXT NOT NULL DEFAULT '{}', source_type TEXT NOT NULL,
+                    source_ref TEXT NOT NULL DEFAULT '', confidence REAL NOT NULL,
+                    observed_at TEXT NOT NULL, recorded_at TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS idx_event_time ON experience_events(observed_at);
+                CREATE TABLE IF NOT EXISTS event_entities(
+                    event_id TEXT NOT NULL REFERENCES experience_events(event_id),
+                    entity_id TEXT NOT NULL REFERENCES entities(entity_id), role TEXT NOT NULL,
+                    PRIMARY KEY(event_id, entity_id, role));
+                CREATE TABLE IF NOT EXISTS personal_memories(
+                    memory_id TEXT PRIMARY KEY, memory_type TEXT NOT NULL, title TEXT NOT NULL,
+                    summary TEXT NOT NULL, content TEXT NOT NULL, source_type TEXT NOT NULL,
+                    source_ref TEXT NOT NULL DEFAULT '', confidence REAL NOT NULL,
+                    significance REAL NOT NULL, status TEXT NOT NULL, occurred_at TEXT NOT NULL,
+                    recorded_at TEXT NOT NULL, tags_json TEXT NOT NULL DEFAULT '[]',
+                    metadata_json TEXT NOT NULL DEFAULT '{}');
+                CREATE INDEX IF NOT EXISTS idx_memory_status_time ON personal_memories(status, occurred_at DESC);
+                CREATE TABLE IF NOT EXISTS memory_entities(
+                    memory_id TEXT NOT NULL REFERENCES personal_memories(memory_id),
+                    entity_id TEXT NOT NULL REFERENCES entities(entity_id), role TEXT NOT NULL,
+                    PRIMARY KEY(memory_id, entity_id, role));
+                CREATE TABLE IF NOT EXISTS memory_source_events(
+                    memory_id TEXT NOT NULL REFERENCES personal_memories(memory_id),
+                    event_id TEXT NOT NULL REFERENCES experience_events(event_id), role TEXT NOT NULL,
+                    PRIMARY KEY(memory_id, event_id, role));
+                CREATE TABLE IF NOT EXISTS memory_status_history(
+                    history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    memory_id TEXT NOT NULL REFERENCES personal_memories(memory_id),
+                    old_status TEXT, new_status TEXT NOT NULL, reason TEXT NOT NULL,
+                    changed_at TEXT NOT NULL);
+            """)
+            try:
+                self._db.executescript("""
+                    CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
+                        memory_id UNINDEXED, title, summary, content, tags, tokenize='unicode61');
+                    CREATE TRIGGER IF NOT EXISTS memories_fts_ai AFTER INSERT ON personal_memories BEGIN
+                        INSERT INTO memory_fts(memory_id,title,summary,content,tags)
+                        VALUES(new.memory_id,new.title,new.summary,new.content,new.tags_json);
+                    END;
+                """)
+                self._fts_available = True
+            except sqlite3.OperationalError:
+                self._fts_available = False
+
+    def close(self) -> None:
+        with self._lock:
+            if not self._closed:
+                self._db.close()
+                self._closed = True
+
+    def __enter__(self) -> "PersonalMemoryStore":
+        self._ensure_open()
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> None:
+        self.close()
+
+    def _insert_alias(self, entity_id: str, alias: Any, namespace: str,
+                      source: str, confidence: float) -> None:
+        label = _clean(alias, 240)
+        normalized = _normalise_alias(label)
+        if not normalized:
+            return
+        self._db.execute(
+            """INSERT OR IGNORE INTO entity_aliases
+               (alias_id,entity_id,alias,normalized_alias,namespace,source,confidence,created_at)
+               VALUES(?,?,?,?,?,?,?,?)""",
+            (uuid.uuid4().hex, entity_id, label, normalized,
+             _clean(namespace, 120).casefold(), _clean(source, 80) or "observed",
+             confidence, _utc_now()),
+        )
+
+    def register_entity(self, entity_type: str, canonical_name: str, *,
+                        aliases: Optional[Iterable[str]] = None, description: str = "",
+                        metadata: Optional[Mapping[str, Any]] = None, entity_id: Optional[str] = None,
+                        namespace: str = "", alias_source: str = "manual",
+                        confidence: float = 1.0) -> dict[str, Any]:
+        kind, name = str(entity_type or "").strip().casefold(), _clean(canonical_name, 240)
+        if kind not in ENTITY_TYPES:
+            raise ValueError(f"Unsupported entity type: {entity_type}")
+        if not name:
+            raise ValueError("canonical_name cannot be empty")
+        score, uid, now = _score(confidence, "confidence"), str(entity_id or uuid.uuid4().hex), _utc_now()
+        with self._lock:
+            self._ensure_open()
+            try:
+                self._db.execute(
+                    "INSERT INTO entities VALUES(?,?,?,?,?,?,?)",
+                    (uid, kind, name, _clean(description), _json(dict(metadata or {})), now, now))
+                self._insert_alias(uid, name, namespace, alias_source, score)
+                for alias in aliases or ():
+                    self._insert_alias(uid, alias, namespace, alias_source, score)
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                raise
+        return self.get_entity(uid)  # type: ignore[return-value]
+
+    def add_entity_alias(self, entity_id: str, alias: str, *, namespace: str = "",
+                         source: str = "observed", confidence: float = 1.0) -> bool:
+        score = _score(confidence, "confidence")
+        with self._lock:
+            self._ensure_open()
+            try:
+                if not self._db.execute("SELECT 1 FROM entities WHERE entity_id=?", (entity_id,)).fetchone():
+                    raise KeyError(f"Unknown entity: {entity_id}")
+                before = self._db.total_changes
+                self._insert_alias(str(entity_id), alias, namespace, source, score)
+                inserted = self._db.total_changes > before
+                self._db.commit()
+                return inserted
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def get_entity(self, entity_id: str) -> Optional[dict[str, Any]]:
+        with self._lock:
+            self._ensure_open()
+            row = self._db.execute("SELECT * FROM entities WHERE entity_id=?", (str(entity_id),)).fetchone()
+            if row is None:
+                return None
+            aliases = self._db.execute(
+                """SELECT alias,namespace,source,confidence,created_at FROM entity_aliases
+                   WHERE entity_id=? ORDER BY created_at,alias""", (str(entity_id),)).fetchall()
+            return {"entity_id": row["entity_id"], "entity_type": row["entity_type"],
+                    "canonical_name": row["canonical_name"], "description": row["description"],
+                    "metadata": json.loads(row["metadata_json"] or "{}"),
+                    "aliases": [dict(item) for item in aliases],
+                    "created_at": row["created_at"], "updated_at": row["updated_at"]}
+
+    def resolve_entity_alias(self, alias: str, *, namespace: Optional[str] = None) -> dict[str, Any]:
+        label, normalized = _clean(alias, 240), _normalise_alias(alias)
+        if not normalized:
+            return {"status": "unknown", "query": label, "candidates": []}
+        with self._lock:
+            self._ensure_open()
+            params: list[Any] = [normalized]
+            scope = ""
+            if namespace is not None:
+                scope = " AND a.namespace IN ('', ?)"
+                params.append(_clean(namespace, 120).casefold())
+            rows = self._db.execute(
+                """SELECT e.*,a.alias AS matched_alias,a.namespace AS matched_namespace,
+                          a.source AS alias_source,a.confidence AS alias_confidence
+                   FROM entity_aliases a JOIN entities e USING(entity_id)
+                   WHERE a.normalized_alias=?""" + scope +
+                " ORDER BY a.confidence DESC,e.canonical_name COLLATE NOCASE", params).fetchall()
+        found: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            candidate = {"entity_id": row["entity_id"], "entity_type": row["entity_type"],
+                         "canonical_name": row["canonical_name"], "matched_alias": row["matched_alias"],
+                         "namespace": row["matched_namespace"], "alias_source": row["alias_source"],
+                         "confidence": float(row["alias_confidence"])}
+            current = found.get(candidate["entity_id"])
+            if current is None or candidate["confidence"] > current["confidence"]:
+                found[candidate["entity_id"]] = candidate
+        candidates = sorted(found.values(), key=lambda x: (-x["confidence"], x["canonical_name"].casefold()))
+        status = "unknown" if not candidates else "matched" if len(candidates) == 1 else "ambiguous"
+        return {"status": status, "query": label, "candidates": candidates}
+
+    def find_entity_mentions_in_text(self, text: str, *, namespace: Optional[str] = None,
+                                     limit: int = 20) -> list[dict[str, Any]]:
+        source_text = str(text or "")
+        if not source_text.strip():
+            return []
+        with self._lock:
+            self._ensure_open()
+            params: tuple[Any, ...] = ()
+            scope = ""
+            if namespace is not None:
+                scope = " WHERE namespace IN ('', ?)"
+                params = (_clean(namespace, 120).casefold(),)
+            rows = self._db.execute(
+                """SELECT normalized_alias,MIN(alias) AS alias FROM entity_aliases""" + scope +
+                " GROUP BY normalized_alias ORDER BY LENGTH(normalized_alias) DESC", params).fetchall()
+        found = []
+        for row in rows:
+            alias, normalized = str(row["alias"]), str(row["normalized_alias"])
+            if len(normalized) < 2:
+                continue
+            pattern = r"(?<!\w)" + r"\s+".join(re.escape(w) for w in normalized.split()) + r"(?!\w)"
+            match = re.search(pattern, source_text, flags=re.IGNORECASE | re.UNICODE)
+            if match:
+                found.append((match.start(), match.end(), alias))
+        selected: list[tuple[int, int, str]] = []
+        for item in sorted(found, key=lambda x: (-(x[1] - x[0]), x[0])):
+            start, end, _ = item
+            if any(start < prev_end and end > prev_start for prev_start, prev_end, _ in selected):
+                continue
+            selected.append(item)
+            if len(selected) >= max(1, min(int(limit), 50)):
+                break
+        selected.sort(key=lambda x: x[0])
+        return [self.resolve_entity_alias(alias, namespace=namespace) for _, _, alias in selected]
+
+    @staticmethod
+    def _normalise_entity_links(entities: Optional[Iterable[str | Mapping[str, str]]]) -> list[tuple[str, str]]:
+        result, seen = [], set()
+        for item in entities or ():
+            if isinstance(item, Mapping):
+                uid, role = str(item.get("entity_id") or "").strip(), _clean(item.get("role") or "related", 80)
+            else:
+                uid, role = str(item or "").strip(), "related"
+            if uid and (uid, role) not in seen:
+                seen.add((uid, role))
+                result.append((uid, role))
+        return result
+
+    def _validate_entity_links(self, links: Sequence[tuple[str, str]]) -> None:
+        for uid, _ in links:
+            if not self._db.execute("SELECT 1 FROM entities WHERE entity_id=?", (uid,)).fetchone():
+                raise KeyError(f"Unknown entity: {uid}")
+
+    def _event_links(self, event_id: str) -> list[dict[str, str]]:
+        rows = self._db.execute("SELECT entity_id,role FROM event_entities WHERE event_id=? ORDER BY entity_id,role",
+                                (event_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+    def _event_dict(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {"event_id": row["event_id"], "event_type": row["event_type"],
+                "summary": row["summary"], "details": json.loads(row["details_json"] or "{}"),
+                "source_type": row["source_type"], "source_ref": row["source_ref"],
+                "confidence": float(row["confidence"]), "observed_at": row["observed_at"],
+                "recorded_at": row["recorded_at"], "entities": self._event_links(row["event_id"])}
+
+    def record_event(self, event_type: str, summary: str, *, details: Optional[Mapping[str, Any]] = None,
+                     source_type: str, source_ref: str = "", confidence: float = 1.0,
+                     observed_at: Optional[str] = None, event_id: Optional[str] = None,
+                     entities: Optional[Iterable[str | Mapping[str, str]]] = None) -> dict[str, Any]:
+        kind, text, source = _clean(event_type, 100).casefold(), _clean(summary, 2000), str(source_type or "").strip().casefold()
+        if not kind or not text:
+            raise ValueError("event_type and summary are required")
+        if source not in EVENT_SOURCES:
+            raise ValueError(f"Unsupported event source: {source_type}")
+        score, uid = _score(confidence, "confidence"), str(event_id or uuid.uuid4().hex)
+        links, observed, recorded = self._normalise_entity_links(entities), _clean(observed_at, 80) or _utc_now(), _utc_now()
+        with self._lock:
+            self._ensure_open()
+            try:
+                existing = self._db.execute("SELECT * FROM experience_events WHERE event_id=?", (uid,)).fetchone()
+                if existing is not None:
+                    self._db.rollback()
+                    return self._event_dict(existing)
+                self._validate_entity_links(links)
+                self._db.execute("INSERT INTO experience_events VALUES(?,?,?,?,?,?,?,?,?)",
+                                 (uid, kind, text, _json(dict(details or {})), source, _clean(source_ref, 240),
+                                  score, observed, recorded))
+                self._db.executemany("INSERT INTO event_entities VALUES(?,?,?)",
+                                     [(uid, eid, role) for eid, role in links])
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                raise
+        return self.get_event(uid)  # type: ignore[return-value]
+
+    def get_event(self, event_id: str) -> Optional[dict[str, Any]]:
+        with self._lock:
+            self._ensure_open()
+            row = self._db.execute("SELECT * FROM experience_events WHERE event_id=?", (str(event_id),)).fetchone()
+            return self._event_dict(row) if row else None
+
+    def list_events(self, *, entity_ids: Optional[Iterable[str]] = None,
+                    event_types: Optional[Iterable[str]] = None, limit: int = 100) -> list[dict[str, Any]]:
+        entities = list(dict.fromkeys(str(x) for x in (entity_ids or ()) if str(x)))
+        types = [str(x).strip().casefold() for x in (event_types or ()) if str(x).strip()]
+        clauses, params, join = [], [], ""
+        if types:
+            clauses.append("e.event_type IN (" + ",".join("?" for _ in types) + ")")
+            params.extend(types)
+        if entities:
+            join = " JOIN event_entities ee ON ee.event_id=e.event_id"
+            clauses.append("ee.entity_id IN (" + ",".join("?" for _ in entities) + ")")
+            params.extend(entities)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute("SELECT DISTINCT e.* FROM experience_events e" + join + where +
+                                    " ORDER BY e.observed_at DESC,e.recorded_at DESC LIMIT ?",
+                                    params + [max(1, min(int(limit), 500))]).fetchall()
+            return [self._event_dict(row) for row in rows]
+
+    def _validate_event_sources(self, event_ids: Sequence[str]) -> None:
+        for uid in event_ids:
+            if not self._db.execute("SELECT 1 FROM experience_events WHERE event_id=?", (uid,)).fetchone():
+                raise KeyError(f"Unknown source event: {uid}")
+
+    def _memory_links(self, memory_id: str) -> list[dict[str, str]]:
+        rows = self._db.execute("SELECT entity_id,role FROM memory_entities WHERE memory_id=? ORDER BY entity_id,role",
+                                (memory_id,)).fetchall()
+        return [dict(row) for row in rows]
+
+    def _memory_sources(self, memory_id: str) -> list[str]:
+        rows = self._db.execute("SELECT event_id FROM memory_source_events WHERE memory_id=? ORDER BY event_id",
+                                (memory_id,)).fetchall()
+        return [str(row["event_id"]) for row in rows]
+
+    def _memory_dict(self, row: sqlite3.Row) -> dict[str, Any]:
+        return {"memory_id": row["memory_id"], "memory_type": row["memory_type"], "title": row["title"],
+                "summary": row["summary"], "content": row["content"], "source_type": row["source_type"],
+                "source_ref": row["source_ref"], "confidence": float(row["confidence"]),
+                "significance": float(row["significance"]), "status": row["status"],
+                "occurred_at": row["occurred_at"], "recorded_at": row["recorded_at"],
+                "tags": json.loads(row["tags_json"] or "[]"), "metadata": json.loads(row["metadata_json"] or "{}"),
+                "entities": self._memory_links(row["memory_id"]),
+                "source_event_ids": self._memory_sources(row["memory_id"])}
+
+    def create_memory(self, memory_type: str, title: str, summary: str, content: str, *,
+                      source_type: str, source_ref: str = "", confidence: float = 1.0,
+                      significance: float = .5, status: str = "tentative",
+                      occurred_at: Optional[str] = None, tags: Optional[Iterable[str]] = None,
+                      metadata: Optional[Mapping[str, Any]] = None,
+                      entities: Optional[Iterable[str | Mapping[str, str]]] = None,
+                      source_event_ids: Optional[Iterable[str]] = None,
+                      memory_id: Optional[str] = None) -> dict[str, Any]:
+        kind, source, state = (str(memory_type or "").strip().casefold(),
+                               str(source_type or "").strip().casefold(),
+                               str(status or "").strip().casefold())
+        title_text, summary_text, content_text = _clean(title, 240), _clean(summary, 1200), _clean(content, 8000)
+        if kind not in MEMORY_TYPES or source not in EVENT_SOURCES or state not in MEMORY_STATUSES:
+            raise ValueError("Unsupported memory type, source, or status")
+        if not title_text or not summary_text or not content_text:
+            raise ValueError("title, summary and content are required")
+        conf, sig = _score(confidence, "confidence"), _score(significance, "significance")
+        occurred, recorded, uid = _clean(occurred_at, 80) or _utc_now(), _utc_now(), str(memory_id or uuid.uuid4().hex)
+        links = self._normalise_entity_links(entities)
+        sources = list(dict.fromkeys(str(x).strip() for x in (source_event_ids or ()) if str(x).strip()))
+        with self._lock:
+            self._ensure_open()
+            try:
+                self._validate_entity_links(links)
+                self._validate_event_sources(sources)
+                self._db.execute("INSERT INTO personal_memories VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                 (uid, kind, title_text, summary_text, content_text, source,
+                                  _clean(source_ref, 240), conf, sig, state, occurred, recorded,
+                                  _json(_tags(tags)), _json(dict(metadata or {}))))
+                self._db.executemany("INSERT INTO memory_entities VALUES(?,?,?)",
+                                     [(uid, eid, role) for eid, role in links])
+                self._db.executemany("INSERT INTO memory_source_events VALUES(?,?,'evidence')",
+                                     [(uid, event) for event in sources])
+                self._db.execute("INSERT INTO memory_status_history(memory_id,old_status,new_status,reason,changed_at) VALUES(?,NULL,?,'created',?)",
+                                 (uid, state, recorded))
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                raise
+        return self.get_memory(uid)  # type: ignore[return-value]
+
+    def get_memory(self, memory_id: str) -> Optional[dict[str, Any]]:
+        with self._lock:
+            self._ensure_open()
+            row = self._db.execute("SELECT * FROM personal_memories WHERE memory_id=?", (str(memory_id),)).fetchone()
+            return self._memory_dict(row) if row else None
+
+    def set_memory_status(self, memory_id: str, status: str, *, reason: str = "") -> bool:
+        state = str(status or "").strip().casefold()
+        if state not in MEMORY_STATUSES:
+            raise ValueError(f"Unsupported memory status: {status}")
+        with self._lock:
+            self._ensure_open()
+            try:
+                row = self._db.execute("SELECT status FROM personal_memories WHERE memory_id=?", (str(memory_id),)).fetchone()
+                if row is None:
+                    self._db.rollback()
+                    return False
+                old = str(row["status"])
+                if old != state:
+                    self._db.execute("UPDATE personal_memories SET status=? WHERE memory_id=?", (state, str(memory_id)))
+                    self._db.execute("INSERT INTO memory_status_history(memory_id,old_status,new_status,reason,changed_at) VALUES(?,?,?,?,?)",
+                                     (str(memory_id), old, state, _clean(reason, 500), _utc_now()))
+                self._db.commit()
+                return True
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def get_memory_status_history(self, memory_id: str) -> list[dict[str, Any]]:
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute("SELECT old_status,new_status,reason,changed_at FROM memory_status_history WHERE memory_id=? ORDER BY history_id",
+                                    (str(memory_id),)).fetchall()
+            return [dict(row) for row in rows]
+
+    def list_memories(self, *, entity_ids: Optional[Iterable[str]] = None,
+                      memory_types: Optional[Iterable[str]] = None,
+                      statuses: Optional[Iterable[str]] = ("active", "tentative", "contested"),
+                      limit: int = 100) -> list[dict[str, Any]]:
+        entities = list(dict.fromkeys(str(x) for x in (entity_ids or ()) if str(x)))
+        types = [str(x).strip().casefold() for x in (memory_types or ()) if str(x).strip()]
+        states = [str(x).strip().casefold() for x in statuses] if statuses is not None else []
+        if any(x not in MEMORY_TYPES for x in types) or any(x not in MEMORY_STATUSES for x in states):
+            raise ValueError("Unsupported memory filter")
+        clauses, params, join = [], [], ""
+        if states:
+            clauses.append("m.status IN (" + ",".join("?" for _ in states) + ")")
+            params.extend(states)
+        if types:
+            clauses.append("m.memory_type IN (" + ",".join("?" for _ in types) + ")")
+            params.extend(types)
+        if entities:
+            join = " JOIN memory_entities me ON me.memory_id=m.memory_id"
+            clauses.append("me.entity_id IN (" + ",".join("?" for _ in entities) + ")")
+            params.extend(entities)
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute("SELECT DISTINCT m.* FROM personal_memories m" + join + where +
+                                    " ORDER BY m.significance DESC,m.occurred_at DESC LIMIT ?",
+                                    params + [max(1, min(int(limit), 500))]).fetchall()
+            return [self._memory_dict(row) for row in rows]
+
+    def search_memories(self, query: str, *, limit: int = 80) -> list[dict[str, Any]]:
+        tokens = list(dict.fromkeys(t.casefold() for t in re.findall(r"[\w'-]+", str(query or "")) if len(t) > 1))[:16]
+        if not tokens:
+            return []
+        cap = max(1, min(int(limit), 300))
+        with self._lock:
+            self._ensure_open()
+            rows = []
+            if self._fts_available:
+                match = " OR ".join('"' + t.replace('"', '""') + '"*' for t in tokens)
+                try:
+                    rows = self._db.execute(
+                        """SELECT m.* FROM memory_fts f JOIN personal_memories m ON m.memory_id=f.memory_id
+                           WHERE memory_fts MATCH ? AND m.status IN ('active','tentative','contested')
+                           ORDER BY bm25(memory_fts),m.significance DESC LIMIT ?""", (match, cap)).fetchall()
+                except sqlite3.OperationalError:
+                    rows = []
+            if not rows:
+                pool = self._db.execute(
+                    """SELECT * FROM personal_memories WHERE status IN ('active','tentative','contested')
+                       ORDER BY significance DESC,occurred_at DESC LIMIT 5000""").fetchall()
+                for row in pool:
+                    haystack = " ".join((row["title"], row["summary"], row["content"], row["tags_json"])).casefold()
+                    if any(token in haystack for token in tokens):
+                        rows.append(row)
+                    if len(rows) >= cap:
+                        break
+            return [self._memory_dict(row) for row in rows]
+
+    def get_status_counts(self) -> dict[str, int]:
+        with self._lock:
+            self._ensure_open()
+            return {str(row["status"]): int(row["count"]) for row in self._db.execute(
+                "SELECT status,COUNT(*) AS count FROM personal_memories GROUP BY status").fetchall()}
