@@ -172,6 +172,16 @@ class PersonalMemoryStore:
                     resolved_at TEXT, source_ref TEXT NOT NULL DEFAULT '',
                     UNIQUE(entity_id, normalized_alias, namespace));
             """)
+            pending_columns = {
+                row["name"] for row in self._db.execute(
+                    "PRAGMA table_info(pending_identity_confirmations)"
+                ).fetchall()
+            }
+            if "question_asked_at" not in pending_columns:
+                self._db.execute(
+                    "ALTER TABLE pending_identity_confirmations ADD COLUMN question_asked_at TEXT"
+                )
+                self._db.commit()
             try:
                 self._db.executescript("""
                     CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
@@ -618,7 +628,8 @@ class PersonalMemoryStore:
                    ON CONFLICT(entity_id,normalized_alias,namespace) DO UPDATE SET
                      observed_alias=excluded.observed_alias,
                      status='pending',created_at=excluded.created_at,
-                     updated_at=excluded.updated_at,source_ref=excluded.source_ref""",
+                     updated_at=excluded.updated_at,source_ref=excluded.source_ref,
+                     question_asked_at=NULL""",
                 (pending_id, uid, alias, normalized, scope, now, now, _clean(source_ref, 240)),
             )
             row = self._db.execute(
@@ -628,12 +639,34 @@ class PersonalMemoryStore:
             self._db.commit()
             return dict(row)
 
+    def mark_identity_question_asked(
+        self, entity_id: str, observed_alias: str, *, namespace: str = "",
+    ) -> bool:
+        """Mark that V actually asked who is behind this observed nickname."""
+        uid = str(entity_id or "").strip()
+        normalized = _normalise_alias(observed_alias)
+        scope = _clean(namespace, 240)
+        if not uid or not normalized:
+            return False
+        with self._lock:
+            self._ensure_open()
+            now = _utc_now()
+            cursor = self._db.execute(
+                """UPDATE pending_identity_confirmations
+                   SET question_asked_at=?,updated_at=?
+                   WHERE entity_id=? AND normalized_alias=? AND namespace=? AND status='pending'""",
+                (now, now, uid, normalized, scope),
+            )
+            self._db.commit()
+            return cursor.rowcount > 0
+
     def list_pending_identity_confirmations(self, *, limit: int = 5) -> list[dict[str, Any]]:
         with self._lock:
             self._ensure_open()
             rows = self._db.execute(
                 """SELECT p.pending_id,p.entity_id,p.observed_alias,p.namespace,
-                          p.status,p.created_at,p.source_ref,e.canonical_name,e.metadata_json
+                          p.status,p.created_at,p.source_ref,p.question_asked_at,
+                          e.canonical_name,e.metadata_json
                    FROM pending_identity_confirmations p
                    JOIN entities e ON e.entity_id=p.entity_id
                    WHERE p.status='pending'
@@ -649,6 +682,7 @@ class PersonalMemoryStore:
                 "status": row["status"],
                 "created_at": row["created_at"],
                 "source_ref": row["source_ref"],
+                "question_asked_at": row["question_asked_at"],
                 "canonical_name": row["canonical_name"],
                 "metadata": json.loads(row["metadata_json"] or "{}"),
             } for row in rows]
@@ -667,18 +701,18 @@ class PersonalMemoryStore:
                 "SELECT entity_id,status FROM pending_identity_confirmations WHERE pending_id=?",
                 (pending_key,),
             ).fetchone()
-        if row is None:
-            raise KeyError(f"Unknown pending identity: {pending_key}")
-        if row["status"] != "pending":
-            return {"confirmed": False, "reason": "already_resolved", "pending_id": pending_key}
-        entity = self.confirm_entity_identity(
-            row["entity_id"], canonical_name, aliases=aliases,
-            confirmation_source=confirmation_source, source_ref=source_ref,
-            confidence=confidence,
-        )
-        now = _utc_now()
-        with self._lock:
-            self._ensure_open()
+            if row is None:
+                raise KeyError(f"Unknown pending identity: {pending_key}")
+            if row["status"] != "pending":
+                return {"confirmed": False, "reason": "already_resolved", "pending_id": pending_key}
+            # RLock keeps competing confirmations serialized while the identity
+            # update writes its audit record and the pending question is closed.
+            entity = self.confirm_entity_identity(
+                row["entity_id"], canonical_name, aliases=aliases,
+                confirmation_source=confirmation_source, source_ref=source_ref,
+                confidence=confidence,
+            )
+            now = _utc_now()
             self._db.execute(
                 """UPDATE pending_identity_confirmations
                    SET status='confirmed',updated_at=?,resolved_at=?,source_ref=?
