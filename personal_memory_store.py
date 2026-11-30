@@ -611,11 +611,13 @@ class PersonalMemoryStore:
         if kind not in RELATIONSHIP_DIMENSIONS:
             raise ValueError(f"Unsupported relationship dimension: {dimension}")
         change = float(delta)
-        if not math.isfinite(change) or not -0.2 <= change <= 0.2:
-            raise ValueError("relationship delta must be finite and in [-0.2, 0.2]")
+        if not math.isfinite(change) or not -0.2 <= change <= 0.2 or change == 0:
+            raise ValueError("relationship delta must be finite, non-zero, and in [-0.2, 0.2]")
         if kind == "familiarity" and change < 0:
             raise ValueError("familiarity cannot decrease through an experience update")
         evidence_confidence = _score(confidence, "confidence")
+        if evidence_confidence <= 0:
+            raise ValueError("relationship confidence must be greater than zero")
         source_event = str(source_event_id or "").strip()
         if not source_event:
             raise ValueError("source_event_id is required")
