@@ -99,6 +99,54 @@ class PersonalExperienceRuntime:
             store = self._store
         return store.register_entity(entity_type, canonical_name, **kwargs)
 
+    def queue_pending_identity_confirmation(
+        self, entity_id: str, observed_alias: str, **kwargs
+    ) -> dict:
+        with self._lock:
+            if self._disabled:
+                raise RuntimeError("Personal experience runtime is disabled after a storage error")
+            if self._store is None:
+                if not self.database_path.is_file():
+                    raise RuntimeError("Cannot queue identity clarification before a person entity exists")
+                self._store = PersonalMemoryStore(self.database_path)
+                self._activation = MemoryActivation(self._store)
+            store = self._store
+        return store.queue_pending_identity_confirmation(entity_id, observed_alias, **kwargs)
+
+    def list_pending_identity_confirmations(self, *, limit: int = 5) -> list[dict]:
+        with self._lock:
+            if self._disabled or self._store is None:
+                if not self.database_path.is_file():
+                    return []
+                self._store = PersonalMemoryStore(self.database_path)
+                self._activation = MemoryActivation(self._store)
+            store = self._store
+        return store.list_pending_identity_confirmations(limit=limit)
+
+    def confirm_pending_identity(self, pending_id: str, canonical_name: str, **kwargs) -> dict:
+        with self._lock:
+            if self._disabled:
+                raise RuntimeError("Personal experience runtime is disabled after a storage error")
+            if self._store is None:
+                if not self.database_path.is_file():
+                    raise RuntimeError("No persistent identity records exist")
+                self._store = PersonalMemoryStore(self.database_path)
+                self._activation = MemoryActivation(self._store)
+            store = self._store
+        return store.confirm_pending_identity(pending_id, canonical_name, **kwargs)
+
+    def dismiss_pending_identity_confirmation(self, pending_id: str, *, reason: str = "") -> bool:
+        with self._lock:
+            if self._disabled:
+                raise RuntimeError("Personal experience runtime is disabled after a storage error")
+            if self._store is None:
+                if not self.database_path.is_file():
+                    return False
+                self._store = PersonalMemoryStore(self.database_path)
+                self._activation = MemoryActivation(self._store)
+            store = self._store
+        return store.dismiss_pending_identity_confirmation(pending_id, reason=reason)
+
     def confirm_entity_identity(self, entity_id: str, canonical_name: str, **kwargs):
         """Apply an explicit, provenance-bearing identity confirmation."""
         with self._lock:
