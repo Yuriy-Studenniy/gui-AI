@@ -151,7 +151,7 @@ V должна иметь возможность:
 
 Сессионный Memory Core уже реализован в feature-ветке и прошёл пользовательскую Windows-проверку базового поиска, создания эпизода и retrieval. Долговременная память по-прежнему не включается автоматически.
 
-Текущий этап — **Unified Context Builder** в ветке `feature/unified-context-builder`: общий порядок подготовки persona, отношений, фактов, рабочего контекста, найденных воспоминаний, недавней истории и текущего запроса должен обслуживать обычный диалог, автономную речь/реакции и Minecraft. Mode-specific prompts и tool policy остаются отдельными. После Windows runtime проверки этого этапа следующий приоритет — Character Core.
+Unified Context Builder подключён к основному диалогу и автономным путям; пользователь подтвердил запуск и появление [CONTEXT] для обычного сообщения. Текущий этап — **Character Core** в ветке feature/character-core: структурированный профиль V, реестр claims с provenance/confidence и session-local state должны стать общей опорой для всех режимов. Автоматическое извлечение убеждений и долговременное сохранение пока выключены.
 
 
 ## 11. Текущая реализация Session Memory
@@ -178,3 +178,10 @@ GitHub Actions run `46479097521` был первым успешным baseline (
 В `feature/unified-context-builder` добавлен `context_builder.py`. Он подключён к основному диалогу, автономным реакциям/речи и Minecraft hunger/danger/autonomy. Детали порядка слоёв и точек интеграции находятся в `docs/INTEGRATION_CONTRACT.md` и `docs/CURRENT_STATE.md`.
 
 CI run [46496025769](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769) прошёл: компиляция четырёх модулей и 24 unit-теста успешны. Windows runtime этой ветки ещё требуется проверить. Основная ветка `main` не изменялась.
+
+
+## 13. Character Core — первая реализация
+
+Модуль character_core.py подключён к context_builder.py и portable_v5_nvidia.py. Ядро разделяет stable identity profile, character claims (belief/preference/interest/value) и runtime state. Подробная схема находится в docs/CHARACTER_CORE_DESIGN.md.
+
+Первые автоматические проверки: [GitHub Actions 46500867950](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46500867950), 37 unit-тестов, Python 3.11. Живой Windows runtime этой ветки ещё нужно проверить. Никакого автоматического сохранения собственных claims и автоматического обучения на обычных репликах пока нет.

@@ -82,28 +82,28 @@ V is an experimental AI companion and autonomous agent project. The goal is to b
 
 ## Текущая рабочая ветка
 
-Активная рабочая ветка: **`feature/unified-context-builder`**. Она создана от `feature/session-memory-core`; основная ветка `main` не изменялась.
+Активная рабочая ветка: **feature/character-core**. Она создана от feature/unified-context-builder; main не изменялась.
 
-- [Открыть рабочую ветку](https://github.com/Yuriy-Studenniy/gui-AI/tree/feature/unified-context-builder)
+- [Открыть ветку Character Core](https://github.com/Yuriy-Studenniy/gui-AI/tree/feature/character-core)
 - [Session Memory Core](session_memory.py)
 - [Эпизодическая консолидация](episode_consolidation.py)
-- [Единый сборщик контекста](context_builder.py)
+- [Unified Context Builder](context_builder.py)
+- [Character Core](character_core.py)
+- [Описание архитектуры Character Core](docs/CHARACTER_CORE_DESIGN.md)
 - [Текущий статус и ограничения](docs/CURRENT_STATE.md)
 - [Инструкция тестирования](docs/SESSION_MEMORY_TESTS.md)
 
 ### Проверенные возможности
 
-Пользователь проверил в Windows:
-- поиск старых сообщений сессионной памяти;
-- автоматическое создание эпизода после 12 новых видимых сообщений;
-- извлечение созданного эпизода обратно в контекст модели.
+Пользователь подтвердил в Windows:
+- поиск старых сообщений;
+- автоматическое создание эпизода и его последующее извлечение в контекст;
+- запуск приложения с Unified Context Builder и появление диагностической строки [CONTEXT] для обычного диалога.
 
-Для эпизодической памяти в приложении есть диагностические строки `[EPISODE]`, позволяющие отдельно увидеть достижение порога, ответ модели, сохранение и последующий retrieval.
+### Character Core
 
-### Unified Context Builder
+Добавлен структурированный профиль V и временный реестр убеждений, предпочтений, интересов и ценностей с provenance/confidence. Ядро подключено к общему Context Builder. Записи пока не создаются автоматически и не сохраняются на диск: это защита от превращения тестовых реплик в постоянные «взгляды» V.
 
-В `feature/unified-context-builder` добавлен общий механизм сборки контекста. Он используется основным диалогом, инициативными реакциями, автономной речью и реакциями/инициативой Minecraft. Различающиеся системные промпты и инструкции режимов остаются отдельными.
+GitHub Actions run [46500867950](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46500867950) подтвердил компиляцию пяти Python-модулей и прохождение 37 unit-тестов на Python 3.11. Windows runtime Character Core ещё требует проверки.
 
-GitHub Actions run [46496025769](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769) подтвердил компиляцию четырёх модулей и прохождение 24 unit-тестов на Python 3.11. В консоли приложение выводит диагностическую строку `[CONTEXT]` с составом слоёв без текста переписки. Сам GUI и реальные голосовые/игровые сценарии новой ветки ещё требуют Windows-проверки.
-
-Полный merge в `main` не выполнялся.
+Полный merge в main не выполнялся.
