@@ -243,3 +243,12 @@ PersonalMemoryStore добавляет relationship_dimensions и append-only re
 MemoryActivation добавляет профиль в контекст только для однозначно разрешённых людей и только при наличии evidence. Неоднозначный псевдоним не раскрывает профили всех кандидатов.
 
 ExperienceReviewer получает эти профили и может вернуть relationship_updates. Это отдельные предложения изменений; технически проверяются entity, dimension, delta и source event. Значения — рабочая модель с provenance, а не объективная психологическая шкала.
+
+
+## 16. Minecraft participant-presence source
+
+Первый live adapter добавлен через mc_bot.js -> mc_bridge.py -> PresenceTracker -> minecraft_presence_adapter.py -> ExperienceReviewer/ExperienceEngine. GET /state возвращает namespace среды и список online players. Tracker не повторяет событие на каждом polling interval; он обнаруживает только arrivals после отсутствия.
+
+Ник разрешается сначала в server namespace, затем при отсутствии scoped result проверяется уникальное exact совпадение по всем средам. Однозначное совпадение может добавить наблюдавшийся scoped alias к person entity; неоднозначность не сливается и не раскрывает истории кандидатов. Новый ник сохраняется как observed_unconfirmed person entity, чтобы V могла спросить, кто стоит за ним.
+
+Сразу после появления участников отправляется одно нормализованное событие на batch. Оно оценивается V через ExperienceReviewer; затем V формирует естественную реакцию с использованием общего MemoryActivation. Пока это единственный живой источник событий. Подтверждение личности после ответа пользователя и другие источники ещё не реализованы.
