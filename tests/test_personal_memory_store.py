@@ -250,6 +250,34 @@ class PersonalMemoryStoreTests(unittest.TestCase):
         self.assertEqual(pending[0]["observed_alias"], "Raven")
         self.assertEqual(pending[0]["entity_id"], person["entity_id"])
 
+    def test_pending_identity_is_not_answerable_until_question_is_marked_asked(self):
+        person = self.store.register_entity(
+            "person", "Raven", namespace="minecraft:server-a",
+            metadata={"identity_status": "observed_unconfirmed"},
+        )
+        self.store.queue_pending_identity_confirmation(
+            person["entity_id"], "Raven", namespace="minecraft:server-a")
+        pending = self.store.list_pending_identity_confirmations()
+        self.assertIsNone(pending[0]["question_asked_at"])
+        self.assertTrue(self.store.mark_identity_question_asked(
+            person["entity_id"], "Raven", namespace="minecraft:server-a"))
+        pending = self.store.list_pending_identity_confirmations()
+        self.assertIsNotNone(pending[0]["question_asked_at"])
+
+    def test_new_presence_rearms_question_after_previous_question_was_not_answered(self):
+        person = self.store.register_entity(
+            "person", "Raven", namespace="minecraft:server-a",
+            metadata={"identity_status": "observed_unconfirmed"},
+        )
+        first = self.store.queue_pending_identity_confirmation(
+            person["entity_id"], "Raven", namespace="minecraft:server-a")
+        self.store.mark_identity_question_asked(
+            person["entity_id"], "Raven", namespace="minecraft:server-a")
+        second = self.store.queue_pending_identity_confirmation(
+            person["entity_id"], "Raven", namespace="minecraft:server-a")
+        self.assertEqual(first["pending_id"], second["pending_id"])
+        self.assertIsNone(self.store.list_pending_identity_confirmations()[0]["question_asked_at"])
+
     def test_pending_identity_confirmation_resolves_question_and_preserves_audit(self):
         person = self.store.register_entity(
             "person", "Raven", namespace="minecraft:server-a",
