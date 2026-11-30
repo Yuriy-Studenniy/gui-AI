@@ -1,0 +1,96 @@
+import unittest
+
+from identity_confirmation_reviewer import IdentityConfirmationDecision, IdentityConfirmationReviewer
+
+
+class IdentityConfirmationReviewerTests(unittest.TestCase):
+    def setUp(self):
+        self.pending = [
+            {
+                "pending_id": "pending-raven",
+                "entity_id": "entity-raven",
+                "observed_alias": "Raven",
+                "namespace": "minecraft:server-a",
+                "created_at": "2026-12-01T10:00:00+00:00",
+            }
+        ]
+
+    def test_only_runs_for_plausible_clarification_when_pending_exists(self):
+        self.assertFalse(IdentityConfirmationReviewer.should_review("Привет, как дела?", self.pending))
+        self.assertTrue(IdentityConfirmationReviewer.should_review("Это Алексей", self.pending))
+        self.assertTrue(IdentityConfirmationReviewer.should_review("Raven — мой ник", self.pending))
+        self.assertFalse(IdentityConfirmationReviewer.should_review("Это Алексей", []))
+
+    def test_short_reply_is_considered_only_when_one_identity_is_pending(self):
+        self.assertTrue(IdentityConfirmationReviewer.should_review("Алексей", self.pending))
+        two = self.pending + [{
+            "pending_id": "pending-shadow", "entity_id": "entity-shadow",
+            "observed_alias": "Shadow", "namespace": "minecraft:server-a",
+        }]
+        self.assertFalse(IdentityConfirmationReviewer.should_review("Алексей", two))
+
+    def test_explicit_user_confirmation_is_parsed_and_scoped_to_pending_id(self):
+        calls = []
+
+        def fake_model(**kwargs):
+            calls.append(kwargs)
+            return """{
+              "confirmed": true,
+              "pending_id": "pending-raven",
+              "canonical_name": "Алексей Иванов",
+              "aliases": ["Лёха", "Alex"],
+              "confidence": 0.96,
+              "rationale": "Пользователь прямо связал ник Raven с именем Алексей Иванов."
+            }"""
+
+        reviewer = IdentityConfirmationReviewer(fake_model, system_prompt="Профиль V")
+        result = reviewer.review("Raven — это Алексей Иванов, он мой друг.", self.pending)
+        self.assertIsInstance(result, IdentityConfirmationDecision)
+        self.assertTrue(result.confirmed)
+        self.assertEqual(result.canonical_name, "Алексей Иванов")
+        self.assertEqual(result.aliases, ("Лёха", "Alex"))
+        self.assertEqual(result.confidence, .96)
+        self.assertEqual(calls[0]["options"]["temperature"], .1)
+        self.assertEqual(calls[0]["timeout"], 25)
+        self.assertIn("Профиль V", calls[0]["messages"][0]["content"])
+
+    def test_unrelated_user_message_does_not_call_model(self):
+        calls = []
+        reviewer = IdentityConfirmationReviewer(lambda **kwargs: calls.append(kwargs))
+        result = reviewer.review("Привет, как дела?", self.pending)
+        self.assertFalse(result.confirmed)
+        self.assertEqual(calls, [])
+
+    def test_reviewer_can_decline_identity_confirmation(self):
+        reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
+            "confirmed": False, "rationale": "Пользователь просто упомянул Алексея."
+        })
+        result = reviewer.review("Алексей сегодня играет с нами.", self.pending)
+        self.assertFalse(result.confirmed)
+
+    def test_reviewer_cannot_select_unlisted_pending_identity(self):
+        reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
+            "confirmed": True, "pending_id": "other-id",
+            "canonical_name": "Алексей", "confidence": .99, "aliases": [],
+        })
+        with self.assertRaises(ValueError):
+            reviewer.review("Raven — это Алексей", self.pending)
+
+    def test_low_confidence_does_not_confirm_identity(self):
+        reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
+            "confirmed": True, "pending_id": "pending-raven",
+            "canonical_name": "Алексей", "confidence": .5, "aliases": [],
+        })
+        result = reviewer.review("Raven — это Алексей", self.pending)
+        self.assertFalse(result.confirmed)
+
+    def test_invalid_confirmation_payload_is_rejected(self):
+        reviewer = IdentityConfirmationReviewer(lambda **kwargs: {
+            "confirmed": "yes", "pending_id": "pending-raven",
+        })
+        with self.assertRaises(ValueError):
+            reviewer.review("Raven — это Алексей", self.pending)
+
+
+if __name__ == "__main__":
+    unittest.main()
