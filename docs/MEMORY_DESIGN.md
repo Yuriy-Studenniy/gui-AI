@@ -232,3 +232,14 @@ Memory Core первого этапа готов, когда:
 _build_shared_context_messages() вызывает activation для общего retrieval query (или текущего запроса как fallback) и добавляет ограниченную персональную выборку к session retrieval. Поскольку общий builder используется основным диалогом, инициативными реакциями, auto-speak и Minecraft-реакциями, интеграция не привязана к одному интерфейсу.
 
 Это read-only интеграция для существующей базы. Она не включает запись событий, не подключает reviewer и не начинает автоматически сохранять сообщения. Runtime fail-open: ошибка личной памяти не должна прерывать обычный путь общения.
+
+
+## 15. Relationship profiles с независимыми измерениями
+
+PersonalMemoryStore добавляет relationship_dimensions и append-only relationship_evidence. Для person entity поддерживаются familiarity, trust, respect, sympathy, irritation и closeness. У каждого измерения свои value, confidence, evidence_count и updated_at; отсутствующее evidence не интерпретируется как сформированное мнение.
+
+Изменение возможно только через ExperienceEngine judgement и только для person entity, присутствующей в текущем observation. Source event обязан быть связан с этой сущностью; delta ограничена диапазоном -0.2..0.2, familiarity не уменьшается, confidence должна быть положительной. Повтор одного event ID для того же измерения не применяется повторно.
+
+MemoryActivation добавляет профиль в контекст только для однозначно разрешённых людей и только при наличии evidence. Неоднозначный псевдоним не раскрывает профили всех кандидатов.
+
+ExperienceReviewer получает эти профили и может вернуть relationship_updates. Это отдельные предложения изменений; технически проверяются entity, dimension, delta и source event. Значения — рабочая модель с provenance, а не объективная психологическая шкала.
