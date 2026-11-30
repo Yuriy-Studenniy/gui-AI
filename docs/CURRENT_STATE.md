@@ -416,3 +416,21 @@ PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confi
 Добавлены три store-теста и один runtime-тест на identity confirmation. Суммарно восемь новых suite сейчас содержат **82 unit-теста**: store 18, activation 19, engine 15, runtime 7, reviewer 6, presence tracker 6, Minecraft identity adapter 6, Minecraft context 5.
 
 **Ограничение:** сама операция подтверждения доступна как API, но автоматический разбор естественного ответа пользователя («Raven — это Алексей») и вызов этого API ещё не подключены к обычному диалогу. До этого V может задать вопрос и сохранить неподтверждённый ник, но для закрепления имени требуется явный вызов операции. Windows/Minecraft runtime и новый GitHub Actions run остаются непроверенными.
+
+
+## 26. Pending identity clarification loop
+
+Добавлен identity_confirmation_reviewer.py и интеграция в основной ask_model path.
+
+- При появлении нового/неподтверждённого ника Minecraft adapter создаёт pending identity confirmation. Сама pending-запись ещё не означает, что V действительно задала вопрос.
+- После генерации Minecraft-реакции `_mark_mc_identity_questions_asked()` отмечает вопрос только если фактический текст V содержит сам ник и вопросительный знак.
+- Короткая реплика или указательное уточнение пользователя запускает reviewer только если ровно один pending-вопрос действительно был задан в последние 10 минут.
+- Прямая реплика, где пользователь явно связывает сам ник с именем, может быть проверена отдельно даже без короткого-answer fallback. Решение всё равно принимает отдельный reviewer.
+- Если pending-записей нет или сообщение не похоже на ответ, дополнительный model call не выполняется.
+- Reviewer получает только пользовательскую реплику и ограниченный список ожидающих подтверждений; он обязан выбрать существующий pending_id, вернуть имя/явные псевдонимы и confidence не ниже 0.85.
+- Confirmed result проводится через `confirm_pending_identity()` с provenance `user_report`, сохраняет исходный ник и identity history. Сущности никогда не сливаются автоматически; совпадения остаются ambiguous.
+- Повторное появление того же неподтверждённого игрока сбрасывает `question_asked_at`, чтобы старый вопрос не считался всё ещё ожидающим ответа; новый фактический вопрос V снова его вооружает.
+
+Добавлены тесты для reviewer gating, stale/unasked questions, re-arming pending rows и runtime/store wrappers. Workflow py_compile включает identity_confirmation_reviewer.py. Новые сообщения/действия по-прежнему не сохраняются массово; обрабатываются только pending identity clarifications и нормализованные события.
+
+**Проверка:** исходники и тестовые сценарии статически сверены через GitHub. GitHub Actions run для актуального HEAD и Windows/Minecraft runtime пока не подтверждены.
