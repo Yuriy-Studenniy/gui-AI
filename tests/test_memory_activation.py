@@ -146,6 +146,18 @@ class MemoryActivationTests(unittest.TestCase):
         self.assertIn("Неоднозначное имя", rendered)
         self.assertNotIn("Текущий профиль отношений", rendered)
 
+    def test_observed_unconfirmed_nickname_prompts_identity_clarification(self):
+        person = self.store.register_entity(
+            "person", "Raven", namespace="minecraft:server-a",
+            metadata={"identity_status": "observed_unconfirmed", "first_seen_source": "minecraft"},
+        )
+        result = self.activation.activate(ActivationContext.from_values(
+            text="Raven вошёл в лобби", source_namespace="minecraft:server-a"
+        ))
+        self.assertEqual(result.identity_resolutions[0]["status"], "matched")
+        self.assertIn("личность человека за ним ещё не подтверждена", result.render_context())
+        self.assertEqual(result.relationship_profiles, ())
+
     def test_situation_retrieves_memory_without_person_name(self):
         result = self.activation.activate(ActivationContext.from_values(
             text="Как мы победили ледяного босса?", tags=["бой"]))
