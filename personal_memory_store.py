@@ -275,7 +275,9 @@ class PersonalMemoryStore:
         found: dict[str, dict[str, Any]] = {}
         for row in rows:
             candidate = {"entity_id": row["entity_id"], "entity_type": row["entity_type"],
-                         "canonical_name": row["canonical_name"], "matched_alias": row["matched_alias"],
+                         "canonical_name": row["canonical_name"],
+                         "metadata": json.loads(row["metadata_json"] or "{}"),
+                         "matched_alias": row["matched_alias"],
                          "namespace": row["matched_namespace"], "alias_source": row["alias_source"],
                          "confidence": float(row["alias_confidence"])}
             current = found.get(candidate["entity_id"])
