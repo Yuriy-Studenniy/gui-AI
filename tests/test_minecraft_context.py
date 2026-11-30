@@ -34,6 +34,30 @@ class MinecraftPromptContextTests(unittest.TestCase):
         with patch.object(mc_bridge, "mc_state", return_value={"connected": False}):
             self.assertEqual(mc_bridge.mc_context_for_prompt(), "")
 
+    def test_mc_state_caches_server_namespace(self):
+        response = unittest.mock.Mock()
+        response.json.return_value = {
+            "connected": True,
+            "server_namespace": "minecraft:example.org:25565",
+        }
+        with patch.object(mc_bridge.requests, "get", return_value=response):
+            state = mc_bridge.mc_state()
+        self.assertTrue(state["connected"])
+        self.assertEqual(mc_bridge.mc_server_namespace(), "minecraft:example.org:25565")
+
+    def test_mc_state_clears_namespace_after_connection_error(self):
+        response = unittest.mock.Mock()
+        response.json.return_value = {
+            "connected": True,
+            "server_namespace": "minecraft:example.org:25565",
+        }
+        with patch.object(mc_bridge.requests, "get", return_value=response):
+            mc_bridge.mc_state()
+        with patch.object(mc_bridge.requests, "get", side_effect=TimeoutError()):
+            state = mc_bridge.mc_state()
+        self.assertFalse(state["connected"])
+        self.assertEqual(mc_bridge.mc_server_namespace(), "")
+
 
 if __name__ == "__main__":
     unittest.main()
