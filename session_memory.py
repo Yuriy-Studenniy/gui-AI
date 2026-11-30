@@ -446,6 +446,27 @@ class SessionMemory:
             result["payload"] = json.loads(result.pop("payload_json") or "{}")
             return result
 
+    def snapshot_events(self, limit: Optional[int] = None) -> List[Dict[str, Any]]:
+        """Return recent internal events from the active session."""
+        with self._lock:
+            self._ensure_open()
+            sql = "SELECT * FROM events WHERE session_id = ? ORDER BY id"
+            params: List[Any] = [self._session_id]
+            if limit is not None:
+                safe_limit = max(0, int(limit))
+                sql = (
+                    "SELECT * FROM (SELECT * FROM events "
+                    "WHERE session_id = ? ORDER BY id DESC LIMIT ?) ORDER BY id"
+                )
+                params.append(safe_limit)
+            rows = self._connection.execute(sql, params).fetchall()
+            result = []
+            for row in rows:
+                item = dict(row)
+                item["payload"] = json.loads(item.pop("payload_json") or "{}")
+                result.append(item)
+            return result
+
     def search_events(self, query: str, *, limit: int = 8) -> List[Dict[str, Any]]:
         tokens = _safe_tokens(query)
         if not tokens:
