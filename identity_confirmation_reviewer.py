@@ -43,7 +43,7 @@ def identities_explicitly_questioned(
             status == "matched" and identity_status == "observed_unconfirmed"
         ):
             continue
-        pattern = r"(?<!\\w)" + re.escape(name) + r"(?!\\w)"
+        pattern = r"(?<!\w)" + re.escape(name) + r"(?!\w)"
         if re.search(pattern, text, flags=re.IGNORECASE | re.UNICODE):
             key = (entity_id, name.casefold())
             if key not in seen:
