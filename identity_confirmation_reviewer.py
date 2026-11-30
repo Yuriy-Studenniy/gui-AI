@@ -202,13 +202,13 @@ class IdentityConfirmationReviewer:
         # invent a canonical name that the user never supplied.
         user_text = " ".join(str(user_message or "").casefold().split())
         supplied_name = re.search(
-            r"(?<!\\w)" + re.escape(canonical_name.casefold()) + r"(?!\\w)",
+            r"(?<!\w)" + re.escape(canonical_name.casefold()) + r"(?!\w)",
             user_text, flags=re.UNICODE
         ) is not None
         supplied_aliases = [
             alias for alias in aliases
             if re.search(
-                r"(?<!\\w)" + re.escape(alias.casefold()) + r"(?!\\w)",
+                r"(?<!\w)" + re.escape(alias.casefold()) + r"(?!\w)",
                 user_text, flags=re.UNICODE
             )
         ]
