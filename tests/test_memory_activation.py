@@ -105,6 +105,47 @@ class MemoryActivationTests(unittest.TestCase):
         self.assertIn("Неоднозначное имя", context)
         self.assertIn("Не считай, что это один и тот же человек", context)
 
+    def test_known_person_activation_includes_independent_relationship_profile(self):
+        event = self.store.record_event(
+            "helped", "Алексей помог V в миссии",
+            source_type="environment_observation", entities=[self.alex["entity_id"]])
+        self.store.apply_relationship_update(
+            self.alex["entity_id"], "trust", .12, confidence=.8,
+            source_event_id=event["event_id"], rationale="Выполнил обещание."
+        )
+        self.store.apply_relationship_update(
+            self.alex["entity_id"], "respect", .05, confidence=.7,
+            source_event_id=event["event_id"], rationale="Аккуратно объяснил механику."
+        )
+        result = self.activation.activate(ActivationContext.from_values(entity_mentions=["Raven"]))
+        self.assertEqual(len(result.relationship_profiles), 1)
+        dimensions = result.relationship_profiles[0]["dimensions"]
+        self.assertTrue(dimensions["trust"]["known"])
+        self.assertTrue(dimensions["respect"]["known"])
+        self.assertFalse(dimensions["sympathy"]["known"])
+        rendered = result.render_context()
+        self.assertIn("довер", rendered.lower()) if "довер" in rendered.lower() else self.assertIn("trust:", rendered)
+        self.assertIn("respect:", rendered)
+
+    def test_ambiguous_person_alias_does_not_inject_either_relationship_profile(self):
+        self.store.add_entity_alias(self.alex["entity_id"], "Shadow")
+        event_a = self.store.record_event(
+            "met_a", "V встретила Алексея", source_type="environment_observation",
+            entities=[self.alex["entity_id"]])
+        event_b = self.store.record_event(
+            "met_b", "V встретила Дмитрия", source_type="environment_observation",
+            entities=[self.dima["entity_id"]])
+        self.store.apply_relationship_update(
+            self.alex["entity_id"], "trust", .1, confidence=.8, source_event_id=event_a["event_id"])
+        self.store.apply_relationship_update(
+            self.dima["entity_id"], "trust", -.1, confidence=.8, source_event_id=event_b["event_id"])
+        result = self.activation.activate(ActivationContext.from_values(entity_mentions=["Shadow"]))
+        self.assertEqual(result.identity_resolutions[0]["status"], "ambiguous")
+        self.assertEqual(result.relationship_profiles, ())
+        rendered = result.render_context()
+        self.assertIn("Неоднозначное имя", rendered)
+        self.assertNotIn("Текущий профиль отношений", rendered)
+
     def test_situation_retrieves_memory_without_person_name(self):
         result = self.activation.activate(ActivationContext.from_values(
             text="Как мы победили ледяного босса?", tags=["бой"]))
