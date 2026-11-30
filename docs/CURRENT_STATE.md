@@ -366,7 +366,7 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 
 В ask_model retrieval_query передаётся отдельно как исходный пользовательский текст, чтобы команды/инструкции prompt не становились главным поисковым запросом.
 
-Добавлен personal_experience_runtime.py и шесть unit-тестов в tests/test_personal_experience_runtime.py: отсутствие БД не создаёт файл; существующая база открывается лениво и возвращает знакомого человека; повреждённая база не ломает чат; пустой запрос не открывает хранилище. Workflow py_compile теперь включает runtime и portable_v5_nvidia.py.
+Добавлен personal_experience_runtime.py и шесть unit-тестов в tests/test_personal_experience_runtime.py: отсутствие БД не создаёт файл; существующая база открывается лениво и возвращает знакомого человека; повреждённая база не ломает чат; пустой запрос не открывает хранилище; запись требует reviewer; явное reviewed-событие создаёт БД и попадает в retrieval. Workflow py_compile теперь включает runtime и portable_v5_nvidia.py.
 
 **Ограничения проверки:** приложение и путь Context Builder проверены статически по исходнику; Windows GUI runtime, реальный запуск с отсутствующей/тестовой DB и выполнение новой GitHub Actions run пока не подтверждены. В реальном приложении файл personal_experience.sqlite3 пока никто автоматически не создаёт и не заполняет.
 
@@ -384,18 +384,3 @@ MemoryActivation возвращает relationship profile только для �
 Новые тесты по relationship profile добавлены к трём существующим test-файлам. Также добавлено шесть тестов ExperienceReviewer. Итого новые personal-experience test suites содержат **60 unit-тестов**: store 15, activation 18, engine 15, runtime 6, reviewer 6. Workflow компилирует personal_memory_store.py, memory_activation.py, experience_engine.py, experience_reviewer.py, personal_experience_runtime.py и portable_v5_nvidia.py.
 
 **Проверка:** исходники и workflow проверены через GitHub; новый CI run и Windows runtime пока не подтверждены. В частности, требуется прогнать обычный чат без personal_experience.sqlite3, затем создать тестовую базу, зарегистрировать знакомого человека и проверить, что профиль появляется в следующем контексте. Автоматический сбор событий адаптерами ещё не включён.
-
-
-## 23. ExperienceReviewer и relationship profiles
-
-Добавлен experience_reviewer.py. ExperienceReviewer формирует отдельный запрос от имени V: включает активный system prompt, контекст Character Core, нормализованное наблюдение, связанные события, прежние curated memories и профиль отношений. Ответ модели разбирается как JSON и преобразуется в ExperienceJudgement; ExperienceEngine повторно валидирует каждое поле до записи.
-
-portable_v5_nvidia.py содержит явную функцию _submit_personal_experience_observation(observation). Она создаёт ExperienceReviewer на базе текущего call_groq и передаёт его в PersonalExperienceRuntime. Функция не вызывается на каждый чат/voice turn: в неё должен обратиться адаптер после нормализации значимого события. При явной отправке SQLite создаётся через register_entity/process_observation; при одном только чтении база не создаётся.
-
-В PersonalMemoryStore добавлены шесть независимых relationship dimensions: familiarity, trust, respect, sympathy, irritation, closeness. Значения хранятся вместе с confidence и количеством evidence; каждое изменение обязательно ссылается на событие, связанное с этим person entity. За одно событие изменение измерения ограничено ±0.2; familiarity не уменьшается; нулевые delta/confidence отклоняются; повторная обработка той же пары person/dimension/event идемпотентна.
-
-MemoryActivation возвращает relationship profile только для однозначно распознанного человека и только по измерениям с evidence. Ambiguous alias не раскрывает ни один из возможных профилей. ExperienceReviewer получает существующий профиль и может предложить независимые изменения, но не может менять отношения с лицом, отсутствующим в наблюдении, или с сущностью не типа person.
-
-Новые тесты по relationship profile добавлены к трём существующим test-файлам. Также добавлено шесть тестов ExperienceReviewer. Итого новые personal-experience test suites содержат **60 unit-тестов**: store 15, activation 18, engine 15, runtime 6, reviewer 6. Workflow компилирует personal_memory_store.py, memory_activation.py, experience_engine.py, experience_reviewer.py, personal_experience_runtime.py и portable_v5_nvidia.py.
-
-**Проверка:** исходники и workflow проверены через GitHub; новый CI run и Windows runtime пока не подтверждены. Требуется прогнать обычный чат без personal_experience.sqlite3, затем создать тестовую базу, зарегистрировать знакомого человека и проверить, что профиль появляется в следующем контексте. Автоматический сбор событий адаптерами ещё не включён.
