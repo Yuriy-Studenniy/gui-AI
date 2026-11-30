@@ -70,6 +70,17 @@ class PersonalExperienceRuntimeTests(unittest.TestCase):
             "matched",
         )
 
+    def test_runtime_can_mark_identity_question_as_actually_asked(self):
+        person = self.runtime.register_entity(
+            "person", "Raven", namespace="minecraft:server-a",
+            metadata={"identity_status": "observed_unconfirmed"},
+        )
+        self.runtime.queue_pending_identity_confirmation(
+            person["entity_id"], "Raven", namespace="minecraft:server-a")
+        self.assertTrue(self.runtime.mark_identity_question_asked(
+            person["entity_id"], "Raven", namespace="minecraft:server-a"))
+        self.assertIsNotNone(self.runtime.list_pending_identity_confirmations()[0]["question_asked_at"])
+
     def test_runtime_pending_identity_question_can_be_confirmed(self):
         person = self.runtime.register_entity(
             "person", "Raven", namespace="minecraft:server-a",
