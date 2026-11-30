@@ -1,7 +1,7 @@
 import unittest
 from datetime import datetime, timezone
 
-from identity_confirmation_reviewer import IdentityConfirmationDecision, IdentityConfirmationReviewer
+from identity_confirmation_reviewer import (IdentityConfirmationDecision, IdentityConfirmationReviewer, identities_explicitly_questioned)
 
 
 class IdentityConfirmationReviewerTests(unittest.TestCase):
@@ -16,6 +16,26 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
                 "question_asked_at": datetime.now(timezone.utc).isoformat(),
             }
         ]
+
+    def test_question_marker_requires_the_unconfirmed_nickname_in_v_response(self):
+        resolutions = [
+            {"name": "Raven", "entity_id": "entity-raven", "status": "new_unconfirmed"},
+            {"name": "Alex", "entity_id": "entity-alex", "status": "matched", "identity_status": "confirmed"},
+            {"name": "Shadow", "entity_id": "entity-shadow", "status": "ambiguous"},
+            {"name": "Nova", "entity_id": "entity-nova", "status": "matched", "identity_status": "observed_unconfirmed"},
+        ]
+        self.assertEqual(
+            identities_explicitly_questioned(resolutions, "А кто такой Raven?"),
+            (("entity-raven", "Raven"),),
+        )
+        self.assertEqual(
+            identities_explicitly_questioned(resolutions, "Кто это?"),
+            (),
+        )
+        self.assertEqual(
+            identities_explicitly_questioned(resolutions, "Raven уже знаком, а кто такая Nova？"),
+            (("entity-nova", "Nova"),),
+        )
 
     def test_only_runs_for_plausible_clarification_when_pending_exists(self):
         self.assertFalse(IdentityConfirmationReviewer.should_review("Привет, как дела?", self.pending))
