@@ -10,7 +10,7 @@ py -m unittest discover -s tests -v
 ```
 
 Текущий CI:
-- run [46495364894](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769)
+- run [46496025769](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769)
 - commit: `c7cf9ad23d0300a0939438862aca9419cd9fb898`
 - компиляция основного файла и трёх модулей прошла;
 - 24 unit-теста прошли;

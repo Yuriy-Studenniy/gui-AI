@@ -165,7 +165,7 @@ V должна иметь возможность:
 - очередь GUI отбрасывает сообщения старой сессии после очистки;
 - автоматическое извлечение новых постоянных фактов при закрытии окна отключено.
 
-GitHub Actions run `46479097521` успешно проверил синтаксис основного файла и выполнил 8 unit-тестов на Python 3.11. Windows runtime ещё не запускался. См. CURRENT_STATE.md и SESSION_MEMORY_TESTS.md.
+GitHub Actions run `46479097521` был первым успешным baseline (8 тестов). Позднее пользователь подтвердил в Windows поиск старых сообщений, автоматическое создание эпизода и его retrieval. Подробный актуальный статус сессионной памяти и Unified Context Builder находится в CURRENT_STATE.md и SESSION_MEMORY_TESTS.md.
 
 
 ### Важное замечание о legacy-состоянии
@@ -177,4 +177,4 @@ GitHub Actions run `46479097521` успешно проверил синтакс�
 
 В `feature/unified-context-builder` добавлен `context_builder.py`. Он подключён к основному диалогу, автономным реакциям/речи и Minecraft hunger/danger/autonomy. Детали порядка слоёв и точек интеграции находятся в `docs/INTEGRATION_CONTRACT.md` и `docs/CURRENT_STATE.md`.
 
-CI run [46495364894](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769) прошёл: компиляция четырёх модулей и 24 unit-теста успешны. Windows runtime этой ветки ещё требуется проверить. Основная ветка `main` не изменялась.
+CI run [46496025769](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769) прошёл: компиляция четырёх модулей и 24 unit-теста успешны. Windows runtime этой ветки ещё требуется проверить. Основная ветка `main` не изменялась.

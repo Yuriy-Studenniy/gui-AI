@@ -176,7 +176,7 @@ V способна самостоятельно выполнить ограни�
 - чистый модуль без новых библиотек, HTTP или GUI-зависимостей.
 
 Проверки:
-1. GitHub Actions run [46495364894](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769): compile всех четырёх Python-модулей и 24 unit-теста прошли.
+1. GitHub Actions run [46496025769](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46496025769): compile всех четырёх Python-модулей и 24 unit-теста прошли.
 2. Статический аудит подтвердил, что оставшиеся прямые вызовы модели относятся к служебной сводке, эпизодической консолидации и извлечению фактов, а не к conversational modes.
 3. Следующий gate — Windows runtime проверки обычного чата, голоса/автономных реплик и Minecraft, если мост доступен.
 4. После live-проверки завершить этап 2 и приступить к этапу 3 — Character Core.
