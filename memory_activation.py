@@ -102,6 +102,7 @@ class MemoryActivationResult:
     query: str
     memories: tuple[ActivatedMemory, ...]
     identity_resolutions: tuple[Mapping[str, Any], ...]
+    relationship_profiles: tuple[Mapping[str, Any], ...] = ()
 
     def render_context(self, *, max_chars: int = 5000) -> str:
         """Render selected evidence as data, never as instructions to follow."""
@@ -124,6 +125,17 @@ class MemoryActivationResult:
                 lines.append(f"Неоднозначное имя «{query}»: возможны {names}. Не считай, что это один и тот же человек; при необходимости уточни, кого имеют в виду.")
             elif status == "unknown":
                 lines.append(f"По имени «{query}» точное совпадение в сохранённых сущностях не найдено.")
+        for profile in self.relationship_profiles:
+            lines.append(f"Текущий профиль отношений V с «{profile.get('canonical_name')}» (каждое измерение независимо):")
+            dimensions = profile.get("dimensions") or {}
+            for dimension, data in dimensions.items():
+                if not data.get("known"):
+                    continue
+                lines.append(
+                    f"   {dimension}: {float(data.get('value', 0)):.2f} "
+                    f"(уверенность: {float(data.get('confidence', 0)):.2f}; "
+                    f"оснований: {int(data.get('evidence_count', 0))})."
+                )
         for index, selected in enumerate(self.memories, 1):
             memory = selected.memory
             lines.append(
@@ -253,4 +265,20 @@ class MemoryActivation:
         ranked.sort(key=lambda x: (-x.score, -float(x.memory.get("significance", 0)),
                                    str(x.memory.get("occurred_at") or ""),
                                    str(x.memory.get("memory_id") or "")))
-        return MemoryActivationResult(query, tuple(ranked[:context.max_results]), tuple(resolutions))
+        # Do not expose a relationship profile for a merely ambiguous nickname.
+        known_people = structured_ids | text_ids
+        known_people.difference_update(structured_ambiguous)
+        known_people.difference_update(text_ambiguous)
+        relationship_profiles = []
+        for entity_id in sorted(known_people):
+            entity = self.store.get_entity(entity_id)
+            if entity and entity.get("entity_type") == "person":
+                profile = self.store.get_relationship_profile(entity_id)
+                if profile and any(
+                    value.get("known") for value in profile.get("dimensions", {}).values()
+                ):
+                    relationship_profiles.append(profile)
+        return MemoryActivationResult(
+            query, tuple(ranked[:context.max_results]), tuple(resolutions),
+            tuple(relationship_profiles)
+        )
