@@ -189,9 +189,18 @@ class MemoryActivation:
                 text_ambiguous.update(str(x["entity_id"]) for x in candidates)
 
         resolutions = structured + text_resolutions
-        query = " ".join(x for x in (context.text, context.task, *context.tags) if x.strip())
+        # Alias tokens are identifiers, not situational context. Excluding them
+        # from lexical retrieval prevents a bare name from matching a memory
+        # merely because that nickname appears in its title or body.
+        alias_tokens: set[str] = set()
+        for resolution in resolutions:
+            alias_tokens.update(_tokens(resolution.get("query") or ""))
+        raw_terms = re.findall(r"[\\w'-]+", " ".join((context.text, context.task)), flags=re.UNICODE)
+        lexical_terms = [term for term in raw_terms if term.casefold() not in alias_tokens]
+        query = " ".join((*lexical_terms, *context.tags))
+        query_tokens = _tokens(query)
         candidates: dict[str, dict[str, Any]] = {}
-        if query:
+        if query_tokens:
             for memory in self.store.search_memories(query, limit=self.candidate_limit):
                 candidates[memory["memory_id"]] = memory
         entity_ids = structured_ids | structured_ambiguous | text_ids | text_ambiguous
@@ -201,7 +210,6 @@ class MemoryActivation:
                 statuses=("active", "tentative", "contested"), limit=self.candidate_limit):
                 candidates[memory["memory_id"]] = memory
 
-        query_tokens = _tokens(" ".join((context.text, context.task, *context.tags)))
         type_filter = {x.casefold() for x in context.memory_types}
         ranked = []
         for memory in candidates.values():
