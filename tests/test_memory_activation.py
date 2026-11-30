@@ -99,7 +99,9 @@ class MemoryActivationTests(unittest.TestCase):
 
     def test_ambiguous_nickname_does_not_assume_one_identity(self):
         self.store.add_entity_alias(self.alex["entity_id"], "Shadow")
-        result = self.activation.activate(ActivationContext.from_values(entity_mentions=["Shadow"]))
+        result = self.activation.activate(ActivationContext.from_values(
+            entity_mentions=["Shadow"], tags=["Shadow", "minecraft"]
+        ))
         self.assertEqual(result.identity_resolutions[0]["status"], "ambiguous")
         self.assertEqual(result.memories, ())
         context = result.render_context()
