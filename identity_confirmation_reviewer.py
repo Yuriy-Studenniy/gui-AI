@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import datetime, timezone
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
@@ -67,8 +68,17 @@ class IdentityConfirmationReviewer:
                 return True
         if cls.CUES.search(text):
             return True
-        # A short reply after one pending identity question is plausibly an answer.
-        return len(pending) == 1 and len(text) <= 100
+        # A short reply after one recent identity question is plausibly an answer.
+        if len(pending) == 1 and len(text) <= 100:
+            try:
+                created = datetime.fromisoformat(str(pending[0].get("created_at") or ""))
+                if created.tzinfo is None:
+                    created = created.replace(tzinfo=timezone.utc)
+                age_seconds = (datetime.now(timezone.utc) - created).total_seconds()
+                return 0 <= age_seconds <= 600
+            except (TypeError, ValueError):
+                return False
+        return False
 
     def _identity_context(self) -> str:
         value = self.character_context
