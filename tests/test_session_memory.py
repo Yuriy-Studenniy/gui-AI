@@ -49,6 +49,7 @@ class SessionMemoryTests(unittest.TestCase):
             tags=["project", "decision"],
         )
         self.assertTrue(self.memory.search_events("открытия приложений"))
+        self.assertEqual(len(self.memory.snapshot_events(limit=1)), 1)
         self.assertTrue(self.memory.search_episodes("стратегию запуска"))
 
     def test_clear_starts_an_empty_new_session(self):
