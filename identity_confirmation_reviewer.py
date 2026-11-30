@@ -212,8 +212,8 @@ class IdentityConfirmationReviewer:
                 user_text, flags=re.UNICODE
             )
         ]
-        if not supplied_name and not supplied_aliases:
-            raise ValueError("Canonical name/alias was not present in the user's message")
+        if not supplied_name:
+            raise ValueError("Canonical name was not explicitly present in the user's message")
         aliases = supplied_aliases
         return IdentityConfirmationDecision(
             True, pending_id, canonical_name, tuple(aliases), confidence,
