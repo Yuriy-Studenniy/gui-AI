@@ -171,6 +171,12 @@ class ExperienceEngine:
                 entity_id = str(entity or "").strip()
             if entity_id and entity_id not in entity_ids:
                 entity_ids.append(entity_id)
+        missing_entities = [entity_id for entity_id in entity_ids if self.store.get_entity(entity_id) is None]
+        if missing_entities:
+            return ExperienceProcessResult(
+                "invalid_entity", "unknown entity reference(s): " + ", ".join(missing_entities),
+                signal, related_event_count=0
+            )
         related = self.store.list_events(entity_ids=entity_ids, limit=self.related_event_limit) if entity_ids else []
         request = ExperienceReviewRequest(observation, tuple(related), signal)
         try:
