@@ -2189,7 +2189,7 @@ def _mark_mc_identity_questions_asked(identity_resolutions, response_text: str, 
             continue
         # The nickname must be present in V's actual spoken response. A generic
         # question such as "who is that?" is not enough to arm a short-reply match.
-        if re.search(r"(?<!\\w)" + re.escape(name) + r"(?!\\w)", response_text, flags=re.IGNORECASE | re.UNICODE):
+        if re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", response_text, flags=re.IGNORECASE | re.UNICODE):
             try:
                 if personal_experience_runtime.mark_identity_question_asked(
                     entity_id, name, namespace=namespace
