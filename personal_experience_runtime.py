@@ -113,6 +113,18 @@ class PersonalExperienceRuntime:
             store = self._store
         return store.queue_pending_identity_confirmation(entity_id, observed_alias, **kwargs)
 
+    def mark_identity_question_asked(
+        self, entity_id: str, observed_alias: str, *, namespace: str = ""
+    ) -> bool:
+        with self._lock:
+            if self._disabled or self._store is None:
+                if not self.database_path.is_file():
+                    return False
+                self._store = PersonalMemoryStore(self.database_path)
+                self._activation = MemoryActivation(self._store)
+            store = self._store
+        return store.mark_identity_question_asked(entity_id, observed_alias, namespace=namespace)
+
     def list_pending_identity_confirmations(self, *, limit: int = 5) -> list[dict]:
         with self._lock:
             if self._disabled or self._store is None:
