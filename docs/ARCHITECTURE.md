@@ -67,7 +67,7 @@ V не должна быть набором отдельных промптов,
 - `MemoryActivation` — отбор кандидатов по текущей ситуации, сущностям, лексическому контексту, тегам, значимости и confidence;
 - `ExperienceEngine` — получение нормализованных наблюдений, сбор связанного прошлого и вызов reviewer callback для решения V о сохранении события/воспоминания.
 
-Engine не подключён к текущему model provider или живым адаптерам. Без reviewer он не сохраняет observations; явный SQLite path по-прежнему обязателен. См. MEMORY_DESIGN.md и PERSONAL_EXPERIENCE_DESIGN.md.
+Read-through MemoryActivation уже подключён в _build_shared_context_messages() через ленивый PersonalExperienceRuntime; он читает только заранее существующий personal_experience.sqlite3 и не создаёт базу при старте. ExperienceEngine пока не подключён к текущему model provider или живым адаптерам. Без reviewer он не сохраняет observations. См. MEMORY_DESIGN.md и PERSONAL_EXPERIENCE_DESIGN.md.
 
 ### 2.4 Character Core
 
