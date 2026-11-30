@@ -33,6 +33,7 @@ from personal_experience_runtime import PersonalExperienceRuntime
 from experience_reviewer import ExperienceReviewer
 from experience_engine import ExperienceObservation
 from presence_tracker import PresenceTracker
+from minecraft_presence_adapter import prepare_minecraft_presence_observation
 try:
     import psutil
     _has_psutil = True
@@ -2192,107 +2193,16 @@ def _submit_personal_experience_observation(observation):
 
 def _record_mc_player_arrivals(player_names, namespace: str):
     """Resolve and review one batch of Minecraft participant arrivals."""
-    names = []
-    seen = set()
-    for raw in player_names or ():
-        name = " ".join(str(raw or "").split()).strip()
-        key = name.casefold()
-        if name and key not in seen:
-            names.append(name[:80])
-            seen.add(key)
-    if not names:
-        return None
-
-    entity_links = []
-    identity_resolutions = []
-    for name in names:
-        try:
-            resolution = personal_experience_runtime.resolve_entity_alias(
-                name, namespace=namespace
-            )
-            # A unique exact alias in another environment can establish a
-            # cross-platform match; collisions remain ambiguous.
-            if resolution.get("status") == "unknown":
-                global_resolution = personal_experience_runtime.resolve_entity_alias(name)
-                if global_resolution.get("status") in ("matched", "ambiguous"):
-                    resolution = global_resolution
-
-            if resolution.get("status") == "matched":
-                candidate = resolution["candidates"][0]
-                entity_id = str(candidate["entity_id"])
-                try:
-                    personal_experience_runtime.add_entity_alias(
-                        entity_id, name, namespace=namespace,
-                        source="environment_observation", confidence=.9,
-                    )
-                except Exception:
-                    pass
-                entity_links.append({"entity_id": entity_id, "role": "participant"})
-                identity_resolutions.append({
-                    "name": name, "status": "matched",
-                    "entity_id": entity_id,
-                    "canonical_name": candidate.get("canonical_name"),
-                    "identity_status": (candidate.get("metadata") or {}).get("identity_status", "known"),
-                })
-            elif resolution.get("status") == "ambiguous":
-                identity_resolutions.append({
-                    "name": name, "status": "ambiguous",
-                    "candidates": [
-                        {"entity_id": item.get("entity_id"),
-                         "canonical_name": item.get("canonical_name")}
-                        for item in resolution.get("candidates", [])[:5]
-                    ],
-                })
-            else:
-                # A new nickname is stored as an unconfirmed observation, not
-                # as proof that V already knows the person behind it.
-                entity = personal_experience_runtime.register_entity(
-                    "person", name, namespace=namespace,
-                    alias_source="environment_observation", confidence=.9,
-                    description="Впервые замеченное отображаемое имя; личность ещё не подтверждена.",
-                    metadata={
-                        "identity_status": "observed_unconfirmed",
-                        "first_seen_source": "minecraft",
-                        "source_namespace": namespace,
-                    },
-                )
-                entity_links.append({"entity_id": entity["entity_id"], "role": "participant"})
-                identity_resolutions.append({
-                    "name": name, "status": "new_unconfirmed",
-                    "entity_id": entity["entity_id"],
-                    "canonical_name": entity["canonical_name"],
-                })
-        except Exception as identity_error:
-            identity_resolutions.append({
-                "name": name, "status": "unresolved",
-                "error_type": type(identity_error).__name__,
-            })
-
-    observation = ExperienceObservation(
-        event_type="participant_presence",
-        summary="В Minecraft появились игроки: " + ", ".join(names),
-        source_type="environment_observation",
-        source_ref=str(namespace or "minecraft:default"),
-        confidence=.9,
-        details={
-            "environment": "minecraft",
-            "namespace": str(namespace or "minecraft:default"),
-            "arrivals": names,
-            "identity_resolutions": identity_resolutions,
-        },
-        entities=tuple(entity_links),
-        tags=("minecraft", "participant_presence"),
-        importance=.35,
-        novelty=.9,
-        future_relevance=.65,
-        relationship_impact=.55,
-        recurrence=.2,
+    observation, resolutions = prepare_minecraft_presence_observation(
+        personal_experience_runtime, player_names, namespace
     )
+    if observation is None:
+        return None
     result = _submit_personal_experience_observation(observation)
     print(
-        f"[EXPERIENCE] Minecraft arrivals={len(names)}; "
-        f"resolved={len(entity_links)}; ambiguous="
-        f"{sum(1 for item in identity_resolutions if item['status'] == 'ambiguous')}."
+        f"[EXPERIENCE] Minecraft arrivals={len(player_names)}; "
+        f"resolved={len(observation.entities)}; "
+        f"ambiguous={sum(1 for item in resolutions if item['status'] == 'ambiguous')}."
     )
     return result
 
@@ -5073,7 +4983,7 @@ class App(ctk.CTk):
                 else:
                     gui_queue.put(("mc_danger", danger[0].get("name", "mob")))
 
-    def _do_mc_players_joined(self, data, *, trigger_reserved=False):
+    def _do_mc_players_joined(self, data):
         """React to a batch of new Minecraft participants and review the encounter."""
         players = list(data.get("players") or []) if isinstance(data, dict) else []
         namespace = str(data.get("namespace") or "minecraft:default")
@@ -6538,7 +6448,7 @@ class App(ctk.CTk):
 
         pending = getattr(self, "_pending_mc_player_batches", None)
         if pending and _try_auto_trigger(min_gap=20):
-            self._do_mc_players_joined(pending.popleft(), trigger_reserved=True)
+            self._do_mc_players_joined(pending.popleft())
         self.after(100, self.check_queue)
 # ═══════════════════════════════════════
 # ЗАПУСК
