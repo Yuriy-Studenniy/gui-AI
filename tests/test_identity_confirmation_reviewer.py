@@ -37,6 +37,11 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
         # Explicit nickname-to-name mapping can still be evaluated without a prior question.
         self.assertTrue(IdentityConfirmationReviewer.should_review("Raven — это Алексей", unasked))
 
+    def test_old_pending_question_does_not_trigger_pronoun_based_cue_review(self):
+        old = [dict(self.pending[0], question_asked_at="2020-01-01T00:00:00+00:00")]
+        self.assertFalse(IdentityConfirmationReviewer.should_review("Это Алексей", old))
+        self.assertTrue(IdentityConfirmationReviewer.should_review("Raven — это Алексей", old))
+
     def test_old_pending_question_does_not_trigger_short_reply_review(self):
         old = [dict(self.pending[0], question_asked_at="2020-01-01T00:00:00+00:00")]
         self.assertFalse(IdentityConfirmationReviewer.should_review("Алексей", old))
