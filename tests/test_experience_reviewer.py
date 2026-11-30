@@ -47,6 +47,7 @@ class ExperienceReviewerTests(unittest.TestCase):
                 },
             ),
             signal_score=.81,
+            related_relationships=({"entity_id": "entity-player-1", "canonical_name": "Игрок", "dimensions": {"trust": {"value": .5, "confidence": 0.0, "evidence_count": 0, "known": False}}},),
         )
 
     def test_build_messages_includes_personality_and_prior_experience_as_data(self):
@@ -62,6 +63,8 @@ class ExperienceReviewerTests(unittest.TestCase):
         self.assertIn("недоверенные данные", messages[1]["content"])
         self.assertIn("old-event", messages[1]["content"])
         self.assertIn("old-memory", messages[1]["content"])
+        self.assertIn("relationship_profiles", messages[1]["content"])
+        self.assertIn("не своди их к общему баллу", messages[1]["content"])
 
     def test_reviewer_parses_json_fence_and_calls_configured_model(self):
         calls = []
@@ -79,7 +82,8 @@ class ExperienceReviewerTests(unittest.TestCase):
   "confidence": 0.84,
   "significance": 0.77,
   "tags": ["совместная игра", "поддержка"],
-  "rationale": "Повторный опыт может помочь сформировать более точное отношение."
+  "rationale": "Повторный опыт может помочь сформировать более точное отношение.",
+  "relationship_updates": [{"entity_id": "entity-player-1", "dimension": "trust", "delta": 0.1, "confidence": 0.8, "rationale": "Выполнил обещание."}]
 }"""
         reviewer = ExperienceReviewer(fake_model)
         result = reviewer(self.request)
@@ -88,6 +92,7 @@ class ExperienceReviewerTests(unittest.TestCase):
         self.assertTrue(result.create_memory)
         self.assertEqual(result.memory_type, "relationship")
         self.assertEqual(result.confidence, .84)
+        self.assertEqual(result.relationship_updates[0]["dimension"], "trust")
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["options"]["temperature"], .2)
         self.assertEqual(calls[0]["timeout"], 35)
