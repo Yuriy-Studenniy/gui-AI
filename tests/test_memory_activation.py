@@ -428,5 +428,56 @@ class MemoryActivationTests(unittest.TestCase):
 
 
 
+    def test_semantic_embedding_match_can_retrieve_without_lexical_overlap(self):
+        from memory_embeddings import MemoryEmbeddingService, memory_embedding_text
+
+        class SemanticProvider:
+            model_id = "fake-semantic-v1"
+            def embed(self, texts, *, input_type):
+                if input_type == "query":
+                    return ((1.0, 0.0),)
+                return tuple(
+                    (1.0, 0.0) if "Стратегия против морозного стража" in text
+                    else (0.0, 1.0)
+                    for text in texts
+                )
+
+        target = self.store.create_memory(
+            "knowledge", "Стратегия против морозного стража",
+            "Огненная способность ослабляет холодного противника.",
+            "В глубокой пещере жар быстро разрушает ледяную защиту стража.",
+            source_type="user_report", status="active", confidence=.95,
+            significance=.8,
+        )
+        semantic = MemoryEmbeddingService(SemanticProvider())
+        activation = MemoryActivation(self.store, embedding_service=semantic)
+        result = activation.activate(ActivationContext.from_values(
+            text="How do I neutralize the ice sentinel?"
+        ))
+        selected = {item.memory["memory_id"]: item for item in result.memories}
+        self.assertIn(target["memory_id"], selected)
+        self.assertTrue(any("семантическое сходство" in reason
+                            for reason in selected[target["memory_id"]].reasons))
+
+    def test_bare_alias_does_not_trigger_semantic_query_embedding(self):
+        from memory_embeddings import MemoryEmbeddingService
+
+        class SemanticProvider:
+            model_id = "fake-semantic-v1"
+            def __init__(self):
+                self.calls = []
+            def embed(self, texts, *, input_type):
+                self.calls.append((tuple(texts), input_type))
+                return ((1.0, 0.0),)
+
+        provider = SemanticProvider()
+        semantic = MemoryEmbeddingService(provider)
+        activation = MemoryActivation(self.store, embedding_service=semantic)
+        result = activation.activate(ActivationContext.from_values(text="Raven"))
+        self.assertEqual(result.memories, ())
+        self.assertEqual(provider.calls, [])
+
+
+
 if __name__ == "__main__":
     unittest.main()

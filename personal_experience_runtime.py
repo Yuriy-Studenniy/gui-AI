@@ -11,6 +11,7 @@ from typing import Optional
 
 from experience_engine import ExperienceEngine, ExperienceObservation, ExperienceProcessResult
 from memory_activation import ActivationContext, MemoryActivation, MemoryActivationResult
+from memory_embeddings import MemoryEmbeddingService, NvidiaNimEmbeddingProvider
 from personal_memory_store import PersonalMemoryStore
 from world_state import WorldState
 
@@ -33,6 +34,12 @@ class PersonalExperienceRuntime:
         self._activation: Optional[MemoryActivation] = None
         self._disabled = False
 
+    @staticmethod
+    def _new_activation(store: PersonalMemoryStore) -> MemoryActivation:
+        provider = NvidiaNimEmbeddingProvider.from_environment()
+        service = MemoryEmbeddingService(provider) if provider is not None else None
+        return MemoryActivation(store, embedding_service=service)
+
     @property
     def configured(self) -> bool:
         return self.database_path.is_file()
@@ -48,7 +55,7 @@ class PersonalExperienceRuntime:
                 return None
             try:
                 store = PersonalMemoryStore(self.database_path)
-                activation = MemoryActivation(store)
+                activation = self._new_activation(store)
             except Exception:
                 self._disabled = True
                 return None
@@ -75,7 +82,7 @@ class PersonalExperienceRuntime:
                 if not self.database_path.is_file():
                     return set()
                 self._store = PersonalMemoryStore(self.database_path)
-                self._activation = MemoryActivation(self._store)
+                self._activation = self._new_activation(self._store)
             store = self._store
         return store.get_processed_external_event_ids(source_event_ids)
 
@@ -224,7 +231,7 @@ class PersonalExperienceRuntime:
                 # The DB file is created only after this explicit write request.
                 store = PersonalMemoryStore(self.database_path)
                 self._store = store
-                self._activation = MemoryActivation(store)
+                self._activation = self._new_activation(store)
             store = self._store
         return ExperienceEngine(store, reviewer).process(observation)
 

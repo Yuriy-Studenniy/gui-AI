@@ -341,5 +341,45 @@ class PersonalMemoryStoreTests(unittest.TestCase):
                                     source_type="manual", entities=["missing-entity"])
 
 
+    def test_memory_embeddings_are_persisted_by_model_and_memory(self):
+        memory = self.store.create_memory(
+            "knowledge", "Тестовое знание", "Краткая сводка", "Полное содержание",
+            source_type="user_report", status="active", confidence=.9, significance=.7,
+        )
+        self.store.save_memory_embedding(
+            memory["memory_id"], "test-model", "abc123", [1.0, 0.0, 0.5]
+        )
+        hashes = self.store.get_memory_embedding_hashes("test-model")
+        self.assertEqual(hashes[memory["memory_id"]], "abc123")
+        records = self.store.list_memory_embeddings("test-model")
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["memory"]["memory_id"], memory["memory_id"])
+        self.assertEqual(records[0]["embedding"], (1.0, 0.0, 0.5))
+
+    def test_embedding_index_only_lists_missing_active_or_reviewable_memories(self):
+        active = self.store.create_memory(
+            "knowledge", "Active", "Active summary", "Active content",
+            source_type="user_report", status="active",
+        )
+        self.store.create_memory(
+            "knowledge", "Retracted", "Retracted summary", "Retracted content",
+            source_type="user_report", status="retracted",
+        )
+        missing = self.store.list_memories_missing_embeddings("model", limit=10)
+        self.assertEqual([item["memory_id"] for item in missing], [active["memory_id"]])
+
+    def test_embedding_validation_rejects_non_finite_or_unknown_memory(self):
+        memory = self.store.create_memory(
+            "knowledge", "Valid", "Valid summary", "Valid content", source_type="user_report"
+        )
+        with self.assertRaises(ValueError):
+            self.store.save_memory_embedding(
+                memory["memory_id"], "model", "hash", [float("nan")]
+            )
+        with self.assertRaises(KeyError):
+            self.store.save_memory_embedding("missing", "model", "hash", [1.0, 0.0])
+
+
+
 if __name__ == "__main__":
     unittest.main()

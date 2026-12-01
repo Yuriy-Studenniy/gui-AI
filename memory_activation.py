@@ -220,9 +220,13 @@ class MemoryActivation:
     """Select a bounded set of memories relevant to the current situation."""
     STATUS_MULTIPLIERS = {"active": 1.0, "tentative": 0.82, "contested": 0.68}
 
-    def __init__(self, store: PersonalMemoryStore, *, candidate_limit: int = 100) -> None:
+    def __init__(
+        self, store: PersonalMemoryStore, *, candidate_limit: int = 100,
+        embedding_service=None,
+    ) -> None:
         self.store = store
         self.candidate_limit = max(10, min(int(candidate_limit), 500))
+        self.embedding_service = embedding_service
 
     def activate(self, context: ActivationContext) -> MemoryActivationResult:
         if not isinstance(context, ActivationContext):
@@ -296,6 +300,29 @@ class MemoryActivation:
         query = " ".join(value for value in query_sources)[:1800]
         query_tokens = _tokens(query)
         candidates: dict[str, dict[str, Any]] = {}
+        semantic_scores: dict[str, float] = {}
+        semantic_similarities: dict[str, float] = {}
+        # A bare alias (or an empty/stop-word-only prompt) never triggers semantic
+        # embedding. This preserves the existing "name alone is not consent to recall".
+        if self.embedding_service is not None and query_tokens:
+            try:
+                semantic_matches = self.embedding_service.search(
+                    self.store, query, limit=min(self.candidate_limit, 80)
+                )
+            except Exception:
+                semantic_matches = ()
+            for match in semantic_matches:
+                memory = dict(match.memory)
+                memory_id = str(memory.get("memory_id") or "")
+                if not memory_id:
+                    continue
+                candidates[memory_id] = memory
+                semantic_scores[memory_id] = max(
+                    semantic_scores.get(memory_id, 0.0), float(match.score)
+                )
+                semantic_similarities[memory_id] = max(
+                    semantic_similarities.get(memory_id, -1.0), float(match.similarity)
+                )
         # Search each bounded situation channel independently so a long prompt
         # or recent transcript cannot push the current task out of FTS's token cap.
         searched: set[str] = set()
@@ -337,6 +364,8 @@ class MemoryActivation:
             *,
             association_strength: float = 0.0,
             association_reasons: Iterable[str] = (),
+            semantic_strength: float = 0.0,
+            semantic_similarity: float = -1.0,
         ) -> Optional[ActivatedMemory]:
             linked_entities = {
                 str(item.get("entity_id") or "")
@@ -374,9 +403,12 @@ class MemoryActivation:
                     )
             lexical_fragment = max(fragment_scores, default=0.0)
             lexical = max(lexical_primary, lexical_fragment)
+            semantic_score = max(0.0, min(.44, float(semantic_strength)))
             reasons = []
             if overlap:
                 reasons.append("лексическое совпадение: " + ", ".join(sorted(overlap)[:6]))
+            if semantic_score > 0:
+                reasons.append(f"семантическое сходство (cos={semantic_similarity:.2f})")
             if lexical_fragment > lexical_primary:
                 reasons.append("совпадение с недавним контекстом ситуации")
             entity_score = 0.0
@@ -399,8 +431,11 @@ class MemoryActivation:
                 reasons.append("совпали теги: " + ", ".join(sorted(tag_hits)[:5]))
             association_score = max(0.0, min(.18, float(association_strength)))
             reasons.extend(str(item) for item in association_reasons if str(item))
+            # Keep direct lexical relevance dominant when it is stronger; semantic
+            # retrieval supplements missing vocabulary rather than double-counting it.
+            relevance_score = max(lexical, semantic_score)
             score = (
-                lexical + entity_score + tag_score + association_score
+                relevance_score + entity_score + tag_score + association_score
                 + .06 * float(memory.get("significance", 0))
                 + .05 * float(memory.get("confidence", 0))
             ) * multiplier
@@ -524,6 +559,8 @@ class MemoryActivation:
                 memory,
                 association_strength=association_strengths.get(memory_id, 0.0),
                 association_reasons=sorted(association_reasons.get(memory_id, ())),
+                semantic_strength=semantic_scores.get(memory_id, 0.0),
+                semantic_similarity=semantic_similarities.get(memory_id, -1.0),
             )
             if selected is not None:
                 ranked.append(selected)

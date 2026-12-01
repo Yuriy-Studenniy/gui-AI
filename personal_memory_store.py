@@ -9,6 +9,7 @@ import json
 import math
 import re
 import sqlite3
+import struct
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -138,6 +139,13 @@ class PersonalMemoryStore:
                     recorded_at TEXT NOT NULL, tags_json TEXT NOT NULL DEFAULT '[]',
                     metadata_json TEXT NOT NULL DEFAULT '{}');
                 CREATE INDEX IF NOT EXISTS idx_memory_status_time ON personal_memories(status, occurred_at DESC);
+                CREATE TABLE IF NOT EXISTS personal_memory_embeddings(
+                    memory_id TEXT NOT NULL REFERENCES personal_memories(memory_id) ON DELETE CASCADE,
+                    model_id TEXT NOT NULL, text_hash TEXT NOT NULL,
+                    dimensions INTEGER NOT NULL, vector_blob BLOB NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(memory_id, model_id));
+                CREATE INDEX IF NOT EXISTS idx_memory_embeddings_model ON personal_memory_embeddings(model_id, memory_id);
                 CREATE TABLE IF NOT EXISTS memory_entities(
                     memory_id TEXT NOT NULL REFERENCES personal_memories(memory_id),
                     entity_id TEXT NOT NULL REFERENCES entities(entity_id), role TEXT NOT NULL,
@@ -695,6 +703,130 @@ class PersonalMemoryStore:
                     if len(rows) >= cap:
                         break
             return [self._memory_dict(row) for row in rows]
+
+
+    def save_memory_embedding(
+        self, memory_id: str, model_id: str, text_hash: str, embedding: Iterable[Any]
+    ) -> None:
+        """Persist one normalized vector for an immutable curated memory."""
+        uid = str(memory_id or "").strip()
+        model = _clean(model_id, 200)
+        digest = _clean(text_hash, 128)
+        if not uid or not model or not digest:
+            raise ValueError("memory_id, model_id and text_hash are required")
+        try:
+            values = tuple(float(value) for value in embedding)
+        except (TypeError, ValueError) as error:
+            raise ValueError("embedding must contain numeric values") from error
+        if not values or len(values) > 8192 or any(not math.isfinite(value) for value in values):
+            raise ValueError("embedding has invalid dimensions or values")
+        vector_blob = struct.pack("<" + ("f" * len(values)), *values)
+        with self._lock:
+            self._ensure_open()
+            try:
+                if not self._db.execute(
+                    "SELECT 1 FROM personal_memories WHERE memory_id=?", (uid,)
+                ).fetchone():
+                    raise KeyError(f"Unknown memory: {uid}")
+                self._db.execute(
+                    """INSERT INTO personal_memory_embeddings
+                       (memory_id,model_id,text_hash,dimensions,vector_blob,created_at)
+                       VALUES(?,?,?,?,?,?)
+                       ON CONFLICT(memory_id,model_id) DO UPDATE SET
+                         text_hash=excluded.text_hash,
+                         dimensions=excluded.dimensions,
+                         vector_blob=excluded.vector_blob,
+                         created_at=excluded.created_at""",
+                    (uid, model, digest, len(values), sqlite3.Binary(vector_blob), _utc_now()),
+                )
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def get_memory_embedding_hashes(self, model_id: str) -> dict[str, str]:
+        model = _clean(model_id, 200)
+        if not model:
+            return {}
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                "SELECT memory_id,text_hash FROM personal_memory_embeddings WHERE model_id=?",
+                (model,),
+            ).fetchall()
+            return {str(row["memory_id"]): str(row["text_hash"]) for row in rows}
+
+    def list_memories_missing_embeddings(
+        self, model_id: str, *,
+        statuses: Optional[Iterable[str]] = ("active", "tentative", "contested"),
+        limit: int = 8,
+    ) -> list[dict[str, Any]]:
+        model = _clean(model_id, 200)
+        if not model:
+            return []
+        states = [str(item).strip().casefold() for item in statuses] if statuses is not None else []
+        if any(item not in MEMORY_STATUSES for item in states):
+            raise ValueError("Unsupported memory status filter")
+        clauses, params = [], []
+        if states:
+            clauses.append("m.status IN (" + ",".join("?" for _ in states) + ")")
+            params.extend(states)
+        clauses.append(
+            "NOT EXISTS (SELECT 1 FROM personal_memory_embeddings e "
+            "WHERE e.memory_id=m.memory_id AND e.model_id=?)"
+        )
+        params.append(model)
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                "SELECT m.* FROM personal_memories m WHERE " + " AND ".join(clauses) +
+                " ORDER BY m.significance DESC,m.occurred_at DESC LIMIT ?",
+                params + [max(1, min(int(limit), 32))],
+            ).fetchall()
+            return [self._memory_dict(row) for row in rows]
+
+    def list_memory_embeddings(
+        self, model_id: str, *,
+        statuses: Optional[Iterable[str]] = ("active", "tentative", "contested"),
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        model = _clean(model_id, 200)
+        if not model:
+            return []
+        states = [str(item).strip().casefold() for item in statuses] if statuses is not None else []
+        if any(item not in MEMORY_STATUSES for item in states):
+            raise ValueError("Unsupported memory status filter")
+        clauses, params = ["e.model_id=?"], [model]
+        if states:
+            clauses.append("m.status IN (" + ",".join("?" for _ in states) + ")")
+            params.extend(states)
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                """SELECT m.*,e.text_hash AS embedding_text_hash,
+                          e.dimensions AS embedding_dimensions,e.vector_blob AS embedding_blob
+                   FROM personal_memory_embeddings e
+                   JOIN personal_memories m ON m.memory_id=e.memory_id
+                   WHERE """ + " AND ".join(clauses) +
+                " ORDER BY m.significance DESC,m.occurred_at DESC LIMIT ?",
+                params + [max(1, min(int(limit), 2000))],
+            ).fetchall()
+            result = []
+            for row in rows:
+                dimensions = int(row["embedding_dimensions"])
+                blob = bytes(row["embedding_blob"] or b"")
+                if dimensions < 1 or dimensions > 8192 or len(blob) != dimensions * 4:
+                    continue
+                try:
+                    vector = struct.unpack("<" + ("f" * dimensions), blob)
+                except struct.error:
+                    continue
+                result.append({
+                    "memory": self._memory_dict(row),
+                    "text_hash": str(row["embedding_text_hash"]),
+                    "embedding": vector,
+                })
+            return result
 
     def queue_pending_identity_confirmation(
         self, entity_id: str, observed_alias: str, *,
