@@ -12,7 +12,7 @@
 | 3 | Character Core | Высокий | Первая структурная версия подключена в feature/character-core; CI compile + 37 тестов успешны; ожидает Windows runtime проверки |
 | 4 | Unified Agent Core | Высокий | Запланирован |
 | 5 | World Interface и инструменты | Средний | Постепенная интеграция |
-| 6 | Долговременная память и консолидация | Высокий | В работе: backend хранилища и активации реализован изолированно; сбор опыта и интеграция ещё впереди |
+| 6 | Долговременная память и консолидация | Высокий | В работе: storage/activation, ExperienceEngine, identity loop и Minecraft presence/gameplay adapters есть; расширение источников и Windows runtime впереди |
 | 7 | Длительные интеграционные испытания | Итоговый | После основных этапов |
 
 ## Этап 0. Документация, аудит и стабилизация
@@ -278,3 +278,18 @@ V способна самостоятельно выполнить ограни�
 - IdentityConfirmationReviewer ограничен pending IDs и порогом confidence 0.85; canonical name обязан присутствовать в пользовательской реплике и не может быть самим наблюдавшимся ником/общей ролью. Успешное подтверждение пишет provenance и history, но не сливает сущности.
 
 Остаётся проверить на Windows полный сценарий: неизвестный игрок -> V действительно спрашивает -> пользователь отвечает коротко или явно связывает ник с именем -> следующий вход того же человека в другом namespace разрешается в ту же person entity -> профиль и воспоминания корректно активируются.
+
+
+## Подэтап 6.8. Minecraft gameplay outcomes и надёжная доставка
+
+- `mc_bot.js` создаёт outcome events только по завершённым игровым результатам: mining task, успешный craft, mob death после атаки V в последние 15 секунд и смерть V.
+- `minecraft_event_adapter.py` нормализует allow-listed поля и объединяет до 30 событий в один episode candidate. Тики, movement, polling snapshots, health/inventory и чат игнорируются.
+- `mc_experience_journal.js` сохраняет до 250 последних events на диск, с постоянным journal ID, sequence/cursor и replay через `/events` после перезапуска Node.
+- `mc_bridge.py` читает страницы cursor. При наличии Personal Memory DB допускается replay с нуля; receipts отбрасывают уже рассмотренные события.
+- `external_event_receipts` обеспечивает дедупликацию по каждому source event ID. В случае rejection остаётся только metadata receipt; при создании опыта receipt связывается с experience_event_id.
+- Receipt не выставляется до завершения reviewer decision и выбранной записи memory/relationship. При transient failure batch возвращается в queue; повтор безопасен.
+- Local journal/SQLite добавлены в `.gitignore`, не коммитятся вместе с исходниками.
+
+**Автоматическая проверка:** GitHub Actions run #195 (commit `3465c0fdcd1142facd57f93d9064b2452a889afd`) прошёл: Python 3.11 py_compile, Node syntax checks, 6 Node journal tests и 163 Python unit tests.
+
+**Следующий gate — Windows/Minecraft live test:** проверить локальное создание/перезапись JSON-журнала, доставку четырёх исходов, review через текущую модель, сохранение в personal_experience.sqlite3, повторную доставку после перезапуска Node и фильтрацию receipts. Пока этот gate не пройден, нельзя заявлять, что реальная Mineflayer-сборка подтверждена.
