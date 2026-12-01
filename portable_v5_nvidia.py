@@ -32,6 +32,7 @@ from context_builder import ContextBuilder
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
 from experience_reviewer import ExperienceReviewer
+from experience_engine import ExperienceProcessResult
 from identity_confirmation_reviewer import IdentityConfirmationReviewer, identities_explicitly_questioned
 from presence_tracker import PresenceTracker
 from minecraft_presence_adapter import prepare_minecraft_presence_observation
@@ -2250,7 +2251,11 @@ def _record_mc_gameplay_batch(events, namespace: str):
         personal_experience_runtime, events, namespace
     )
     if observation is None:
-        return None
+        return ExperienceProcessResult(
+            "no_unprocessed_events",
+            "no new allow-listed Minecraft events remain in this batch",
+            0.0,
+        )
     result = _submit_personal_experience_observation(observation)
     print(
         f"[EXPERIENCE] Minecraft gameplay events={observation.details.get('event_count', 0)}; "
