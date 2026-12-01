@@ -55,7 +55,7 @@ def mc_experience_events(limit: int = 50, *, replay_on_start: bool = False) -> d
             response = requests.get(f"{MC_API}/events", params=params, timeout=3)
             response.raise_for_status()
             payload = response.json()
-            session_id = str(payload.get("session_id") or "")
+            session_id = str(payload.get("journal_id") or payload.get("session_id") or "")
             if not session_id:
                 return {"events": [], "overflow": False, "session_id": ""}
             events = payload.get("events", [])
