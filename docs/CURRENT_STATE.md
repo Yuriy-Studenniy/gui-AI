@@ -545,13 +545,15 @@ At the next implementation slice, bounded event/person graph association was add
 
 **Branch:** `feature/character-core`  
 **Code commit:** [`999964b`](https://github.com/Yuriy-Studenniy/gui-AI/commit/999964b1439e35e59ec7b76105faae1291c4c2eb)  
-**Final test/docs HEAD:** [`f55850b`](https://github.com/Yuriy-Studenniy/gui-AI/commit/f55850b15f7c5c4acd6cf8f12d2cb14953ccd7bd)
+**GUI integration commit:** [`e1be597`](https://github.com/Yuriy-Studenniy/gui-AI/commit/e1be597bacb63451b9445fd911f89fac1c068160)  
+**Final integration/test HEAD:** [`5097781`](https://github.com/Yuriy-Studenniy/gui-AI/commit/5097781c940a86d10a55512b869c6f6a48309eb4)
 
 ### Implementation
 
 - `memory_embeddings.py` provides `NvidiaNimEmbeddingProvider`, validated vector transport and `MemoryEmbeddingService`; the desktop application enables it only through the GUI preference.
 - Default model: `nvidia/nemotron-3.5-embed-1b`; default hosted base URL: `https://integrate.api.nvidia.com/v1`. The client sends `POST /v1/embeddings`, with `input_type=query` for current situation and `input_type=passage` for indexed memory text.
 - `personal_memory_store.py` creates a non-destructive `personal_memory_embeddings` table in existing databases. Embeddings are stored as float32 BLOB plus model ID, dimension and SHA-256 text hash; no new Python dependency was added (the app already uses `requests`).
+- `semantic_memory_preference.py` persists the GUI opt-in in a local `semantic_memory_search.json` file beside the script. It stores only a boolean; the file and its temporary write file are excluded by `.gitignore`.
 - At most 8 missing active/tentative/contested memory passages are embedded per activation. Search scans at most 500 indexed vectors. Query cache is process-local and bounded to 32 entries.
 - Similarity floor is cosine 0.35; semantic relevance contributes at most 0.44 and is combined with lexical relevance by taking the stronger signal, not summing both.
 - Query embeddings are skipped for bare alias/empty token queries. All semantic candidates still pass through existing memory type/status/ambiguous identity filters.
@@ -568,7 +570,7 @@ The SQLite write is a derivative vector cache only. It does not create or alter 
 
 ### Verification
 
-Personal experience workflow [#46673749267](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673749267) and Session Memory workflow [#46673494233](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673494233): both successful; Python **202 tests**, compile, Node syntax and Minecraft journal tests passed.
+Personal experience workflow [#46677311009](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46677311009) passed on final integration/test HEAD `5097781`; Session Memory workflow [#46677207101](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46677207101) also passed. The Personal experience job compiled the memory modules including the new preference module, ran Python unit tests, checked both Minecraft bridge files and passed the persistent Minecraft journal tests.
 
 Tests use fake embedding providers; no external embedding API call was made. Not yet verified: real NVIDIA endpoint, retrieval quality over the user's actual memory corpus, Windows runtime, latency/cost under a long interactive session, or all external perception adapters. Current similarity threshold/weights are initial heuristics and require evaluation on representative V data.
 
