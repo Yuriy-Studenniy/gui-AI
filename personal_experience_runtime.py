@@ -65,6 +65,19 @@ class PersonalExperienceRuntime:
         except Exception:
             return {"status": "unknown", "query": str(alias or ""), "candidates": []}
 
+    def get_processed_external_event_ids(self, source_event_ids) -> set[str]:
+        """Return source IDs already reviewed/recorded without creating a database."""
+        with self._lock:
+            if self._disabled:
+                return set()
+            if self._store is None:
+                if not self.database_path.is_file():
+                    return set()
+                self._store = PersonalMemoryStore(self.database_path)
+                self._activation = MemoryActivation(self._store)
+            store = self._store
+        return store.get_processed_external_event_ids(source_event_ids)
+
     def activate(self, context: ActivationContext) -> Optional[MemoryActivationResult]:
         activation = self._get_activation()
         if activation is None:
