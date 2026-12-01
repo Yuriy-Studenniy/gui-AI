@@ -28,6 +28,7 @@ import computer_controller
 from collections import deque
 from session_memory import SessionMemory
 from episode_consolidation import SessionEpisodeConsolidator
+from conversation_experience_adapter import observation_from_session_episode
 from context_builder import ContextBuilder
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
@@ -275,6 +276,7 @@ episode_consolidator = SessionEpisodeConsolidator(
     _summarize_session_episode,
     min_messages=12,
     max_messages=20,
+    on_episode=lambda episode: _record_conversation_episode(episode),
 )
 print(
     "[EPISODE] Консолидация готова: порог 12 новых видимых сообщений, "
@@ -2349,6 +2351,55 @@ def _submit_personal_experience_observation(observation):
         return result
     except Exception as experience_error:
         print(f"⚠️ Не удалось обработать личный опыт: {type(experience_error).__name__}")
+        return None
+
+
+def _record_conversation_episode(episode):
+    """Review a consolidated dialogue episode for possible long-term memory."""
+    try:
+        observation = observation_from_session_episode(episode)
+        if observation.context_flags:
+            print(
+                "[EXPERIENCE] Эпизод не отправлен на долговременное сохранение: "
+                + ", ".join(observation.context_flags)
+            )
+            return None
+
+        episode_session_id = str((observation.details or {}).get("session_id") or "")
+        if episode_session_id and episode_session_id != chat_history.session_id:
+            print("[EXPERIENCE] Эпизод пропущен: исходный сеанс уже завершён.")
+            return None
+
+        reviewer = ExperienceReviewer(
+            call_groq,
+            system_prompt=gui_settings.get("system_prompt", ""),
+            character_context=character_core.render_context,
+        )
+
+        def review_only_if_session_is_current(request):
+            # The model call may take time. Do not write a result from a chat
+            # that the user cleared while the review was in progress.
+            if episode_session_id and episode_session_id != chat_history.session_id:
+                return None
+            decision = reviewer(request)
+            if episode_session_id and episode_session_id != chat_history.session_id:
+                return None
+            return decision
+
+        result = personal_experience_runtime.process_observation(
+            observation,
+            reviewer=review_only_if_session_is_current,
+        )
+        print(
+            f"[EXPERIENCE] Диалоговый эпизод «{(observation.details or {}).get('episode_title', '')}»: "
+            f"status={result.status}; memory={'yes' if result.memory else 'no'}."
+        )
+        return result
+    except Exception as conversation_error:
+        print(
+            "[EXPERIENCE] Не удалось проверить диалоговый эпизод: "
+            f"{type(conversation_error).__name__}: {conversation_error}"
+        )
         return None
 
 
