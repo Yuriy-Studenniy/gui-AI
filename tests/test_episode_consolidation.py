@@ -50,6 +50,21 @@ class EpisodeConsolidationTests(unittest.TestCase):
         self.assertTrue(parsed["include"])
         self.assertEqual(parsed["tags"], ["память", "решение"])
 
+    def test_context_flags_are_preserved_and_unknown_flags_are_ignored(self):
+        raw = json.dumps({
+            "include": True,
+            "title": "Проверка роли в разговоре",
+            "summary": (
+                "Этот эпизод целиком относится к вымышленной ролевой сцене и не "
+                "описывает реальные события или факты о пользователе."
+            ),
+            "tags": ["roleplay"],
+            "context_flags": ["roleplay", "unknown", "roleplay"],
+        }, ensure_ascii=False)
+        parsed = parse_episode_response(raw)
+        self.assertIsNotNone(parsed)
+        self.assertEqual(parsed["context_flags"], ["roleplay"])
+
     def test_invalid_or_incomplete_model_output_is_rejected(self):
         self.assertIsNone(parse_episode_response("не JSON"))
         self.assertIsNone(parse_episode_response('{"include": true, "title": "Коротко"}'))
@@ -132,6 +147,49 @@ class EpisodeConsolidationTests(unittest.TestCase):
         self.assertEqual(state["min_messages"], 12)
         self.assertEqual(state["episodes"], 0)
         self.assertFalse(state["running"])
+
+    def test_episode_callback_receives_created_episode_after_session_storage(self):
+        self._add_messages()
+        response = json.dumps({
+            "include": True,
+            "title": "Важное решение по проекту",
+            "summary": (
+                "Обсудили рабочий проект и зафиксировали решение сохранить текущую "
+                "архитектуру, чтобы не ломать уже проверенное поведение."
+            ),
+            "tags": ["проект", "решение"],
+            "context_flags": [],
+        }, ensure_ascii=False)
+        received = []
+        consolidator = SessionEpisodeConsolidator(
+            self.memory,
+            lambda prompt: response,
+            min_messages=12,
+            on_episode=received.append,
+        )
+
+        self.assertTrue(consolidator.consolidate_now())
+        self.assertEqual(len(received), 1)
+        episode = received[0]
+        self.assertEqual(episode["title"], "Важное решение по проекту")
+        self.assertEqual(episode["context_flags"], [])
+        self.assertEqual(episode["session_id"], self.memory.session_id)
+        self.assertTrue(episode["episode_uid"].startswith("episode:"))
+        self.assertEqual(len(episode["source_message_uids"]), 12)
+
+    def test_episode_callback_is_not_called_when_model_discards_batch(self):
+        self._add_messages()
+        received = []
+        response = '{"include": false, "title": "", "summary": "", "tags": [], "context_flags": []}'
+        consolidator = SessionEpisodeConsolidator(
+            self.memory,
+            lambda prompt: response,
+            min_messages=12,
+            on_episode=received.append,
+        )
+
+        self.assertTrue(consolidator.consolidate_now())
+        self.assertEqual(received, [])
 
     def test_old_session_result_is_discarded(self):
         self._add_messages()
