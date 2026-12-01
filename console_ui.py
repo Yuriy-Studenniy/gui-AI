@@ -506,7 +506,7 @@ def open_console_settings(app, env):
         fg_color=COLORS["panel"],
         segmented_button_fg_color=COLORS["panel_deep"],
         segmented_button_selected_color=COLORS["cyan_dark"],
-        segmented_button_selected_hover_color="#20515A",
+        segmented_button_selected_hover_color="#38464F",
         segmented_button_unselected_color=COLORS["panel_deep"],
         segmented_button_unselected_hover_color=COLORS["button_hover"],
         text_color=COLORS["text"],
@@ -526,7 +526,7 @@ def open_console_settings(app, env):
         values=["aidar_v2", "baya", "kseniya", "irina", "natasha", "ruslan"],
         command=lambda value: gui.update({"speaker": value}),
         fg_color=COLORS["button"], button_color=COLORS["cyan_dark"],
-        button_hover_color="#20515A", text_color=COLORS["text"],
+        button_hover_color="#38464F", text_color=COLORS["text"],
     )
     speaker.set(gui.get("speaker", "kseniya"))
     speaker.pack(fill="x", padx=12, pady=(0, 12))
@@ -553,7 +553,7 @@ def open_console_settings(app, env):
         voice_card_2, values=["rmvpe", "harvest", "pm"],
         command=lambda value: gui.update({"f0_method": value}),
         fg_color=COLORS["button"], button_color=COLORS["cyan_dark"],
-        button_hover_color="#20515A", text_color=COLORS["text"],
+        button_hover_color="#38464F", text_color=COLORS["text"],
     )
     f0.set(gui.get("f0_method", "rmvpe"))
     f0.pack(fill="x", padx=12, pady=(0, 12))
@@ -569,7 +569,7 @@ def open_console_settings(app, env):
         values=list(env["REASONING_MODE_LABEL_TO_EFFORT"].keys()),
         command=app.change_reasoning_mode,
         fg_color=COLORS["button"], button_color=COLORS["cyan_dark"],
-        button_hover_color="#20515A", text_color=COLORS["text"],
+        button_hover_color="#38464F", text_color=COLORS["text"],
     )
     app.reasoning_mode_menu.set(env["REASONING_EFFORT_TO_LABEL"].get(gui.get("reasoning_effort", "none"), env["REASONING_EFFORT_TO_LABEL"]["none"]))
     app.reasoning_mode_menu.pack(fill="x", padx=12, pady=(10, 4))
@@ -585,7 +585,7 @@ def open_console_settings(app, env):
         command=app.toggle_semantic_memory_search,
         text_color=COLORS["text"],
         fg_color=COLORS["cyan_dark"],
-        hover_color="#20515A",
+        hover_color="#38464F",
     )
     app.semantic_memory_search_check.pack(anchor="w", padx=12, pady=(9, 3))
     _label(
@@ -631,7 +631,7 @@ def open_console_settings(app, env):
     app.unlimited_check = ctk.CTkCheckBox(
         limits_card, text="Без ограничения длины ответа (num_predict)",
         variable=app.unlimited_var, command=app.toggle_unlimited,
-        text_color=COLORS["text"], fg_color=COLORS["cyan_dark"], hover_color="#20515A",
+        text_color=COLORS["text"], fg_color=COLORS["cyan_dark"], hover_color="#38464F",
     )
     app.unlimited_check.pack(anchor="w", padx=12, pady=(10, 6))
     app.num_predict_label = _label(limits_card, "Max tokens:", 11, COLORS["text"])
@@ -651,7 +651,7 @@ def open_console_settings(app, env):
     app.search_check = ctk.CTkCheckBox(
         limits_card, text="Веб-поиск по умолчанию",
         command=lambda: gui.update({"use_search": bool(app.search_check.get())}),
-        text_color=COLORS["text"], fg_color=COLORS["cyan_dark"], hover_color="#20515A",
+        text_color=COLORS["text"], fg_color=COLORS["cyan_dark"], hover_color="#38464F",
     )
     if gui.get("use_search", False):
         app.search_check.select()
@@ -664,7 +664,7 @@ def open_console_settings(app, env):
             gui.update({"auto_speak": app.auto_var.get()}),
             setattr(app, "auto_enabled", app.auto_var.get()),
         ),
-        text_color=COLORS["text"], fg_color=COLORS["cyan_dark"], hover_color="#20515A",
+        text_color=COLORS["text"], fg_color=COLORS["cyan_dark"], hover_color="#38464F",
     )
     app.auto_check.pack(anchor="w", padx=12, pady=(5, 10))
 
@@ -711,7 +711,7 @@ def open_console_settings(app, env):
         theme_card, values=["Светлая", "Тёмная", "Кастом"],
         command=app.change_theme,
         selected_color=COLORS["cyan_dark"],
-        selected_hover_color="#20515A",
+        selected_hover_color="#38464F",
     )
     app.theme_seg.set(gui.get("theme", "Тёмная") if gui.get("theme") in ("Светлая", "Тёмная", "Кастом") else "Тёмная")
     app.theme_seg.pack(fill="x", padx=12, pady=(8, 10))
