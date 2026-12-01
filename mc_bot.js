@@ -61,6 +61,10 @@ function recordExperienceEvent(eventType, details = {}) {
 
 function attackEntity(entity) {
   if (!entity || entity.type !== 'mob') return false
+  const now = Date.now()
+  for (const [id, recent] of recentAttackTargets) {
+    if (now - recent.attacked_at > 15000) recentAttackTargets.delete(id)
+  }
   recentAttackTargets.set(entity.id, {
     name: entity.name || 'mob',
     attacked_at: Date.now()
