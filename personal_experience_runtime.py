@@ -24,7 +24,13 @@ class PersonalExperienceRuntime:
     an empty SQLite database or enabling permanent capture.
     """
 
-    def __init__(self, database_path: str | Path) -> None:
+    def __init__(
+        self,
+        database_path: str | Path,
+        *,
+        semantic_search_enabled: bool = False,
+        embedding_api_key: str = "",
+    ) -> None:
         raw = str(database_path or "").strip()
         if not raw:
             raise ValueError("database_path must be explicit")
@@ -33,12 +39,40 @@ class PersonalExperienceRuntime:
         self._store: Optional[PersonalMemoryStore] = None
         self._activation: Optional[MemoryActivation] = None
         self._disabled = False
+        # The desktop app passes the existing NVIDIA_API_KEY value here.
+        # Neither the key nor the enabled flag is written to the memory database.
+        self._semantic_search_enabled = bool(semantic_search_enabled)
+        self._embedding_api_key = str(embedding_api_key or "").strip()
 
     @staticmethod
-    def _new_activation(store: PersonalMemoryStore) -> MemoryActivation:
-        provider = NvidiaNimEmbeddingProvider.from_environment()
+    def _has_usable_embedding_key(api_key: str) -> bool:
+        value = str(api_key or "").strip()
+        return bool(value and value.casefold() not in {"нет", "none", "null", "your_api_key"})
+
+    def _new_activation(self, store: PersonalMemoryStore) -> MemoryActivation:
+        provider = None
+        if self._semantic_search_enabled and self._has_usable_embedding_key(self._embedding_api_key):
+            provider = NvidiaNimEmbeddingProvider(api_key=self._embedding_api_key)
         service = MemoryEmbeddingService(provider) if provider is not None else None
         return MemoryActivation(store, embedding_service=service)
+
+    def configure_semantic_search(self, *, enabled: bool, api_key: str) -> str:
+        """Switch semantic memory search on/off using the app's existing NVIDIA key.
+
+        Returns 'enabled', 'disabled' or 'missing_api_key'. Rebuilding the
+        activation object applies the change to an already-open memory store.
+        """
+        with self._lock:
+            self._semantic_search_enabled = bool(enabled)
+            self._embedding_api_key = str(api_key or "").strip()
+            if self._store is not None:
+                self._activation = self._new_activation(self._store)
+
+            if not self._semantic_search_enabled:
+                return "disabled"
+            if not self._has_usable_embedding_key(self._embedding_api_key):
+                return "missing_api_key"
+            return "enabled"
 
     @property
     def configured(self) -> bool:
