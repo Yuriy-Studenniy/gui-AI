@@ -63,6 +63,21 @@ class MinecraftPromptContextTests(unittest.TestCase):
         self.assertEqual(len(result["events"]), 2)
         self.assertEqual(get.call_args.kwargs["params"]["after"], "0")
 
+    def test_explicit_journal_id_is_preferred_over_legacy_session_id(self):
+        response = unittest.mock.Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "journal_id": "stable-journal-id",
+            "session_id": "legacy-field-value",
+            "latest_cursor": 0,
+            "next_cursor": 0,
+            "events": [],
+            "overflow": False,
+        }
+        with patch.object(mc_bridge.requests, "get", return_value=response):
+            result = mc_bridge.mc_experience_events()
+        self.assertEqual(result["session_id"], "stable-journal-id")
+
     def test_next_poll_uses_last_cursor_and_returns_only_new_events(self):
         responses = []
         first = unittest.mock.Mock()
