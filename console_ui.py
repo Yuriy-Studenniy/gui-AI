@@ -225,6 +225,7 @@ def _refresh_telemetry(app, env):
 def build_console_ui(app, env):
     _configure_font_families(app)
     app.chat_font_family = FONT_UI
+    app.terminal_font_family = FONT_MONO
     ctk.set_appearance_mode("dark")
     ctk.set_default_color_theme("dark-blue")
     app.configure(fg_color=COLORS["root"])
