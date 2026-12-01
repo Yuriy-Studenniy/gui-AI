@@ -2505,6 +2505,7 @@ def _record_autonomous_reply(text: str):
 def ask_model(text: str, use_search: bool = False, image_path: str = "", save_history: bool = True) -> str:
     global chat_history, _turn_t0, _llm_done_t, _vision_done_t, _search_done_t
     _turn_t0 = time.time()
+    _llm_done_t = 0.0
     _bind_current_session_to_thread()
     request_session_id = chat_history.session_id
     try:
