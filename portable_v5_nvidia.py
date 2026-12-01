@@ -31,6 +31,7 @@ from episode_consolidation import SessionEpisodeConsolidator
 from context_builder import ContextBuilder
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
+from memory_activation import ActivationContext
 from experience_reviewer import ExperienceReviewer
 from experience_engine import ExperienceProcessResult
 from identity_confirmation_reviewer import IdentityConfirmationReviewer, identities_explicitly_questioned
@@ -2051,6 +2052,16 @@ def _build_shared_context_messages(
     retrieved_memory=None,
     retrieval_query: str = "",
     retrieval_namespace: str = "",
+    activation_task: str = "",
+    activation_activity: str = "",
+    activation_goals=None,
+    activation_objects=None,
+    activation_recent_actions=None,
+    activation_tool_results=None,
+    activation_entity_mentions=None,
+    activation_known_entity_ids=None,
+    activation_tags=None,
+    activation_fragments=None,
     process_pending_identity_answer: bool = False,
     eligible_event_uids=None,
     excluded_message_uids=None,
@@ -2113,17 +2124,43 @@ def _build_shared_context_messages(
     if process_pending_identity_answer:
         _review_pending_identity_answer(str(retrieval_query or user_prompt or ""))
 
-    # Long-term personal experience is activated for every conversational mode.
-    # An explicit retrieval query is preferred; otherwise use the current request.
+    # Personal memory participates automatically in every shared situation build.
+    # It receives the current request plus recent dialogue and structured adapter facts;
+    # V never has to request a "remember" tool call.
     personal_memory_count = 0
     personal_query = str(retrieval_query or user_prompt or "").strip()
-    if personal_query:
+    recent_activation_fragments = [
+        str(item.get("content") or "").strip()
+        for item in recent_messages[-6:]
+        if item.get("role") in ("user", "assistant")
+        and str(item.get("content") or "").strip()
+    ]
+    supplied_activation_fragments = list(activation_fragments or ())
+    activation_context_fragments = supplied_activation_fragments + recent_activation_fragments
+    has_situation_data = bool(
+        personal_query or activation_context_fragments or activation_task
+        or activation_activity or activation_goals or activation_objects
+        or activation_recent_actions or activation_tool_results
+        or activation_entity_mentions or activation_known_entity_ids
+    )
+    if has_situation_data:
         try:
-            personal_result = personal_experience_runtime.activate_text(
-                personal_query[:1800],
-                namespace=retrieval_namespace,
+            situation = ActivationContext.from_values(
+                text=personal_query[:1800],
+                task=activation_task,
+                activity=activation_activity,
+                goals=activation_goals,
+                observed_objects=activation_objects,
+                recent_actions=activation_recent_actions,
+                tool_results=activation_tool_results,
+                context_fragments=activation_context_fragments,
+                entity_mentions=activation_entity_mentions,
+                known_entity_ids=activation_known_entity_ids,
+                tags=activation_tags,
+                source_namespace=retrieval_namespace,
                 max_results=4,
             )
+            personal_result = personal_experience_runtime.activate(situation)
             if personal_result is not None:
                 personal_memory_count = len(personal_result.memories)
                 personal_context = personal_result.render_context(max_chars=2800)
@@ -2133,7 +2170,7 @@ def _build_shared_context_messages(
                         if part
                     )
         except Exception as personal_memory_error:
-            # Persistent memory is an optional enrichment; it must not break chat.
+            # Persistent memory is an optional enrichment; it must not break chat/voice/game.
             print(f"⚠️ Не удалось активировать личный опыт: {type(personal_memory_error).__name__}")
 
     if globals().get("LOG_PROMPT_SUMMARY", False):
@@ -2505,6 +2542,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         user_parts.append(f"Ты полезла в сеть и узнала:\n{search_context}")
 
     # --- Minecraft контекст ---
+    mc_ctx = ""
     if _mc_connected():
         mc_ctx = mc_bridge.mc_context_for_prompt()
         if mc_ctx:
@@ -2536,6 +2574,10 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         session_summary=session_ctx,
         retrieved_memory=retrieved_memory,
         retrieval_query=text,
+        activation_activity="Основной диалог",
+        activation_task=text,
+        activation_fragments=[vision_desc, search_context, mc_ctx],
+        activation_tags=(("vision",) if vision_desc else ()) + (("web_search",) if search_context else ()) + (("minecraft",) if mc_ctx else ()),
         process_pending_identity_answer=True,
         additional_system_texts=[tool_policy],
     )
@@ -5178,6 +5220,11 @@ class App(ctk.CTk):
                     recent_messages=recent_messages,
                     retrieval_query=_recent_user_retrieval_query(recent_messages, prompt),
                     retrieval_namespace=namespace,
+                    activation_activity="Minecraft: появились новые участники",
+                    activation_entity_mentions=[
+                        {"label": str(name), "namespace": namespace} for name in players
+                    ],
+                    activation_tags=("minecraft", "participant_presence"),
                     max_memory_facts=2,
                 )
                 text = call_groq(
