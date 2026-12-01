@@ -10,8 +10,10 @@ class PersonalExperienceRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.temp_dir.name, "personal_experience.sqlite3")
+        self.runtime = PersonalExperienceRuntime(self.path)
 
     def tearDown(self):
+        self.runtime.close()
         self.temp_dir.cleanup()
 
     def test_missing_database_is_not_created_by_activation(self):
