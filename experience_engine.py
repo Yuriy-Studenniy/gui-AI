@@ -203,13 +203,11 @@ class ExperienceEngine:
                 "the observation mixes already reviewed and new source events; rebuild the batch",
                 signal
             )
-        if observation.event_id and self.store.get_event(observation.event_id) is not None:
-            if source_ids:
-                self.store.mark_external_event_ids_processed(
-                    source_ids,
-                    disposition="reconciled_existing_event",
-                    source_ref=observation.source_ref,
-                )
+        existing_observation_event = (
+            self.store.get_event(observation.event_id)
+            if observation.event_id else None
+        )
+        if existing_observation_event is not None and not source_ids:
             return ExperienceProcessResult(
                 "duplicate_event", "this observation event ID was already recorded", signal
             )
@@ -294,6 +292,7 @@ class ExperienceEngine:
             source_type=observation.source_type, source_ref=observation.source_ref,
             confidence=observed_confidence, observed_at=observation.observed_at or None,
             event_id=event_id, entities=observation.entities,
+            register_external_receipts=not bool(source_ids),
         )
         applied_relationships = []
         for update in decision.relationship_updates:
@@ -307,6 +306,11 @@ class ExperienceEngine:
             ))
         if not decision.create_memory:
             status = "relationship_updated" if applied_relationships else "event_recorded"
+            if source_ids:
+                self.store.mark_external_event_ids_processed(
+                    source_ids, disposition=status, source_ref=observation.source_ref,
+                    experience_event_id=event_id,
+                )
             return ExperienceProcessResult(
                 status, decision.rationale or "event retained without a curated memory",
                 signal, event=event, related_event_count=len(related),
@@ -321,6 +325,11 @@ class ExperienceEngine:
         memory_id = uuid.uuid5(uuid.NAMESPACE_URL, "v-personal-experience:" + identity).hex
         existing = self.store.get_memory(memory_id)
         if existing is not None:
+            if source_ids:
+                self.store.mark_external_event_ids_processed(
+                    source_ids, disposition="memory_exists", source_ref=observation.source_ref,
+                    experience_event_id=event_id,
+                )
             return ExperienceProcessResult(
                 "duplicate_memory", "this event already produced the same curated memory",
                 signal, event=event, memory=existing, related_event_count=len(related),
@@ -335,6 +344,11 @@ class ExperienceEngine:
             metadata={"review_rationale": decision.rationale, "signal_score": signal},
             entities=observation.entities, source_event_ids=[event_id], memory_id=memory_id,
         )
+        if source_ids:
+            self.store.mark_external_event_ids_processed(
+                source_ids, disposition="memory_created", source_ref=observation.source_ref,
+                experience_event_id=event_id,
+            )
         return ExperienceProcessResult(
             "memory_created", decision.rationale or "V selected this experience for personal memory",
             signal, event=event, memory=memory, related_event_count=len(related),
