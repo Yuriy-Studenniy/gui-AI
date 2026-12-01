@@ -84,12 +84,23 @@ class PersonalMemoryStore:
         self._closed = False
         self._db = sqlite3.connect(path, timeout=max(.1, float(timeout)),
                                    check_same_thread=False, isolation_level="DEFERRED")
-        self._db.row_factory = sqlite3.Row
-        self._db.execute("PRAGMA foreign_keys=ON")
-        if path != ":memory:":
-            self._db.execute("PRAGMA journal_mode=WAL")
-        self._fts_available = False
-        self._schema()
+        try:
+            self._db.row_factory = sqlite3.Row
+            self._db.execute("PRAGMA foreign_keys=ON")
+            if path != ":memory:":
+                self._db.execute("PRAGMA journal_mode=WAL")
+            self._fts_available = False
+            self._schema()
+        except Exception:
+            # SQLite may have opened a handle before schema validation fails
+            # (for example, when an existing database file is corrupted).
+            # Always release it: Windows cannot remove the test/temp file while
+            # this partially initialized connection remains open.
+            try:
+                self._db.close()
+            finally:
+                self._closed = True
+            raise
 
     @property
     def fts_available(self) -> bool:
