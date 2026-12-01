@@ -158,7 +158,7 @@ MemoryActivation ищет кандидатов по каждому ограни�
 
 ## 7. Что ещё не реализовано
 
-Ситуационная активация, read-only World State и первый ограниченный графовый ассоциативный проход реализованы в feature/character-core. Последняя проверка этого среза: Personal experience memory tests [#46666719326](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46666719326) и Session Memory Core [#46666719135](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46666719135), commit \`6e6443991ab8030bce0f36204398e27bd5a7d5b7\`: оба workflow успешны; \`py_compile\`, Node syntax checks, journal tests и **183 Python tests** прошли. Windows runtime для этого среза ещё не выполнялся.
+Ситуационная активация, read-only World State и первый ограниченный графовый ассоциативный проход реализованы в feature/character-core. Последняя проверка этого среза: Personal experience memory tests [#46667546402](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546402) и Session Memory Core [#46667546060](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546060), commit \`aa17b8898483e3cb91bad07564b0a9632a466567\`: оба workflow успешны; \`py_compile\`, Node syntax checks, journal tests и **184 Python tests** прошли. Windows runtime для этого среза ещё не выполнялся.
 
 Остаются отдельные задачи:
 
@@ -280,6 +280,6 @@ Minecraft bridge использует отдельный `MinecraftExperienceJou
 3. Для запроса с безымянной ссылкой на человека допускается ограниченное расширение истории человека из найденного эпизода, только если текущая ситуация не содержит ambiguous alias, нет уже разрешённого person ID, а сущность не помечена observed_unconfirmed.
 4. На один запуск добавляется максимум 12 ассоциативных кандидатов. Их вклад в score ниже прямого совпадения; в reasons сохраняется, почему запись была добавлена.
 
-Проверки включают sibling memory из того же source event, восстановление других эпизодов человека по описанию без имени и блокировку такого расширения при неоднозначном псевдониме. Расширение read-only: оно не создаёт/не меняет events, memories, aliases, relationship dimensions или identity.
+Проверки включают sibling memory из того же source event, восстановление других эпизодов человека по описанию без имени, блокировку расширения при неоднозначном псевдониме и корректное поведение при одновременном упоминании известной игры. Расширение read-only: оно не создаёт/не меняет events, memories, aliases, relationship dimensions или identity.
 
 Это ещё не semantic embeddings. Графовая ассоциация использует уже сохранённые provenance/entity links и не обещает найти синоним без общего исходного эпизода или другого структурного ребра.

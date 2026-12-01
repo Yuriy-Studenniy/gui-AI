@@ -278,10 +278,10 @@ V способна самостоятельно выполнить ограни�
 - Безымянная ссылка на знакомого может связаться с найденным эпизодом, а возможный человек явно помечается как гипотеза.
 - Compact read-only World State автоматически включается в общий контекст. Он показывает только активные курируемые факты/сущности и задачи с явным lifecycle metadata; отсутствие SQLite остаётся нейтральным.
 - Ограниченный графовый ассоциативный проход: до четырёх seed-записей, sibling memories по тому же immutable source event, ограниченная история возможного участника эпизода без имени, максимум 12 дополнительных кандидатов.
-- Ambiguous aliases блокируют выдачу истории каждого кандидата и блокируют person expansion; observed_unconfirmed не используется как подтверждённый человек.
+- Ambiguous aliases блокируют выдачу истории каждого кандидата и person expansion; обычное упоминание известной игры/проекта само по себе person expansion не блокирует; observed_unconfirmed не используется как подтверждённый человек.
 - MemoryActivation и World State остаются read-only. Массовое сохранение переписки, кадров, polling snapshots и тиков не включается.
 
-**Проверка кода:** Personal experience memory tests [#46666719326](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46666719326) и Session Memory Core [#46666719135](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46666719135), commit \`6e6443991ab8030bce0f36204398e27bd5a7d5b7\): оба workflow successful; \`py_compile\`, Node syntax checks, Minecraft journal tests и **183 Python tests** прошли.
+**Проверка кода:** Personal experience memory tests [#46667546402](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546402) и Session Memory Core [#46667546060](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546060), commit \`aa17b8898483e3cb91bad07564b0a9632a466567\): оба workflow successful; \`py_compile\`, Node syntax checks, Minecraft journal tests и **184 Python tests** прошли.
 
 **Остаётся в этапе 6.9:**
 - настоящий semantic/embedding retrieval для синонимов и далёких перефразировок;

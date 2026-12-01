@@ -521,7 +521,7 @@ At the next implementation slice, bounded event/person graph association was add
 ## 30. Bounded associative retrieval over events and people
 
 **Branch:** \`feature/character-core\`  
-**Code commit:** [\`6e64439\`](https://github.com/Yuriy-Studenniy/gui-AI/commit/6e6443991ab8030bce0f36204398e27bd5a7d5b7)
+**Code commit:** [\`6e64439\`](https://github.com/Yuriy-Studenniy/gui-AI/commit/aa17b8898483e3cb91bad07564b0a9632a466567)
 
 \`memory_activation.py\` now performs a bounded two-pass selection:
 
@@ -535,6 +535,6 @@ At the next implementation slice, bounded event/person graph association was add
 
 **Regression coverage:** \`tests/test_memory_activation.py\` now covers sibling memories from one source event, name-free person-history expansion, and disabling person association when a nickname is ambiguous.
 
-**Automated verification:** Personal experience memory tests [#46666719326](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46666719326) and Session Memory Core [#46666719135](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46666719135), commit \`6e6443991ab8030bce0f36204398e27bd5a7d5b7\`: both successful; Python \`py_compile\`, Node syntax checks, Minecraft journal tests and **183 Python unit tests** passed.
+**Automated verification:** Personal experience memory tests [#46667546402](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546402) and Session Memory Core [#46667546060](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546060), commit \`aa17b8898483e3cb91bad07564b0a9632a466567\`: both successful; Python \`py_compile\`, Node syntax checks, Minecraft journal tests and **184 Python unit tests** passed.
 
 **Not verified:** live Windows application behaviour and end-to-end retrieval from the user's existing Personal Memory SQLite database. No embedding requests were made. The repository still has the NVIDIA API key placeholder \`нет\`; no automatic external embedding call is enabled.
