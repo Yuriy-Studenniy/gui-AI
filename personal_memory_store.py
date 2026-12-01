@@ -586,6 +586,22 @@ class PersonalMemoryStore:
                 raise
         return self.get_memory(uid)  # type: ignore[return-value]
 
+    def find_memories_by_source_event(
+        self, event_id: str, *, limit: int = 20
+    ) -> list[dict[str, Any]]:
+        """Return curated memories derived from one immutable experience event."""
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                """SELECT m.* FROM personal_memories m
+                   JOIN memory_source_events s ON s.memory_id=m.memory_id
+                   WHERE s.event_id=?
+                   ORDER BY m.significance DESC,m.occurred_at DESC
+                   LIMIT ?""",
+                (str(event_id), max(1, min(int(limit), 100))),
+            ).fetchall()
+            return [self._memory_dict(row) for row in rows]
+
     def get_memory(self, memory_id: str) -> Optional[dict[str, Any]]:
         with self._lock:
             self._ensure_open()
