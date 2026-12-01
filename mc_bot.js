@@ -46,7 +46,7 @@ function recordExperienceEvent(eventType, details = {}) {
   const event = {
     sequence,
     session_id: experienceSessionId,
-    event_id: \`\${experienceSessionId}:\${sequence}\`,
+    event_id: `${experienceSessionId}:${sequence}`,
     event_type: String(eventType),
     occurred_at: new Date().toISOString(),
     details: details && typeof details === 'object' ? details : {}
@@ -55,7 +55,7 @@ function recordExperienceEvent(eventType, details = {}) {
   if (experienceEventBuffer.length > EXPERIENCE_EVENT_BUFFER_LIMIT) {
     experienceEventBuffer.shift()
   }
-  console.log(\`[MC:EXPERIENCE] \${event.event_type} #\${sequence}\`)
+  console.log(`[MC:EXPERIENCE] ${event.event_type} #${sequence}`)
   return event
 }
 
@@ -265,7 +265,7 @@ async function mineBlocks(targetBlock, count) {
   if (mode === 'mine') {
     setMode('idle')
   }
-  console.log(\`[MC] Добыча завершена. Добыто: \${mined}\`)
+  console.log(`[MC] Добыча завершена. Добыто: ${mined}`)
   if (mined > 0) {
     recordExperienceEvent('mining_completed', {
       block_name: targetBlock,
@@ -550,7 +550,7 @@ app.post('/command', async (req, res) => {
             craft_count: count,
             crafting_table_used: Boolean(craftingTable)
           })
-          result = { ok: true, message: \`Скрафтила \${itemName} x\${count}\` }
+          result = { ok: true, message: `Скрафтила ${itemName} x${count}` }
         } catch (e) {
           result = { ok: false, error: e.message }
         }
