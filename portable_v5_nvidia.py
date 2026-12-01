@@ -2733,10 +2733,10 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         # If the new Character Core / Personal Experience layers yield no visible
         # response, retry once with the exact legacy context composition. This
         # isolates the regression and keeps the normal chat available.
-        if not answer or not answer.strip():
+        if iteration == 1 and (not answer or not answer.strip()):
             print(
                 "[DIAG:CONTEXT_FALLBACK] Расширенный контекст дал пустой ответ; "
-                "повторяю запрос без Character Core и Personal Experience."
+                "повторяю исходный запрос без Character Core и Personal Experience."
             )
             try:
                 legacy_messages = ContextBuilder.build_messages(
