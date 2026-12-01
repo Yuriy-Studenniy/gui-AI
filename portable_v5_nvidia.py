@@ -5134,24 +5134,24 @@ class App(ctk.CTk):
             if not bubble.winfo_exists():
                 continue
             if role == "user":
-                bubble.configure(fg_color="#2C3E50")
+                bubble.configure(fg_color="#202A32")
             elif role == "bot":
-                bubble.configure(fg_color="#1E3A2F")
+                bubble.configure(fg_color="#202A25")
             for lbl in bubble.winfo_children():
                 if isinstance(lbl, ctk.CTkLabel):
                     lbl.configure(text_color="white")
         
         try:
             self.chat_container.configure(fg_color="transparent")
-            bg = "#2B2B2B" if mode == "dark" else "#DBDBDB"
+            bg = "#0D1013" if mode == "dark" else "#E1E4E6"
             self.chat_container._parent_canvas.configure(bg=bg)
         except Exception:
             pass
 
     def apply_custom_theme(self):
-        user_bg = gui_settings.get("custom_bg_user", "#2C3E50")
-        bot_bg = gui_settings.get("custom_bg_bot", "#1E3A2F")
-        text_color = gui_settings.get("custom_text_color", "white")
+        user_bg = gui_settings.get("custom_bg_user", "#202A32")
+        bot_bg = gui_settings.get("custom_bg_bot", "#202A25")
+        text_color = gui_settings.get("custom_text_color", "#D6DDE2")
         chat_bg = gui_settings.get("custom_bg_chat", "")
         
         # Фон области чата
@@ -5165,7 +5165,7 @@ class App(ctk.CTk):
             try:
                 self.chat_container.configure(fg_color="transparent")
                 current_mode = ctk.get_appearance_mode()
-                bg = "#2B2B2B" if current_mode == "Dark" else "#DBDBDB"
+                bg = "#0D1013" if current_mode == "Dark" else "#E1E4E6"
                 self.chat_container._parent_canvas.configure(bg=bg)
             except Exception:
                 pass
@@ -5775,13 +5775,13 @@ class App(ctk.CTk):
             self.console_event("USER MESSAGE RENDERED" if role == "user" else "V RESPONSE RENDERED", "CHAT")
 
         msg_frame = ctk.CTkFrame(self.chat_container, fg_color="transparent")
-        msg_frame.pack(fill="x", pady=(5, 0), padx=5)
+        msg_frame.pack(fill="x", pady=(1, 1), padx=8)
         
         inner = ctk.CTkFrame(msg_frame, fg_color="transparent")
         inner.pack(anchor="e", side="top")
         
         bubble = ctk.CTkFrame(inner, fg_color="#2C3E50", corner_radius=12)
-        bubble.pack(side="left", padx=5)
+        bubble.pack(side="left", padx=3)
         
         if caption:
             cap = ctk.CTkLabel(bubble, text=caption, font=ctk.CTkFont(size=11, weight="bold"), text_color="white")
@@ -5930,9 +5930,9 @@ class App(ctk.CTk):
         # Обновляем шрифт во всех существующих сообщениях
         for name_lbl, text_lbl in self._chat_labels:
             if name_lbl and name_lbl.winfo_exists():
-                name_lbl.configure(font=ctk.CTkFont(size=int(val), weight="bold"))
+                name_lbl.configure(font=ctk.CTkFont(family="Consolas", size=int(val), weight="bold"))
             if text_lbl and text_lbl.winfo_exists():
-                text_lbl.configure(font=ctk.CTkFont(size=int(val)))
+                text_lbl.configure(font=ctk.CTkFont(family="Consolas", size=int(val)))
 
     MAX_WIDGET_MESSAGES = 100
 
@@ -5957,13 +5957,13 @@ class App(ctk.CTk):
         
         if role == "user":
             avatar_path = gui_settings["user_avatar"]
-            name = "Вы"
-            bg_color = gui_settings.get("custom_bg_user", "#15283D")
+            name = "USER"
+            bg_color = gui_settings.get("custom_bg_user", "#202A32")
             align = "e"
         elif role == "bot":
             avatar_path = gui_settings["bot_avatar"]
             name = "V"
-            bg_color = gui_settings.get("custom_bg_bot", "#122820")
+            bg_color = gui_settings.get("custom_bg_bot", "#202A25")
             align = "w"
         else:
             avatar_path = ""
@@ -5974,41 +5974,41 @@ class App(ctk.CTk):
         inner = ctk.CTkFrame(msg_frame, fg_color="transparent")
         inner.pack(anchor=align, side="top")
         
-        bubble = ctk.CTkFrame(inner, fg_color=bg_color, corner_radius=9, border_width=1 if role in ("user", "bot") else 0, border_color=("#2A4B67" if role == "user" else "#285342") if role in ("user", "bot") else bg_color)
+        bubble = ctk.CTkFrame(inner, fg_color=bg_color, corner_radius=3, border_width=1 if role in ("user", "bot") else 0, border_color=("#394650" if role == "user" else "#3A4840") if role in ("user", "bot") else bg_color)
         
         avatar_label = None
         try:
             if avatar_path and os.path.exists(avatar_path):
-                img = Image.open(avatar_path).resize((36, 36))
-                photo = ctk.CTkImage(light_image=img, dark_image=img, size=(36, 36))
+                img = Image.open(avatar_path).resize((28, 28))
+                photo = ctk.CTkImage(light_image=img, dark_image=img, size=(28, 28))
                 avatar_label = ctk.CTkLabel(inner, image=photo, text="")
                 avatar_label.image = photo
             else:
                 fallback = "🧑" if role == "user" else ("🤖" if role == "bot" else "•")
-                avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(size=22))
+                avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family="Consolas", size=17, weight="bold"))
         except Exception:
             fallback = "🧑" if role == "user" else ("🤖" if role == "bot" else "•")
             avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(size=22))
         
         if align == "w":
-            avatar_label.pack(side="left", padx=(0, 8))
+            avatar_label.pack(side="left", padx=(0, 5))
             bubble.pack(side="left", padx=5)
         else:
             bubble.pack(side="left", padx=5)
-            avatar_label.pack(side="left", padx=(8, 0))
+            avatar_label.pack(side="left", padx=(5, 0))
         
         font_size = gui_settings.get("font_size", 13)
         text_color = gui_settings.get("custom_text_color", "white")
         
         name_label = None
         if name:
-            name_label = ctk.CTkLabel(bubble, text=name, font=ctk.CTkFont(family="Consolas", size=10, weight="bold"), text_color=("#82B7FF" if role == "user" else "#65D9CC"))
-            name_label.pack(anchor="w" if align == "w" else "e", padx=(10, 10), pady=(5, 0))
+            name_label = ctk.CTkLabel(bubble, text=name, font=ctk.CTkFont(family="Consolas", size=10, weight="bold"), text_color=("#9AAEBB" if role == "user" else "#A4B6A6"))
+            name_label.pack(anchor="w" if align == "w" else "e", padx=(9, 9), pady=(3, 0))
         
         wrap_width = max(520, min(1050, self.chat_container.winfo_width() - 150)) if self.chat_container.winfo_width() > 200 else 760
-        text_label = ctk.CTkLabel(bubble, text=text, font=ctk.CTkFont(size=max(13, font_size)), 
+        text_label = ctk.CTkLabel(bubble, text=text, font=ctk.CTkFont(family="Consolas", size=max(12, font_size)), 
                                   wraplength=wrap_width, justify="left", text_color=text_color)
-        text_label.pack(anchor="w" if align == "w" else "e", padx=(10, 10), pady=(0, 8))
+        text_label.pack(anchor="w" if align == "w" else "e", padx=(9, 9), pady=(0, 5))
         
         # Сохраняем ссылки для обновления шрифта и цвета
         self._chat_labels.append((name_label, text_label))
