@@ -123,8 +123,9 @@ def prepare_minecraft_activity_observation(
     if not scope:
         raise ValueError("Minecraft namespace is required")
 
+    raw_events = list(events or ())
     safe_events: list[dict[str, Any]] = []
-    for raw in events or ():
+    for raw in raw_events:
         if not isinstance(raw, Mapping):
             continue
         kind = _clean(raw.get("event_type"), 80).casefold()
@@ -150,7 +151,7 @@ def prepare_minecraft_activity_observation(
 
     session_ids = {
         _clean(raw.get("session_id"), 120)
-        for raw in (events or ())
+        for raw in raw_events
         if isinstance(raw, Mapping) and _clean(raw.get("session_id"), 120)
     }
     session_id = next(iter(session_ids)) if len(session_ids) == 1 else scope
