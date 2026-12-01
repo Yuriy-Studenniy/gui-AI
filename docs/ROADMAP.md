@@ -279,7 +279,7 @@ V способна самостоятельно выполнить ограни�
 - Добавлены unit-сценарии: описание знакомого человека без имени, недавний контекст и структурированные activity/goals/objects.
 
 **Остаётся в этапе 6.9:**
-- завершить и подтвердить автоматические тесты нового кода;
+- автоматические проверки нового кода пройдены: Personal experience memory tests #238 (172 Python tests) и Session Memory Core #95 успешны на commit `0910a0ddfe034f004b068d9234eb80ef3c4dc2ba`;
 - end-to-end Windows live test общего контекста и Minecraft arrival;
 - compact World State, embedding/semantic retrieval по синонимам и устойчивым описаниям;
 - подключение каждого внешнего perception cycle, а не только conversational paths общего builder;
