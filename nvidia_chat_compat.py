@@ -7,6 +7,7 @@ def build_nvidia_chat_payload(
     model: str,
     messages: list[dict[str, Any]],
     options: Optional[Mapping[str, Any]] = None,
+    reasoning_effort: str = "none",
 ) -> dict[str, Any]:
     """Build a chat request using documented Nemotron reasoning controls.
 
@@ -14,6 +15,10 @@ def build_nvidia_chat_payload(
     Avoid undocumented/conflicting chat-template keys: a 400 retry without
     the reasoning setting would silently restore the model's default thinking.
     """
+    effort = str(reasoning_effort or "none").strip().lower()
+    if effort not in {"none", "medium", "high"}:
+        effort = "none"
+
     payload: dict[str, Any] = {
         "model": str(model),
         "messages": messages,
@@ -21,7 +26,7 @@ def build_nvidia_chat_payload(
         "temperature": 1.0,
         "max_tokens": 2048,
         "top_p": 0.95,
-        "reasoning_effort": "none",
+        "reasoning_effort": effort,
     }
     if options:
         if "temperature" in options:
@@ -32,6 +37,15 @@ def build_nvidia_chat_payload(
             payload["max_tokens"] = max(512, int(options["num_predict"]) + 512)
         if "max_tokens" in options:
             payload["max_tokens"] = int(options["max_tokens"])
+
+    # Reasoning tokens count toward max_tokens; reserve enough room for both
+    # internal reasoning and the visible answer in medium/high modes.
+    reasoning_budgets = {"medium": 4096, "high": 16384}
+    if effort in reasoning_budgets:
+        budget = reasoning_budgets[effort]
+        payload["reasoning_budget"] = budget
+        payload["max_tokens"] = min(32768, int(payload["max_tokens"]) + budget)
+
     return payload
 
 
