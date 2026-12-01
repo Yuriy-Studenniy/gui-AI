@@ -198,6 +198,16 @@ class PersonalExperienceRuntime:
             store = self._store
         return store.add_entity_alias(entity_id, alias, **kwargs)
 
+    def find_memories_by_source_event(self, event_id: str, *, limit: int = 20) -> list[dict]:
+        with self._lock:
+            if self._disabled or self._store is None:
+                if not self.database_path.is_file():
+                    return []
+                self._store = PersonalMemoryStore(self.database_path)
+                self._activation = MemoryActivation(self._store)
+            store = self._store
+        return store.find_memories_by_source_event(event_id, limit=limit)
+
     def process_observation(self, observation: ExperienceObservation, *, reviewer) -> ExperienceProcessResult:
         """Explicitly persist an observation after review.
 
