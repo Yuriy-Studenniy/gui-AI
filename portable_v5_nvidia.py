@@ -5844,13 +5844,26 @@ class App(ctk.CTk):
         if self.vad_enabled:
             gui_queue.put(("status", "👂 Уже слушаю..."))
             return
-        self.mic_btn.configure(fg_color="#388E3C", text="🔴")
+        for button_name in ("mic_btn", "mic_btn_compact"):
+            button = getattr(self, button_name, None)
+            if button is not None:
+                try:
+                    button.configure(fg_color="#7B3038", text="●  RECORDING")
+                except Exception:
+                    pass
         start_recording()
 
     def on_mic_release(self):
         if self.vad_enabled:
             return
-        self.mic_btn.configure(fg_color="#D32F2F", text="🎙️")
+        for button_name in ("mic_btn", "mic_btn_compact"):
+            button = getattr(self, button_name, None)
+            if button is not None:
+                try:
+                    label = "●   HOLD TO TALK" if button_name == "mic_btn" else "MIC"
+                    button.configure(fg_color="#173C43", text=label)
+                except Exception:
+                    pass
         stop_recording()
 
     def build_ui(self):
