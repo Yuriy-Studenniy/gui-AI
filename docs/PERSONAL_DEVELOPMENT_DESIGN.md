@@ -59,7 +59,7 @@ V может расширять личность за счёт собствен�
 
 Опциональный semantic/embedding retrieval теперь также добавлен: отдельный NIM-compatible provider, SQLite float32 vector cache, query/passage modes, bounded indexing и cosine ranking. Встроенный hosted default — NVIDIA Nemotron 3.5 Embed 1B (multilingual, evaluated by NVIDIA including Russian). Провайдер выключен без явного opt-in. При включении система передаёт текущий bounded query и новые curated memory passages настроенному провайдеру; это может содержать персональные данные и не является анонимизацией. Подробная конфигурация и границы передачи описаны в PERSONAL_EXPERIENCE_DESIGN.md §16.
 
-Проверка code commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`: GitHub Personal experience #46672827180 и Session Memory #46672827178 успешны, 201 Python tests. Тесты используют mock/fake provider, поэтому реальный NVIDIA endpoint и качество на базе V ещё не проверены.
+Проверка code commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`: GitHub Personal experience #46673493262 и Session Memory #46673494233 успешны, 202 Python tests. Тесты используют mock/fake provider, поэтому реальный NVIDIA endpoint и качество на базе V ещё не проверены.
 
 Следующий блок — оценка retrieval quality на репрезентативных примерах, Windows live test и подключение остальных агрегированных GUI/voice/perception paths. Действия по точному имени — лишь один частный случай общего механизма.
 

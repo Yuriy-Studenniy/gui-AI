@@ -286,7 +286,7 @@ V способна самостоятельно выполнить ограни�
 
 **Конфигурация embedding:** hosted NVIDIA default \`nvidia/nemotron-3.5-embed-1b\`, endpoint \`https://integrate.api.nvidia.com/v1\`; required environment opt-in: \`V_MEMORY_EMBEDDINGS_ENABLED=1\` + \`V_MEMORY_EMBEDDINGS_API_KEY\`. Local NIM-compatible endpoint допускается через \`V_MEMORY_EMBEDDINGS_BASE_URL\`. Hosted requests требуют HTTPS. При включении текущие bounded situation queries и новые curated memory passages передаются embedding provider; это может включать персональные сведения и не означает полной анонимизации. Не включать hosted use без осознанного согласия. Подробности в \`docs/PERSONAL_EXPERIENCE_DESIGN.md\` §16.
 
-**Проверка кода:** commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`; Personal experience [#46672827180](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827180) и Session Memory [#46672827178](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827178) successful; **201 Python tests** в каждом, \`py_compile\`, Node syntax и Minecraft journal tests прошли. Тесты используют fake embedding provider; NVIDIA network endpoint не вызывался.
+**Проверка кода:** commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`; Personal experience [#46673493262](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673493262) и Session Memory [#46673494233](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673494233) successful; **202 Python tests** в каждом, \`py_compile\`, Node syntax и Minecraft journal tests прошли. Тесты используют fake embedding provider; NVIDIA network endpoint не вызывался.
 
 **Остаётся в этапе 6.9:**
 - оценить recall/precision и калибровать cosine threshold/semantic score на репрезентативных реальных V воспоминаниях;

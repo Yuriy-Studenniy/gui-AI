@@ -158,7 +158,7 @@ MemoryActivation ищет кандидатов по каждому ограни�
 
 ## 7. Что ещё не реализовано
 
-Ситуационная активация, read-only World State, graph association и опциональный semantic retrieval реализованы в feature/character-core. Последний кодовый срез: commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`; Personal experience [#46672827180](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827180) и Session Memory [#46672827178](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827178) успешны, **201 Python tests** в каждом workflow. Windows runtime и качество реального retrieval на пользовательской базе ещё не подтверждены.
+Ситуационная активация, read-only World State, graph association и опциональный semantic retrieval реализованы в feature/character-core. Последний кодовый срез: commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`; Personal experience [#46673493262](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673493262) и Session Memory [#46673494233](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673494233) успешны, **202 Python tests** в каждом workflow. Windows runtime и качество реального retrieval на пользовательской базе ещё не подтверждены.
 
 Остаются отдельные задачи:
 
@@ -321,4 +321,4 @@ $env:V_MEMORY_EMBEDDINGS_API_KEY = "<твой NVIDIA API key>"
 
 ### Что проверено
 
-GitHub Actions на commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`: Personal experience [#46672827180](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827180) и Session Memory [#46672827178](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827178) успешны; \`py_compile\`, Node syntax, Minecraft journal **6/6**, Python \`unittest discover\` **201/201**. Тесты используют fake provider и не обращаются к NVIDIA. Живой NVIDIA endpoint, точность embedding-модели на реальной базе V и Windows runtime ещё не тестировались.
+GitHub Actions на commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`: Personal experience [#46673493262](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673493262) и Session Memory [#46673494233](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673494233) успешны; \`py_compile\`, Node syntax, Minecraft journal **6/6**, Python \`unittest discover\` **201/201**. Тесты используют fake provider и не обращаются к NVIDIA. Живой NVIDIA endpoint, точность embedding-модели на реальной базе V и Windows runtime ещё не тестировались.

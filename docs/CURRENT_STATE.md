@@ -566,7 +566,7 @@ The SQLite write is a derivative vector cache only. It does not create or alter 
 
 ### Verification
 
-Personal experience workflow [#46672827180](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827180) and Session Memory workflow [#46672827178](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827178), code commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`: both successful; Python **201 tests**, compile, Node syntax and Minecraft journal tests passed.
+Personal experience workflow [#46673493262](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673493262) and Session Memory workflow [#46673494233](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673494233), code commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`: both successful; Python **201 tests**, compile, Node syntax and Minecraft journal tests passed.
 
 Tests use fake embedding providers; no external embedding API call was made. Not yet verified: real NVIDIA endpoint, retrieval quality over the user's actual memory corpus, Windows runtime, latency/cost under a long interactive session, or all external perception adapters. Current similarity threshold/weights are initial heuristics and require evaluation on representative V data.
 
