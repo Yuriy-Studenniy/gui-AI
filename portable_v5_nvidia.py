@@ -31,7 +31,7 @@ from episode_consolidation import SessionEpisodeConsolidator
 from context_builder import ContextBuilder
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
-from nvidia_chat_compat import build_nvidia_chat_payload, extract_nvidia_chat_result
+from nvidia_chat_compat import build_nvidia_chat_payload
 from semantic_memory_preference import (
     load_semantic_memory_search_preference,
     save_semantic_memory_search_preference,
@@ -143,21 +143,14 @@ def call_groq(messages, options=None, timeout=120):
             # Не удаляем reasoning_effort при 400: без него Nemotron возвращается
             # к режиму reasoning по умолчанию и может съесть весь лимит ответа.
             resp.raise_for_status()
-            content, reasoning, finish_reason, completion_tokens = extract_nvidia_chat_result(resp.json())
+            msg = resp.json()["choices"][0]["message"]
+            content = (msg.get("content") or "").strip()
+            reasoning = (msg.get("reasoning_content") or "").strip()
             if not content and reasoning:
                 print(
-                    "⚠️ NVIDIA вернула reasoning без текста ответа: "
-                    f"finish_reason={finish_reason or 'unknown'}, "
-                    f"completion_tokens={completion_tokens if completion_tokens is not None else 'unknown'}, "
-                    f"reasoning_chars={len(reasoning)}."
+                    f"⚠️ Модель сожгла все токены на reasoning ({len(reasoning)} символов), ответ пуст"
                 )
                 return ""
-            if not content:
-                print(
-                    "⚠️ NVIDIA вернула пустой текст ответа: "
-                    f"finish_reason={finish_reason or 'unknown'}, "
-                    f"completion_tokens={completion_tokens if completion_tokens is not None else 'unknown'}."
-                )
             return content
         except Exception as e:
             print(f"❌ NVIDIA: {str(e)[:150]}")
@@ -5916,8 +5909,8 @@ class App(ctk.CTk):
         
         self.settings_window = ctk.CTkToplevel(self)
         self.settings_window.title("⚙️ Настройки")
-        self.settings_window.geometry("650x600")
-        self.settings_window.minsize(550, 450)
+        self.settings_window.geometry("650x700")
+        self.settings_window.minsize(550, 550)
         self.settings_window.transient(self)
         
         tabview = ctk.CTkTabview(self.settings_window, width=600, height=520)
