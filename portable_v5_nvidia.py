@@ -2131,12 +2131,17 @@ def _build_shared_context_messages(
     personal_query = str(retrieval_query or user_prompt or "").strip()
     recent_activation_fragments = [
         str(item.get("content") or "").strip()
-        for item in recent_messages[-6:]
+        for item in reversed(recent_messages[-4:])
         if item.get("role") in ("user", "assistant")
         and str(item.get("content") or "").strip()
     ]
-    supplied_activation_fragments = list(activation_fragments or ())
-    activation_context_fragments = supplied_activation_fragments + recent_activation_fragments
+    if isinstance(activation_fragments, str):
+        supplied_activation_fragments = [activation_fragments]
+    else:
+        supplied_activation_fragments = list(activation_fragments or ())
+    # Prefer the nearest dialogue turns, then append independent perception/tool
+    # observations. ActivationContext bounds this combined list before retrieval.
+    activation_context_fragments = recent_activation_fragments + supplied_activation_fragments
     has_situation_data = bool(
         personal_query or activation_context_fragments or activation_task
         or activation_activity or activation_goals or activation_objects
@@ -2574,7 +2579,6 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         session_summary=session_ctx,
         retrieved_memory=retrieved_memory,
         retrieval_query=text,
-        activation_activity="Основной диалог",
         activation_task=text,
         activation_fragments=[vision_desc, search_context, mc_ctx],
         activation_tags=(("vision",) if vision_desc else ()) + (("web_search",) if search_context else ()) + (("minecraft",) if mc_ctx else ()),
