@@ -661,3 +661,15 @@ tools/memory_viewer содержит:
 - отзыв связи не делает автоматически ни одну запись active.
 
 Memory Viewer показывает список и историю связей; создавать/отзывать их позволяет только в edit mode. Исходные memory content, events, entities и evidence links не удаляются и не сливаются. Автоматический анализ текста на противоречия пока не подключён.
+
+
+## 37. Проверка связей воспоминаний
+
+Кодовый срез relations зафиксирован в commit `79602be4f24b0912c301262c990089b15755421d`.
+
+- Personal experience workflow [#46747590903](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46747590903) — success; `py_compile` memory modules/viewer/new tests, Minecraft Node syntax and journal tests passed; **237 Python unit tests OK**.
+- Session Memory Core workflow [#46747590741](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46747590741) — success; compile and **237 Python unit tests OK**.
+- Новые тесты `tests/test_memory_relations.py` покрывают все 4 типа связей, direction, контекстные причины, idempotency, retraction, immutable relation history и запреты на некорректные ссылки.
+- Не проверено: запуск Memory Viewer на Windows, поведение файловых блокировок при одновременно открытом V, ручная работа с реальной пользовательской базой и качество связей при длительном использовании.
+
+Следующая пользовательская проверка — на резервной копии базы: read-only просмотр связей, создание contradicts, наблюдение двух contested записей в деталях/контексте, отзыв связи, создание superseded_by и проверка, что старая запись больше не попадает в обычный поиск. Отзыв связи не реактивирует contested записи автоматически.

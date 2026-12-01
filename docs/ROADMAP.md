@@ -358,4 +358,4 @@ V способна самостоятельно выполнить ограни�
 - Активные отношения попадают в retrieved memory context вместе с reason, чтобы V видела конфликт и не выдавала contested claims за подтверждённый факт.
 - Автоматическое semantic conflict detection и duplicate merge не входят в этот срез.
 
-Критерии готовности code-slice: migration на существующей базе, idempotency, append-only relation history, статусы/provenance, retrieval rendering и Windows UI проверки. CI подтверждает unit/Linux, но не реальный пользовательский UI.
+**Проверка кода:** commit `79602be4f24b0912c301262c990089b15755421d`; Personal experience [#46747590903](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46747590903) и Session Memory Core [#46747590741](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46747590741) завершились success. Каждый workflow выполнил `unittest discover -s tests -v`: **237 tests OK**; memory workflow дополнительно проверил py_compile memory viewer, оба новых тестовых модуля, Minecraft Node syntax и journal tests. Это Linux/Python 3.11, не Windows GUI live-test.
