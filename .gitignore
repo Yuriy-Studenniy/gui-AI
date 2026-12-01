@@ -5,3 +5,7 @@ personal_experience.sqlite3-wal
 personal_experience.sqlite3-shm
 minecraft_experience_events.json
 minecraft_experience_events.json.tmp
+
+# Local opt-in preference; contains no secrets or memory content
+semantic_memory_search.json
+semantic_memory_search.json.tmp
