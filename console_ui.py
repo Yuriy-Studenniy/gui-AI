@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import time
 from tkinter import colorchooser
+from tkinter import font as tkfont
 
 import customtkinter as ctk
 
@@ -39,6 +40,31 @@ COLORS = {
 
 FONT_UI = "Segoe UI"
 FONT_MONO = "Consolas"
+
+
+def _configure_font_families(root):
+    """Choose installed Windows fonts with reliable Cyrillic coverage."""
+    global FONT_UI, FONT_MONO
+    try:
+        available = {name.casefold(): name for name in tkfont.families(root)}
+    except Exception:
+        return
+
+    for candidate in ("Segoe UI", "Arial", "Tahoma"):
+        if candidate.casefold() in available:
+            FONT_UI = available[candidate.casefold()]
+            break
+
+    for candidate in (
+        "Cascadia Mono",
+        "Cascadia Code",
+        "JetBrains Mono",
+        "Consolas",
+        "Courier New",
+    ):
+        if candidate.casefold() in available:
+            FONT_MONO = available[candidate.casefold()]
+            break
 
 
 def _label(parent, text, size=12, color=None, bold=False, mono=False, **kwargs):
@@ -197,6 +223,8 @@ def _refresh_telemetry(app, env):
 
 
 def build_console_ui(app, env):
+    _configure_font_families(app)
+    app.chat_font_family = FONT_UI
     ctk.set_appearance_mode("dark")
     ctk.set_default_color_theme("dark-blue")
     app.configure(fg_color=COLORS["root"])
