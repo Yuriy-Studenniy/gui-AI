@@ -5931,9 +5931,16 @@ class App(ctk.CTk):
         # Обновляем шрифт во всех существующих сообщениях
         for name_lbl, text_lbl in self._chat_labels:
             if name_lbl and name_lbl.winfo_exists():
-                name_lbl.configure(font=ctk.CTkFont(family="Consolas", size=int(val), weight="bold"))
+                name_lbl.configure(font=ctk.CTkFont(
+                    family=getattr(self, "terminal_font_family", "Consolas"),
+                    size=10,
+                    weight="bold",
+                ))
             if text_lbl and text_lbl.winfo_exists():
-                text_lbl.configure(font=ctk.CTkFont(family="Consolas", size=int(val)))
+                text_lbl.configure(font=ctk.CTkFont(
+                    family=getattr(self, "chat_font_family", "Segoe UI"),
+                    size=int(val),
+                ))
 
     MAX_WIDGET_MESSAGES = 100
 
@@ -6003,7 +6010,7 @@ class App(ctk.CTk):
         
         name_label = None
         if name:
-            name_label = ctk.CTkLabel(bubble, text=name, font=ctk.CTkFont(family="Consolas", size=10, weight="bold"), text_color=("#9AAEBB" if role == "user" else "#A4B6A6"))
+            name_label = ctk.CTkLabel(bubble, text=name, font=ctk.CTkFont(family=getattr(self, "terminal_font_family", "Consolas"), size=10, weight="bold"), text_color=("#9AAEBB" if role == "user" else "#A4B6A6"))
             name_label.pack(anchor="w" if align == "w" else "e", padx=(9, 9), pady=(3, 0))
         
         wrap_width = max(520, min(1050, self.chat_container.winfo_width() - 150)) if self.chat_container.winfo_width() > 200 else 760
