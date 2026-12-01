@@ -406,6 +406,7 @@ class PersonalMemoryStore:
     def mark_external_event_ids_processed(
         self, source_event_ids: Iterable[str], *,
         disposition: str = "rejected", source_ref: str = "",
+        experience_event_id: Optional[str] = None,
     ) -> int:
         """Record that V reviewed source events even when she chose not to retain them.
 
@@ -419,15 +420,20 @@ class PersonalMemoryStore:
         if not ids:
             return 0
         now, source = _utc_now(), _clean(source_ref, 240)
+        linked_event_id = str(experience_event_id or "").strip() or None
         with self._lock:
             self._ensure_open()
             try:
+                if linked_event_id and not self._db.execute(
+                    "SELECT 1 FROM experience_events WHERE event_id=?", (linked_event_id,)
+                ).fetchone():
+                    raise KeyError(f"Unknown experience event: {linked_event_id}")
                 before = self._db.total_changes
                 self._db.executemany(
                     """INSERT OR IGNORE INTO external_event_receipts
                        (source_event_id,experience_event_id,source_ref,disposition,processed_at)
-                       VALUES(?,NULL,?,?,?)""",
-                    [(item, source, state, now) for item in ids],
+                       VALUES(?,?,?,?,?)""",
+                    [(item, linked_event_id, source, state, now) for item in ids],
                 )
                 self._db.commit()
                 return self._db.total_changes - before
@@ -448,7 +454,8 @@ class PersonalMemoryStore:
     def record_event(self, event_type: str, summary: str, *, details: Optional[Mapping[str, Any]] = None,
                      source_type: str, source_ref: str = "", confidence: float = 1.0,
                      observed_at: Optional[str] = None, event_id: Optional[str] = None,
-                     entities: Optional[Iterable[str | Mapping[str, str]]] = None) -> dict[str, Any]:
+                     entities: Optional[Iterable[str | Mapping[str, str]]] = None,
+                     register_external_receipts: bool = True) -> dict[str, Any]:
         kind, text, source = _clean(event_type, 100).casefold(), _clean(summary, 2000), str(source_type or "").strip().casefold()
         if not kind or not text:
             raise ValueError("event_type and summary are required")
@@ -470,7 +477,7 @@ class PersonalMemoryStore:
                 self._db.executemany("INSERT INTO event_entities VALUES(?,?,?)",
                                      [(uid, eid, role) for eid, role in links])
                 external_ids = details.get("source_event_ids", ()) if isinstance(details, Mapping) else ()
-                if isinstance(external_ids, (list, tuple, set)):
+                if register_external_receipts and isinstance(external_ids, (list, tuple, set)):
                     normalized_external_ids = list(dict.fromkeys(
                         _clean(item, 180) for item in external_ids if _clean(item, 180)
                     ))
