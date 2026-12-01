@@ -319,8 +319,17 @@ class MemoryActivation:
                 candidates[memory["memory_id"]] = memory
 
         type_filter = {x.casefold() for x in context.memory_types}
+        ambiguous_entity_ids = structured_ambiguous | text_ambiguous
         ranked = []
         for memory in candidates.values():
+            linked_entities = {
+                str(item.get("entity_id") or "")
+                for item in memory.get("entities") or ()
+            }
+            # Do not let lexical overlap bypass an ambiguous person mention:
+            # relationship/personal episodes linked to any candidate stay hidden.
+            if linked_entities.intersection(ambiguous_entity_ids):
+                continue
             if type_filter and memory.get("memory_type") not in type_filter:
                 continue
             multiplier = self.STATUS_MULTIPLIERS.get(str(memory.get("status") or ""))
