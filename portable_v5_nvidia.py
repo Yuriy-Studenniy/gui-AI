@@ -5953,7 +5953,7 @@ class App(ctk.CTk):
                 print(f"⚠️ Не удалось записать сообщение в Session Memory: {memory_error}")
 
         msg_frame = ctk.CTkFrame(self.chat_container, fg_color="transparent")
-        msg_frame.pack(fill="x", pady=(5, 0), padx=5)
+        msg_frame.pack(fill="x", pady=(1, 1), padx=8)
         
         if role == "user":
             avatar_path = gui_settings["user_avatar"]
@@ -5988,17 +5988,17 @@ class App(ctk.CTk):
                 avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family="Consolas", size=17, weight="bold"))
         except Exception:
             fallback = "🧑" if role == "user" else ("🤖" if role == "bot" else "•")
-            avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(size=22))
+            avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family="Consolas", size=17, weight="bold"))
         
         if align == "w":
             avatar_label.pack(side="left", padx=(0, 5))
-            bubble.pack(side="left", padx=5)
+            bubble.pack(side="left", padx=3)
         else:
             bubble.pack(side="left", padx=5)
             avatar_label.pack(side="left", padx=(5, 0))
         
         font_size = gui_settings.get("font_size", 13)
-        text_color = gui_settings.get("custom_text_color", "white")
+        text_color = gui_settings.get("custom_text_color", "#D6DDE2")
         
         name_label = None
         if name:
