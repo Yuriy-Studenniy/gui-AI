@@ -258,6 +258,18 @@ class SessionAwareQueue(queue.Queue):
 
 
 gui_queue = SessionAwareQueue()
+
+
+def _console_log(message: str, source: str = "TOOL"):
+    """Queue a durable, concise event for the GUI journal from any worker thread."""
+    try:
+        cleaned = re.sub(r"\\s+", " ", str(message or "")).strip()
+        if cleaned:
+            gui_queue.put(("console_event", (str(source or "TOOL")[:8], cleaned[:220])))
+    except Exception:
+        pass
+
+
 chat_history = SessionMemory()
 character_core = CharacterCore()
 
@@ -529,7 +541,9 @@ def _print_timing():
     parts.append(f"голос {tts:.1f}s")
 
     total = now - _turn_t0
-    print(f"⏱️ {total:.1f}s — {' + '.join(parts)}")
+    summary = f"{total:.1f}s — {' + '.join(parts)}"
+    print(f"⏱️ {summary}")
+    _console_log(summary, "TIME")
 
 def _print_status():
     """Статус V — одна строка."""
