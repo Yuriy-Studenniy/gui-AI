@@ -5848,7 +5848,8 @@ class App(ctk.CTk):
             button = getattr(self, button_name, None)
             if button is not None:
                 try:
-                    button.configure(fg_color="#7B3038", text="●  RECORDING")
+                    label = "●  ЗАПИСЬ" if button_name == "mic_btn" else "REC"
+                    button.configure(fg_color="#493638", text=label)
                 except Exception:
                     pass
         start_recording()
@@ -5860,7 +5861,7 @@ class App(ctk.CTk):
             button = getattr(self, button_name, None)
             if button is not None:
                 try:
-                    label = "●   HOLD TO TALK" if button_name == "mic_btn" else "MIC"
+                    label = "●   НАЖАТЬ ДЛЯ ЗАПИСИ" if button_name == "mic_btn" else "МИК"
                     button.configure(fg_color="#173C43", text=label)
                 except Exception:
                     pass
@@ -5987,7 +5988,7 @@ class App(ctk.CTk):
                 fallback = "U" if role == "user" else ("V" if role == "bot" else "·")
                 avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family="Consolas", size=14, weight="bold"))
         except Exception:
-            fallback = "🧑" if role == "user" else ("🤖" if role == "bot" else "•")
+            fallback = "U" if role == "user" else ("V" if role == "bot" else "·")
             avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family="Consolas", size=17, weight="bold"))
         
         if align == "w":
