@@ -1,5 +1,19 @@
 # CURRENT STATE — фактическое состояние проекта
 
+> **Актуальность:** исторические разделы ниже описывают последовательные этапы реализации и могут содержать статус, который позднее был изменён. Для текущего состояния считать авторитетным этот блок и последние разделы документа (после §31). Ветка: feature/character-core; проверенный HEAD на момент обновления документации: c362cab0d6fd13a559d463775949de0d919af4cd.
+
+## Текущий срез (2026-12-02)
+
+- Основной исполняемый файл: portable_v5_nvidia.py. Новая оболочка GUI находится в console_ui.py; старые варианты portable не являются целью работ.
+- SessionMemory — SQLite :memory:, только активный процесс. Personal Experience Memory — отдельный файл personal_experience.sqlite3.
+- Автоматический диалоговый capture реализован через SessionEpisodeConsolidator → conversation adapter → ExperienceReviewer → ExperienceEngine. В долговременную память отправляется агрегированный эпизод для review, не каждая сырая реплика.
+- Read-through MemoryActivation и компактный World State автоматически включаются в общий Context Builder. Локальный lexical/associative retrieval не зависит от semantic opt-in; embeddings выключены по умолчанию.
+- Отдельный tools/memory_viewer показывает записи и происхождение в SQLite read-only. Изменение содержимого и журнал content revisions ещё не реализованы.
+- GUI использует console layout; журнал показывает durable tool/action/time events и один заменяемый status row для повторяющихся фаз. Кнопка очистки очищает только отображаемый журнал.
+- В Settings → Behavior доступен Nemotron reasoning mode none / medium / high; значение локально хранится в reasoning_mode.json.
+- Seed Identity / стабильная исходная основа Character Core не меняется механизмом Personal Experience Memory. Приобретённый опыт хранится отдельным слоем.
+
+**Пределы проверки:** ранее пользователь сообщил о локальном результате 207 unit-тестов со статусом OK для соответствующего набора модулей памяти. Это не подтверждает Windows GUI end-to-end. Просмотрщик, новая console UI, голосовые интеграции и реальный NVIDIA reasoning compatibility требуют проверки в целевой Windows-сборке. Старые CI runs из исторических разделов не следует трактовать как тестирование последнего HEAD.
 **Последняя статическая сверка:** 2026-12-01  
 **Репозиторий:** Yuriy-Studenniy/gui-AI  
 **Исходная проверенная ветка:** main
@@ -576,3 +590,39 @@ Tests use fake embedding providers; no external embedding API call was made. Not
 
 Remaining in stage 6.9: Windows live test, representative retrieval-quality evaluation, and activation via the remaining aggregated GUI/voice/perception adapters. Acquired Character Profile stays a later stage; Seed Identity is unchanged.
 
+
+
+## 32. Автоматический capture диалогового опыта
+
+В episode_consolidation.py добавлен callback on_episode. После создания осмысленного SessionEpisode запись сначала добавляется во временную SessionMemory, затем callback вызывается вне внутреннего lock. Пока reviewer выполняет проверку, consolidator остаётся отмеченным как running, чтобы следующий пакет не начал конкурирующую обработку.
+
+- Episode summarizer возвращает context_flags: test, roleplay, hypothetical, quoted.
+- conversation_experience_adapter.py переводит эпизод в нормализованный ExperienceObservation, источник — user_report; сохраняются episode/event UID и source message UIDs.
+- portable_v5_nvidia.py подключает callback к _record_conversation_episode(). Он проверяет session ID и context flags, вызывает ExperienceReviewer через PersonalExperienceRuntime.
+- Reviewer для обычной беседы не должен брать слова V за факты пользователя, не выводит устойчивый интерес из одного вопроса и не сохраняет secrets/credentials, идентификаторы документов/аккаунтов и чувствительные категории данных.
+- Отказ reviewer не должен прерывать обычный диалог. Ошибка persistent memory fail-open.
+
+Пользователь подтвердил после локального запуска, что механизм начал сохранять эпизод (status=memory_created) и общий context build возвращал одну personal memory. Это подтверждает как минимум один фактический write/retrieval путь, но не означает, что каждый разговор обязательно превращается в отдельное воспоминание. Исходные сообщения остаются в SessionMemory и после закрытия процесса не доступны из Personal Experience DB.
+
+## 33. Console UI, журнал событий и reasoning mode
+
+console_ui.py строит новую основную компоновку в существующем CustomTkinter приложении; GUI framework и основная голосовая/bridge-интеграция не заменялись.
+
+- Тёмная graphite/steel console-style рабочая область с панелями диалога, интеграций/состояния и журналом.
+- Журнал сохраняет содержательные события: команды Minecraft/Computer, файловые операции, поиск/чтение и время генерации. Рутинные стадии «думаю/озвучиваю/готово» заменяют один текущий status row.
+- ОЧИСТИТЬ ЖУРНАЛ очищает только видимый текст истории журнала, не чат и не Personal Experience Memory.
+- Режим reasoning добавлен в Behavior settings: none, medium, high, сохраняется локально в reasoning_mode.json. Интеграция формирует параметры reasoning budget через nvidia_chat_compat.py для Nemotron request path.
+- Поддержка точных параметров конкретной модели Nemotron Super/120B не считается подтверждённой без живого API-теста; настройки модели и API key остаются локальными.
+
+**Не подтверждено:** внешний вид/resize/DPI на разных Windows-мониторах; полная работа голоса, OBS/Discord/Minecraft/Computer integrations в новой оболочке; точная совместимость reasoning параметры с выбранным пользователем Nemotron endpoint. Статический аудит исходников не заменяет эти тесты.
+
+## 34. Отдельный просмотрщик долговременной памяти
+
+tools/memory_viewer содержит:
+- memory_viewer.py — самостоятельное Tkinter-приложение;
+- run_memory_viewer.bat — запускатель из корня проекта;
+- README.md — локальные инструкции.
+
+Приложение по умолчанию ищет personal_experience.sqlite3 в корне проекта. Поддерживает открытие другой базы, поиск, фильтры по type/status, подробности памяти, связанные entities/aliases, source experience events и status history. Подключение использует SQLite mode=ro и PRAGMA query_only=ON; просмотрщик не инициализирует схему и не изменяет данные.
+
+**Текущее ограничение:** он показывает persisted memory/event metadata, но не полный исходный чат после закрытия процесса и не имеет редактора. Windows GUI launch не был выполнен в рамках данного репозитория.
