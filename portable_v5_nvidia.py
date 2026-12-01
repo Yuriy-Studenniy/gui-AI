@@ -2540,7 +2540,12 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     search_context = ""
     if use_search and not image_path:
         gui_queue.put(("status", "🔍 Ищу..."))
+        _console_log(f"SEARCH / автоматический поиск: {text[:130]}", "WEB")
         search_context = web_search(text)
+        _console_log(
+            "SEARCH / результаты получены" if search_context else "SEARCH / результатов нет",
+            "WEB" if search_context else "WARN",
+        )
         _record_session_event(
             "web.search",
             f"Выполнен поиск по запросу: {text[:250]}. Результат: {'получен' if search_context else 'пустой ответ'}.",
@@ -2862,9 +2867,11 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                 try:
                     result = computer_controller.execute_command(command)
                     print(f"   ✅ COMPUTER {command} → {result}")
+                    _console_log(f"COMPUTER / {command[:100]} — список окон получен", "PC")
                 except Exception as e:
                     result = f"ОШИБКА выполнения команды: {type(e).__name__}: {e}"
                     print(f"   ❌ COMPUTER {command} → {result}")
+                    _console_log(f"COMPUTER / {command[:90]} — ошибка: {type(e).__name__}", "ERROR")
 
                 _record_session_event(
                     "computer.list_windows",
@@ -2902,6 +2909,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                 gui_queue.put(("status", "🔍 Ищу..."))
                 gui_queue.put(("state", "searching"))
                 print(f"🔍 Модель запросила поиск: {search_query}")
+                _console_log(f"SEARCH / {search_query[:150]}", "WEB")
                 search_results = web_search(search_query, max_results=3)
                 _record_session_event(
                     "web.search",
@@ -2912,6 +2920,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 
                 if search_results:
                     print("✅ Результаты поиска получены")
+                    _console_log("SEARCH / результаты получены", "WEB")
                     tool_result = (
                         f"Результаты поиска по запросу '{search_query}':\n"
                         f"{search_results}\n\n"
@@ -2921,6 +2930,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                     )
                 else:
                     print("⚠️ Поиск не дал результатов; передаю ошибку модели для честного ответа")
+                    _console_log("SEARCH / результатов нет", "WARN")
                     tool_result = (
                         f"Поиск по запросу '{search_query}' не вернул результатов. "
                         "Не делай вид, что проверила интернет, и не выдумывай найденные источники. "
@@ -2954,6 +2964,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                 gui_queue.put(("status", "📄 Читаю страницу..."))
                 gui_queue.put(("state", "reading"))
                 print(f"📄 Модель запросила чтение: {url}")
+                _console_log(f"READ / {url[:170]}", "WEB")
                 read_ok, page_result = fetch_url_content(url)
                 _record_session_event(
                     "web.read",
@@ -2964,6 +2975,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 
                 if read_ok:
                     print(f"✅ Контент получен ({len(page_result)} символов)")
+                    _console_log(f"READ / страница прочитана ({len(page_result)} симв.)", "WEB")
                     user_query_with_content = (
                         f"Исходный вопрос пользователя: {text}\n\n"
                         f"Результат чтения страницы:\n{page_result}\n\n"
@@ -2974,6 +2986,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                     )
                 else:
                     print(f"⚠️ Не удалось прочитать страницу: {page_result}")
+                    _console_log(f"READ / ошибка чтения: {str(page_result)[:130]}", "WARN")
                     user_query_with_content = (
                         f"Исходный вопрос пользователя: {text}\n\n"
                         f"Инструмент чтения ссылки {url} завершился ошибкой: {page_result}\n\n"
@@ -2999,7 +3012,9 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
             gui_queue.put(("status", "📖 Читаю дневник..."))
             gui_queue.put(("state", "reading"))
             print("📖 V читает свой дневник")
+            _console_log("FILE / чтение дневника", "FILE")
             content = computer_controller.diary_read()
+            _console_log(f"FILE / дневник прочитан ({len(str(content))} симв.)", "FILE")
             _record_session_event(
                 "diary.read",
                 "V прочитала локальный diary.txt.",
