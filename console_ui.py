@@ -178,7 +178,7 @@ def _set_console_status(app, message):
         color = COLORS["red"]
     elif any(token in lowered for token in ("⚠", "предупреж", "не разглядела")):
         color = COLORS["amber"]
-    elif any(token in lowered for token in ("дума", "поиск", "чита", "смотр", "озвуч", "слуш", "генер")):
+    elif any(token in lowered for token in ("дума", "формир", "поиск", "чита", "смотр", "озвуч", "воспроизвед", "слуш", "генер")):
         color = COLORS["blue"]
     try:
         label.configure(text=f"> {text}", text_color=color)
