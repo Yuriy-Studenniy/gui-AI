@@ -3,6 +3,7 @@ const pathfinder = require('mineflayer-pathfinder').pathfinder
 const Movements = require('mineflayer-pathfinder').Movements
 const { GoalFollow, GoalBlock, GoalNear } = require('mineflayer-pathfinder').goals
 const express = require('express')
+const crypto = require('crypto')
 
 const MC_HOST = process.env.MC_HOST || 'localhost'
 const MC_PORT = parseInt(process.env.MC_PORT || '49886')
@@ -32,6 +33,41 @@ let last_hunger_warning = 0
 let loot_pos = null
 let loot_timer = 0
 let abort_task = false
+
+// Bounded event journal: only completed gameplay outcomes, never physics ticks.
+const experienceSessionId = crypto.randomUUID()
+let experienceEventSequence = 0
+const experienceEventBuffer = []
+const EXPERIENCE_EVENT_BUFFER_LIMIT = 250
+const recentAttackTargets = new Map()
+
+function recordExperienceEvent(eventType, details = {}) {
+  const sequence = ++experienceEventSequence
+  const event = {
+    sequence,
+    session_id: experienceSessionId,
+    event_id: \`\${experienceSessionId}:\${sequence}\`,
+    event_type: String(eventType),
+    occurred_at: new Date().toISOString(),
+    details: details && typeof details === 'object' ? details : {}
+  }
+  experienceEventBuffer.push(event)
+  if (experienceEventBuffer.length > EXPERIENCE_EVENT_BUFFER_LIMIT) {
+    experienceEventBuffer.shift()
+  }
+  console.log(\`[MC:EXPERIENCE] \${event.event_type} #\${sequence}\`)
+  return event
+}
+
+function attackEntity(entity) {
+  if (!entity || entity.type !== 'mob') return false
+  recentAttackTargets.set(entity.id, {
+    name: entity.name || 'mob',
+    attacked_at: Date.now()
+  })
+  bot.attack(entity)
+  return true
+}
 
 // === FOOD LIST ===
 const FOODS = [
@@ -72,8 +108,34 @@ bot.on('health', () => {
   }
 })
 
-// === ENTITY DEAD → LOOT ===
+bot.on('death', () => {
+  const position = bot.entity && bot.entity.position
+  recordExperienceEvent('player_death', {
+    dimension: bot.game && bot.game.dimension ? bot.game.dimension : '',
+    position: position ? {
+      x: Math.floor(position.x), y: Math.floor(position.y), z: Math.floor(position.z)
+    } : {}
+  })
+})
+
+// === ENTITY DEAD → LOOT + RECENT ATTACK OUTCOME ===
 bot.on('entityDead', (entity) => {
+  if (!entity) return
+  const attack = recentAttackTargets.get(entity.id)
+  if (attack) {
+    const age = Date.now() - attack.attacked_at
+    if (age >= 0 && age <= 15000) {
+      recordExperienceEvent('mob_defeated', {
+        mob_name: attack.name,
+        mob_entity_id: entity.id,
+        attack_age_ms: age,
+        position: entity.position ? {
+          x: Math.floor(entity.position.x), y: Math.floor(entity.position.y), z: Math.floor(entity.position.z)
+        } : {}
+      })
+    }
+    recentAttackTargets.delete(entity.id)
+  }
   if (entity.type === 'mob' && bot.entity.position.distanceTo(entity.position) < 5) {
     loot_pos = entity.position.clone()
     loot_timer = 100
@@ -124,7 +186,7 @@ bot.on('physicsTick', () => {
       const hostile = ['zombie','skeleton','spider','cave_spider','enderman','witch','husk','drowned','phantom']
       return dist < 2.5 && hostile.includes(e.name)
     })
-    if (mob) bot.attack(mob)
+    if (mob) attackEntity(mob)
   }
 
   if (autoEat && bot.food < 5 && !is_mining) {
@@ -170,6 +232,8 @@ async function mineBlocks(targetBlock, count) {
   followTarget = null
   stayPos = null
   let mined = 0
+  const startedAt = Date.now()
+  let lastMinedPosition = null
   try {
     while (mined < count) {
       if (abort_task) {
@@ -192,6 +256,7 @@ async function mineBlocks(targetBlock, count) {
       if (abort_task) break
       await bot.dig(block)
       mined++
+      lastMinedPosition = { x: block.position.x, y: block.position.y, z: block.position.z }
     }
   } catch (e) {
     console.log('[MC] Ошибка добычи:', e.message)
@@ -200,7 +265,18 @@ async function mineBlocks(targetBlock, count) {
   if (mode === 'mine') {
     setMode('idle')
   }
-  console.log(`[MC] Добыча завершена. Добыто: ${mined}`)
+  console.log(\`[MC] Добыча завершена. Добыто: \${mined}\`)
+  if (mined > 0) {
+    recordExperienceEvent('mining_completed', {
+      block_name: targetBlock,
+      requested: count,
+      mined,
+      completed: mined >= count,
+      aborted: abort_task && mined < count,
+      elapsed_ms: Date.now() - startedAt,
+      position: lastMinedPosition || {}
+    })
+  }
 }
 
 // === HTTP API ===
@@ -248,7 +324,7 @@ app.post('/command', async (req, res) => {
       }
       case 'attack': {
         const mob = bot.nearestEntity(e => e.name === target || (target === 'mob' && e.type === 'mob'))
-        if (mob) bot.attack(mob)
+        if (mob) attackEntity(mob)
         else result = { ok: false, error: 'Моб не найден' }
         break
       }
@@ -469,7 +545,12 @@ app.post('/command', async (req, res) => {
             await bot.pathfinder.goto(new GoalNear(craftingTable.position.x, craftingTable.position.y, craftingTable.position.z, 2))
           }
           await bot.craft(recipe, count, craftingTable)
-          result = { ok: true, message: `Скрафтила ${itemName} x${count}` }
+          recordExperienceEvent('crafting_completed', {
+            item_name: itemName,
+            craft_count: count,
+            crafting_table_used: Boolean(craftingTable)
+          })
+          result = { ok: true, message: \`Скрафтила \${itemName} x\${count}\` }
         } catch (e) {
           result = { ok: false, error: e.message }
         }
@@ -504,6 +585,33 @@ app.post('/command', async (req, res) => {
   }
 
   res.json(result)
+})
+
+app.get('/events', (req, res) => {
+  const requestedSession = String(req.query.session_id || '')
+  const sessionChanged = Boolean(requestedSession && requestedSession !== experienceSessionId)
+  const afterRaw = String(req.query.after || 'latest')
+  let after = afterRaw === 'latest' ? experienceEventSequence : Math.max(0, parseInt(afterRaw, 10) || 0)
+  if (sessionChanged) after = 0
+
+  const limit = Math.max(1, Math.min(100, parseInt(req.query.limit, 10) || 50))
+  const earliest = experienceEventBuffer.length
+    ? experienceEventBuffer[0].sequence
+    : experienceEventSequence + 1
+  const overflow = after < earliest - 1
+  const events = experienceEventBuffer
+    .filter(event => event.sequence > after)
+    .slice(0, limit)
+  const nextCursor = events.length ? events[events.length - 1].sequence : after
+
+  res.json({
+    session_id: experienceSessionId,
+    latest_cursor: experienceEventSequence,
+    earliest_cursor: earliest,
+    overflow,
+    events,
+    next_cursor: nextCursor
+  })
 })
 
 app.get('/state', (req, res) => {
