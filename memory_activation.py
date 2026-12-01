@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Optional
 
 from personal_memory_store import PersonalMemoryStore
+from memory_text import search_tokens
 
 _STOP_WORDS = frozenset({
     "это", "что", "как", "для", "или", "при", "про", "они", "она", "него", "нее",
@@ -22,8 +23,10 @@ _STOP_WORDS = frozenset({
 
 
 def _tokens(value: Any) -> set[str]:
-    return {t.casefold() for t in re.findall(r"[\w'-]+", str(value or ""), flags=re.UNICODE)
-            if len(t) > 2 and t.casefold() not in _STOP_WORDS}
+    return {
+        token for token in search_tokens(value, minimum_length=3)
+        if token not in _STOP_WORDS
+    }
 
 
 def _unique(values: Optional[Iterable[Any]], maximum: int = 32) -> tuple[str, ...]:
