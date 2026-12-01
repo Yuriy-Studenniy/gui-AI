@@ -781,10 +781,12 @@ class MemoryViewer:
 
         ttk.Label(frame, text=f"Текущий статус: {STATUS_LABELS.get(memory['status'], memory['status'])}").pack(anchor="w")
         ttk.Label(frame, text="Новый статус").pack(anchor="w", pady=(12, 0))
-        status_var = tk.StringVar(value=str(memory["status"]))
+        status_var = tk.StringVar(
+            value=STATUS_LABELS.get(str(memory["status"]), str(memory["status"]))
+        )
         ttk.Combobox(
             frame, textvariable=status_var, state="readonly",
-            values=list(STATUS_LABELS.keys()),
+            values=list(STATUS_LABELS.values()),
         ).pack(fill="x", pady=(3, 10))
         ttk.Label(frame, text="Причина изменения (обязательно)").pack(anchor="w")
         reason_var = tk.StringVar()
@@ -797,8 +799,14 @@ class MemoryViewer:
                 messagebox.showwarning("Нужна причина", "Укажите причину изменения статуса.", parent=window)
                 return
             try:
+                status_key = next(
+                    (key for key, label in STATUS_LABELS.items() if label == status_var.get()),
+                    None,
+                )
+                if status_key is None:
+                    raise ValueError("Выбран неизвестный статус.")
                 ok = self.store.set_memory_status(
-                    str(memory["memory_id"]), status_var.get(), reason=reason_var.get()
+                    str(memory["memory_id"]), status_key, reason=reason_var.get()
                 )
             except Exception as error:
                 messagebox.showerror("Ошибка статуса", str(error), parent=window)

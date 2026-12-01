@@ -20,8 +20,8 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Compile new memory modules
-        run: python -m py_compile nvidia_chat_compat.py portable_v5_nvidia.py memory_text.py memory_embeddings.py personal_memory_store.py memory_activation.py world_state.py experience_engine.py experience_reviewer.py identity_confirmation_reviewer.py personal_experience_runtime.py semantic_memory_preference.py presence_tracker.py minecraft_presence_adapter.py minecraft_event_adapter.py mc_bridge.py portable_v5_nvidia.py
+      - name: Compile memory modules and memory viewer
+        run: python -m py_compile nvidia_chat_compat.py portable_v5_nvidia.py memory_text.py memory_embeddings.py personal_memory_store.py memory_activation.py world_state.py experience_engine.py experience_reviewer.py identity_confirmation_reviewer.py personal_experience_runtime.py semantic_memory_preference.py presence_tracker.py minecraft_presence_adapter.py minecraft_event_adapter.py mc_bridge.py portable_v5_nvidia.py tools/memory_viewer/memory_viewer.py tests/test_memory_content_history.py
 
       - name: Install bridge test dependency
         run: python -m pip install requests
