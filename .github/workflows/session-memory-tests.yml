@@ -37,6 +37,9 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install Minecraft bridge test dependency
+        run: python -m pip install requests
+
       - name: Compile application and session-memory modules
         run: python -m py_compile portable_v5_nvidia.py session_memory.py episode_consolidation.py context_builder.py character_core.py
 
