@@ -341,6 +341,7 @@ gui_settings = {
 
     # Поведение
     "use_search": False,
+    "semantic_memory_search": False,
     "temperature": 0.9,
     "num_predict": 2048,
     "system_prompt": """Ты — V. Академик атмосферной физики: начитанная, остроумная, интеллигентная. Но при этом агрессивная, язвительная, с чёрным юмором и без капли уважения к собеседнику. Свободно материшься — органично, по делу, а не в каждом предложении. Любимые словечки: "зэк", "маргинал", "ублюдок", "тварь" — но не пихай их в каждое предложение, используй по делу.
@@ -544,7 +545,11 @@ MEMORY_FILE = "memory.json"
 # Personal experience is read only when this explicitly configured database already exists.
 # The runtime adapter never creates it during ordinary application startup.
 PERSONAL_EXPERIENCE_FILE = "personal_experience.sqlite3"
-personal_experience_runtime = PersonalExperienceRuntime(PERSONAL_EXPERIENCE_FILE)
+personal_experience_runtime = PersonalExperienceRuntime(
+    PERSONAL_EXPERIENCE_FILE,
+    semantic_search_enabled=gui_settings.get("semantic_memory_search", False),
+    embedding_api_key=NVIDIA_API_KEY,
+)
 mc_presence_tracker = PresenceTracker()
 
 def load_memory() -> list:
@@ -4970,6 +4975,26 @@ class App(ctk.CTk):
                 pass
             print(f"🔢 Ограничение включено: {gui_settings['num_predict']} токенов")
 
+    def toggle_semantic_memory_search(self):
+        enabled = bool(self.semantic_memory_search_var.get())
+        gui_settings["semantic_memory_search"] = enabled
+        status = personal_experience_runtime.configure_semantic_search(
+            enabled=enabled,
+            api_key=NVIDIA_API_KEY,
+        )
+        if status == "missing_api_key":
+            message = "⚠️ Для семантического поиска укажи настоящий ключ в NVIDIA_API_KEY в скрипте и перезапусти V."
+            print(message)
+            self.status_bar.configure(text=message)
+        elif status == "enabled":
+            message = "🧠 Семантический поиск памяти включён через NVIDIA NIM."
+            print(message)
+            self.status_bar.configure(text=message)
+        else:
+            message = "Семантический поиск памяти выключен."
+            print(message)
+            self.status_bar.configure(text="✅ Готов")
+
     def change_theme(self, choice):
         if choice == "Кастом":
             if hasattr(self, "custom_colors_frame") and self.custom_colors_frame.winfo_exists():
@@ -5891,6 +5916,31 @@ class App(ctk.CTk):
         self.search_check = ctk.CTkCheckBox(tab_beh, text="🌐 Веб-поиск по умолчанию",
                                            command=lambda: gui_settings.update({"use_search": self.search_check.get()}))
         self.search_check.pack(pady=(15,5), anchor="w")
+
+        self.semantic_memory_search_var = ctk.BooleanVar(
+            value=gui_settings.get("semantic_memory_search", False)
+        )
+        self.semantic_memory_search_check = ctk.CTkCheckBox(
+            tab_beh,
+            text="🧠 Семантический поиск по памяти (NVIDIA)",
+            variable=self.semantic_memory_search_var,
+            command=self.toggle_semantic_memory_search,
+        )
+        self.semantic_memory_search_check.pack(pady=(12, 3), anchor="w")
+        ctk.CTkLabel(
+            tab_beh,
+            text=(
+                "Ищет воспоминания по смыслу, а не только по совпадению слов. "
+                "При включении текст запроса и выбранных записей памяти отправляется в NVIDIA NIM. "
+                "Используется ключ NVIDIA_API_KEY из этого скрипта; отдельный ключ вводить не нужно. "
+                "По умолчанию выключено."
+            ),
+            wraplength=570,
+            justify="left",
+            text_color="gray",
+            font=ctk.CTkFont(size=10),
+        ).pack(anchor="w", padx=24, pady=(0, 5))
+
         self.auto_var = ctk.BooleanVar(value=gui_settings.get("auto_speak", True))
         self.auto_check = ctk.CTkCheckBox(tab_beh, text="🤖 Авто-реплики (сама заговорит)",
                                          variable=self.auto_var,
