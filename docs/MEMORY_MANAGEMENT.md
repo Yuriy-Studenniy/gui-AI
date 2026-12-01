@@ -1,6 +1,6 @@
 # Управление долговременной памятью V
 
-**Статус:** спецификация следующего этапа; функции ручного редактирования ещё не реализованы.  
+**Статус:** первая версия реализована в feature/character-core; ожидает Windows-проверки на копии пользовательской базы.  
 **Текущая ветка:** feature/character-core.
 
 ## 1. Зачем нужен отдельный редактор
@@ -98,3 +98,18 @@ experience_events и source links — доказательная основа. �
 7. Windows UI test на резервной копии реальной базы.
 
 См. также [MEMORY_DESIGN.md](MEMORY_DESIGN.md) и [ROADMAP.md](ROADMAP.md).
+
+
+## 8. Реализованная первая версия (commit 6524103)
+
+- Таблица memory_content_revisions ведёт исходный снимок и последующие content revisions. Существующие записи получают baseline snapshot при миграции; повторное открытие не создаёт дубликаты baseline.
+- Ревизии защищены SQLite triggers от UPDATE и DELETE.
+- PersonalMemoryStore.update_memory_content() изменяет только title, summary, content и tags; в той же транзакции добавляет запись истории и удаляет vectors для этой memory.
+- FTS5 update trigger синхронизирует поисковый индекс при изменении текстовых полей.
+- expected_current обеспечивает optimistic concurrency и возвращает MemoryRevisionConflict при устаревшей форме.
+- PersonalMemoryStore.revert_memory_revision() сохраняет выбранную старую версию новой revision; прошлые ревизии не трогает.
+- Memory Viewer стартует read-only. Кнопка «Включить редактирование» показывает предупреждение и просит подтверждение; после этого доступны правка содержимого, изменение статуса с обязательной причиной, просмотр истории и откат с обязательной причиной.
+- Изменение статуса проходит через существующую memory_status_history. Статусы и содержимое аудируются раздельно.
+- Автоматическое удаление memories, правка исходных events, relationship profiles, entity links и merge дубликатов не добавлялись.
+
+**Автоматическая проверка:** commit 6524103 запускал Personal experience memory tests и Session Memory Core; оба workflow завершились success на Ubuntu/Python 3.11. Windows UI, file locking с работающим V, реальная пользовательская база и удобство Tkinter UI не подтверждены CI.

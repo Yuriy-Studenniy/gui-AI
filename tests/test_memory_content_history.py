@@ -183,6 +183,23 @@ class MemoryContentHistoryTests(unittest.TestCase):
         self.assertEqual(history[-1]["new_values"], created_revision["new_values"])
         self.assertEqual(history[0]["revision_id"], created_revision["revision_id"])
 
+    def test_revision_history_is_append_only(self):
+        memory = self.create_memory()
+        revision_id = self.store.get_memory_content_history(memory["memory_id"])[0]["revision_id"]
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store._db.execute(
+                "UPDATE memory_content_revisions SET reason='rewritten' WHERE revision_id=?",
+                (revision_id,),
+            )
+        self.store._db.rollback()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store._db.execute(
+                "DELETE FROM memory_content_revisions WHERE revision_id=?",
+                (revision_id,),
+            )
+        self.store._db.rollback()
+        self.assertEqual(len(self.store.get_memory_content_history(memory["memory_id"])), 1)
+
     def test_manual_edit_requires_reason_and_nonempty_content(self):
         memory = self.create_memory()
         with self.assertRaises(ValueError):

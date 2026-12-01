@@ -428,6 +428,11 @@ class MemoryViewer:
         if previous and self.tree.exists(previous):
             self.tree.selection_set(previous)
             self.tree.focus(previous)
+            selected_memory = next(
+                (item for item in matches if str(item["memory_id"]) == previous), None
+            )
+            if selected_memory is not None:
+                self._show_memory(selected_memory)
         elif matches:
             first = str(matches[0]["memory_id"])
             self.tree.selection_set(first)

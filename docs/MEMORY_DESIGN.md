@@ -310,8 +310,9 @@ Python начинает replay с cursor 0 только если Personal Memory
 
 ## 21. Ограничения текущей версии
 
-- Просмотрщик tools/memory_viewer только читает SQLite. Кнопок редактирования/смены статуса в нём нет.
-- PersonalMemoryStore поддерживает создание memory и изменение статуса с memory_status_history, но не поддерживает аудит изменений title/summary/content/tags.
-- Отдельная таблица ревизий содержимого ещё не создана.
+- Просмотрщик tools/memory_viewer запускается read-only и разрешает запись только после отдельного подтверждения. Для реальной базы перед этим рекомендуется закрыть V и сделать резервную копию.
+- PersonalMemoryStore создаёт memory_content_revisions, сохраняет baseline для существующих баз и ведёт append-only историю снимков содержимого.
+- update_memory_content() правит title/summary/content/tags, проверяет expected_current, транзакционно пишет audit revision и удаляет устаревшие embedding vectors. FTS5 индекс обновляется trigger-ом.
+- revert_memory_revision() применяет исторический снимок как новую ревизию; прошлые ревизии не перезаписываются. Статусы сохраняют отдельный memory_status_history.
 - Полный исходный транскрипт закрытого чата в Personal Experience DB не сохраняется.
-- Merge дубликатов, ручная правка сущностей/алиасов и relationship evidence, восстановление deleted data и backup/restore пока не являются возможностями просмотрщика.
+- Merge дубликатов, ручная правка сущностей/алиасов и relationship evidence, физическое удаление, восстановление удалённых записей и backup/restore пока не являются возможностями просмотрщика.

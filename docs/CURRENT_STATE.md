@@ -8,7 +8,7 @@
 - SessionMemory — SQLite :memory:, только активный процесс. Personal Experience Memory — отдельный файл personal_experience.sqlite3.
 - Автоматический диалоговый capture реализован через SessionEpisodeConsolidator → conversation adapter → ExperienceReviewer → ExperienceEngine. В долговременную память отправляется агрегированный эпизод для review, не каждая сырая реплика.
 - Read-through MemoryActivation и компактный World State автоматически включаются в общий Context Builder. Локальный lexical/associative retrieval не зависит от semantic opt-in; embeddings выключены по умолчанию.
-- Отдельный tools/memory_viewer показывает записи и происхождение в SQLite read-only. Изменение содержимого и журнал content revisions ещё не реализованы.
+- Отдельный tools/memory_viewer по умолчанию read-only; после явного включения режима редактирования поддерживает правку текста/тегов, смену статусов, историю версий и откат. База мигрируется при первом включении записи.
 - GUI использует console layout; журнал показывает durable tool/action/time events и один заменяемый status row для повторяющихся фаз. Кнопка очистки очищает только отображаемый журнал.
 - В Settings → Behavior доступен Nemotron reasoning mode none / medium / high; значение локально хранится в reasoning_mode.json.
 - Seed Identity / стабильная исходная основа Character Core не меняется механизмом Personal Experience Memory. Приобретённый опыт хранится отдельным слоем.

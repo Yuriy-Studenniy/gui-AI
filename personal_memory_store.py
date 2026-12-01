@@ -102,7 +102,8 @@ class PersonalMemoryStore:
     """SQLite personal-memory backend; callers must opt in with an explicit path.
 
     Use ":memory:" for tests. A filesystem path persists across process restarts.
-    Events are append-only; changes to a curated memory's status are audited.
+    Experience events and content revision history are append-only. Manual
+    content changes and status changes have separate audit trails.
     """
 
     def __init__(self, database_path: str | Path, *, timeout: float = 5.0) -> None:
@@ -212,6 +213,14 @@ class PersonalMemoryStore:
                     new_values_json TEXT NOT NULL, changed_at TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS idx_memory_content_revisions
                     ON memory_content_revisions(memory_id, revision_id);
+                CREATE TRIGGER IF NOT EXISTS memory_content_revisions_no_update
+                BEFORE UPDATE ON memory_content_revisions BEGIN
+                    SELECT RAISE(ABORT, 'memory content revisions are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS memory_content_revisions_no_delete
+                BEFORE DELETE ON memory_content_revisions BEGIN
+                    SELECT RAISE(ABORT, 'memory content revisions are append-only');
+                END;
                 CREATE TABLE IF NOT EXISTS relationship_dimensions(
                     entity_id TEXT NOT NULL REFERENCES entities(entity_id),
                     dimension TEXT NOT NULL, value REAL NOT NULL, confidence REAL NOT NULL,
