@@ -5016,7 +5016,10 @@ class App(ctk.CTk):
             namespace = str(state.get("server_namespace") or "minecraft:default")
 
             # Drain completed game outcomes even while V is busy speaking or listening.
-            gameplay_batch = mc_bridge.mc_experience_events(limit=50)
+            gameplay_batch = mc_bridge.mc_experience_events(
+                limit=50,
+                replay_on_start=personal_experience_runtime.configured,
+            )
             if gameplay_batch.get("overflow"):
                 print("[EXPERIENCE] Minecraft event buffer overflow: часть старых игровых событий потеряна.")
             if gameplay_batch.get("events"):
@@ -5081,9 +5084,33 @@ class App(ctk.CTk):
             self.is_auto_speaking = True
             set_busy(True)
             try:
-                _record_mc_gameplay_batch(events, namespace)
+                result = _record_mc_gameplay_batch(events, namespace)
+                status = getattr(result, "status", "") if result is not None else "review_failed"
+                retryable = {
+                    "review_failed",
+                    "review_pending",
+                    "invalid_entity",
+                    "partially_processed_source_events",
+                }
+                if status in retryable:
+                    gui_queue.put(("mc_game_events", {
+                        "namespace": namespace,
+                        "session_id": str(data.get("session_id") or ""),
+                        "events": events,
+                        "retry_count": int(data.get("retry_count", 0)) + 1,
+                    }))
+                    print(
+                        f"[EXPERIENCE] Minecraft review will retry: status={status}; "
+                        f"attempt={int(data.get('retry_count', 0)) + 1}."
+                    )
             except Exception as error:
-                print(f"⚠️ Minecraft gameplay memory error: {type(error).__name__}: {error}")
+                gui_queue.put(("mc_game_events", {
+                    "namespace": namespace,
+                    "session_id": str(data.get("session_id") or ""),
+                    "events": events,
+                    "retry_count": int(data.get("retry_count", 0)) + 1,
+                }))
+                print(f"⚠️ Minecraft gameplay memory error: {type(error).__name__}: {error}; batch requeued.")
             finally:
                 set_busy(False)
                 self.is_auto_speaking = False
@@ -6583,11 +6610,13 @@ class App(ctk.CTk):
                 namespace = str(data.get("namespace") or "minecraft:default")
                 session_id = str(data.get("session_id") or "")
                 events = [item for item in (data.get("events") or []) if isinstance(item, dict)]
+                retry_count = max(0, int(data.get("retry_count", 0) or 0))
                 existing = next((
                     item for item in pending
                     if item["namespace"] == namespace and item["session_id"] == session_id
                 ), None)
                 if existing is not None:
+                    existing["retry_count"] = max(existing.get("retry_count", 0), retry_count)
                     seen = {str(item.get("event_id") or "") for item in existing["events"]}
                     existing["events"].extend(
                         item for item in events
@@ -6598,6 +6627,7 @@ class App(ctk.CTk):
                         "namespace": namespace,
                         "session_id": session_id,
                         "events": events,
+                        "retry_count": retry_count,
                     })
 
         game_pending = getattr(self, "_pending_mc_game_batches", None)
@@ -6617,6 +6647,7 @@ class App(ctk.CTk):
                 "namespace": batch["namespace"],
                 "session_id": batch["session_id"],
                 "events": selected,
+                "retry_count": batch.get("retry_count", 0),
             })
         elif player_pending and _try_auto_trigger(min_gap=20):
             self._do_mc_players_joined(player_pending.popleft())
