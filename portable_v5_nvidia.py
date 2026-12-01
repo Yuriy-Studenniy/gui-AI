@@ -5986,10 +5986,10 @@ class App(ctk.CTk):
                 avatar_label.image = photo
             else:
                 fallback = "U" if role == "user" else ("V" if role == "bot" else "·")
-                avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family="Consolas", size=14, weight="bold"))
+                avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family=getattr(self, "chat_font_family", "Segoe UI"), size=14, weight="bold"))
         except Exception:
             fallback = "U" if role == "user" else ("V" if role == "bot" else "·")
-            avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family="Consolas", size=17, weight="bold"))
+            avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family=getattr(self, "chat_font_family", "Segoe UI"), size=17, weight="bold"))
         
         if align == "w":
             avatar_label.pack(side="left", padx=(0, 5))
@@ -6007,7 +6007,7 @@ class App(ctk.CTk):
             name_label.pack(anchor="w" if align == "w" else "e", padx=(9, 9), pady=(3, 0))
         
         wrap_width = max(520, min(1050, self.chat_container.winfo_width() - 150)) if self.chat_container.winfo_width() > 200 else 760
-        text_label = ctk.CTkLabel(bubble, text=text, font=ctk.CTkFont(family="Consolas", size=max(12, font_size)), 
+        text_label = ctk.CTkLabel(bubble, text=text, font=ctk.CTkFont(family=getattr(self, "chat_font_family", "Segoe UI"), size=max(13, font_size)), 
                                   wraplength=wrap_width, justify="left", text_color=text_color)
         text_label.pack(anchor="w" if align == "w" else "e", padx=(9, 9), pady=(0, 5))
         
