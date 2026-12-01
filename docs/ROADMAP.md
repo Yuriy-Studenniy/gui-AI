@@ -279,7 +279,7 @@ V способна самостоятельно выполнить ограни�
 - Добавлены unit-сценарии: описание знакомого человека без имени, недавний контекст и структурированные activity/goals/objects.
 
 **Остаётся в этапе 6.9:**
-- автоматические проверки нового кода пройдены: Personal experience memory tests [#243](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46654488860) — `py_compile`, 6 Node journal tests и 172 Python tests успешны на commit `0772a87e8eca061c31e695a8169793ee9c44a2c2`; Session Memory Core #95 также успешен на кодовом commit `0910a0ddfe034f004b068d9234eb80ef3c4dc2ba`;
+- автоматические проверки кода с World State пройдены: Personal experience memory tests [#248](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46656358465) — py_compile, оба Node syntax checks, 6 Node journal tests и 179 Python tests успешны на commit `30dbdb2c0e59b5a9ee8ddc108e55da1ab9d1ef36`; Session Memory Core [#96](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46656358413) также успешен на том же HEAD;
 - end-to-end Windows live test общего контекста и Minecraft arrival;
 - embedding/semantic retrieval по синонимам и устойчивым описаниям;
 - подключение каждого внешнего perception cycle, а не только conversational paths общего builder;

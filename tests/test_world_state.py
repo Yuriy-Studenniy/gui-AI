@@ -57,6 +57,17 @@ class WorldStateTests(unittest.TestCase):
         self.assertIn("Работа с проектом V", rendered)
         self.assertNotIn("Raven", rendered)
 
+    def test_unconfirmed_person_is_excluded_even_when_linked_to_active_memory(self):
+        self.add_memory(
+            "episode", "Наблюдение нового игрока",
+            "В игровой среде был замечен новый участник.",
+            entities=[self.unconfirmed["entity_id"]],
+        )
+        snapshot = WorldState(self.store).build()
+        names = {item.canonical_name for item in snapshot.entities}
+        self.assertNotIn("UnknownRaven", names)
+        self.assertNotIn("UnknownRaven", snapshot.render_context())
+
     def test_task_is_current_only_with_explicit_lifecycle_metadata(self):
         self.add_memory(
             "task", "Доработать World State", "Добавить read-only контекст.",

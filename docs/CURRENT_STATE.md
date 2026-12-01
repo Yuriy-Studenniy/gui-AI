@@ -497,7 +497,7 @@ PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confi
 - Embedding/semantic retrieval for synonyms and distant paraphrases.
 - Automatic activation for every non-conversational perception tick in all adapters; this slice covers conversational paths that use the shared builder and the structured Minecraft arrival handoff.
 - Full Windows live verification across regular chat, voice, autonomous reactions, GUI observations and Minecraft.
-- New GitHub Actions run status for these code changes.
+- Follow-up implementation and automated verification are recorded in §29.
 
 Next implementation remains completion of Situation Context/World State and semantic associative retrieval before Acquired Character Profile.
 
@@ -514,6 +514,6 @@ world_state.py adds a compact projection over the existing Personal Memory Store
 - Output is capped at 1,500 characters in the shared builder, 8 entity anchors, 4 explicit current tasks and 6 stable facts. Provenance includes evidence title/date/source and confidence; the prompt labels the material as saved data, not instructions or current sensory facts.
 - Runtime access is lazy and read-only. A missing database returns an empty string and is not created. World State does not write memories, events, aliases, relationship updates or identity changes.
 
-Automated coverage: tests/test_world_state.py covers explicit task lifecycle metadata, omission of tentative facts and unconfirmed identities, separation from current relationship scores, read-only behaviour, output bounds, and missing/existing database runtime paths.
+Automated coverage: Personal experience workflow [#248](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46656358465) passed on commit 30dbdb2c0e59b5a9ee8ddc108e55da1ab9d1ef36: py_compile, both Minecraft Node syntax checks, 6 journal tests and 179 Python unit tests. Session Memory workflow [#96](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46656358413) also passed. tests/test_world_state.py covers explicit task lifecycle metadata, omission of tentative facts and unconfirmed identities, separation from current relationship scores, read-only behaviour, output bounds, and missing/existing database runtime paths.
 
 Remaining: semantic/embedding associative retrieval, guaranteed activation across all non-conversational perception adapters, and live Windows verification remain separate steps. Seed Identity and Character Core stable foundation are unchanged.

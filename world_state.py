@@ -199,9 +199,11 @@ class WorldState:
                     source_event_count=len(memory.get("source_event_ids") or ()),
                 ))
 
-            if not self.max_entities:
+            if not self.max_entities or len(entities) >= self.max_entities:
                 continue
             for link in memory.get("entities") or ():
+                if len(entities) >= self.max_entities:
+                    break
                 entity_id = str(link.get("entity_id") or "").strip()
                 if not entity_id or entity_id in entities:
                     continue
