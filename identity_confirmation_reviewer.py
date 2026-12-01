@@ -130,12 +130,16 @@ class IdentityConfirmationReviewer:
             return False
         # A clarification answer is usually a name or a short identification,
         # not generic small talk. Do not spend a model call on greetings.
-        if re.search(
-            r"^(привет|здравствуй(?:те)?|доброе утро|добрый день|добрый вечер|"
-            r"как дела|как ты|нормально|хорошо|плохо|hello|hi|hey|what'?s up)"
-            r"[.!?… ]*$",
-            text.casefold(),
-        ):
+        smalltalk = " ".join(
+            re.sub(r"[^\w\s]+", " ", text.casefold(), flags=re.UNICODE).split()
+        )
+        if smalltalk in {
+            "привет", "привет как дела", "привет как ты",
+            "здравствуй", "здравствуйте", "доброе утро",
+            "добрый день", "добрый вечер", "как дела", "как ты",
+            "нормально", "хорошо", "плохо", "hello", "hi", "hey",
+            "what s up",
+        }:
             return False
         word_count = len(re.findall(r"[\w'-]+", text, flags=re.UNICODE))
         return bool(cls.CUES.search(text) or word_count <= 4)
