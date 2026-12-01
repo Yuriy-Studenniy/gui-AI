@@ -389,16 +389,20 @@ class MemoryActivation:
                     relationship_profiles.append(profile)
         selected_memories = tuple(ranked[:context.max_results])
         possible_people: dict[str, dict[str, Any]] = {}
-        person_reference_words = {
-            "человек", "парень", "девушка", "друг", "знакомый", "знакомая",
-            "тот", "та", "тотто", "который", "которая", "кто", "он", "она",
-            "someone", "person", "guy", "friend", "who", "that",
-        }
+        person_reference_words = set().union(*(
+            _tokens(word) for word in (
+                "человек", "человека", "человеком", "парень", "парня", "парнем",
+                "девушка", "девушку", "девушки", "друг", "друга", "другом",
+                "знакомый", "знакомого", "знакомая", "знакомую",
+                "тот", "того", "та", "тому", "который", "которая", "кто", "он", "она",
+                "someone", "person", "guy", "friend", "who", "that",
+            )
+        ))
         has_person_reference = bool(_tokens(combined_text).intersection(person_reference_words))
         blocked_people = known_people | structured_ambiguous | text_ambiguous
         if has_person_reference:
             for selected in selected_memories:
-                if selected.score < 0.22:
+                if selected.score < max(0.16, context.min_score):
                     continue
                 memory = selected.memory
                 for link in memory.get("entities") or ():
