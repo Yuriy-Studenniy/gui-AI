@@ -626,3 +626,19 @@ tools/memory_viewer содержит:
 Приложение по умолчанию ищет personal_experience.sqlite3 в корне проекта. Поддерживает открытие другой базы, поиск, фильтры по type/status, подробности памяти, связанные entities/aliases, source experience events и status history. Подключение использует SQLite mode=ro и PRAGMA query_only=ON; просмотрщик не инициализирует схему и не изменяет данные.
 
 **Текущее ограничение:** он показывает persisted memory/event metadata, но не полный исходный чат после закрытия процесса и не имеет редактора. Windows GUI launch не был выполнен в рамках данного репозитория.
+
+
+## 35. Memory Viewer: редактирование с audit trail
+
+В первой версии управления памятью реализованы:
+- append-only таблица memory_content_revisions с исходным снимком при создании/миграции;
+- запрет UPDATE/DELETE для revision rows SQLite triggers;
+- транзакционное исправление title/summary/content/tags, optimistic concurrency и атомарная фиксация истории;
+- удаление устаревших embeddings после изменения текста и синхронизация FTS5 через update trigger;
+- восстановление старой версии новой ревизией;
+- явное включение режима записи в tools/memory_viewer; без этого просмотрщик остаётся read-only;
+- смена статуса с обязательной причиной через UI, история статусов хранится отдельно.
+
+Проверки GitHub Actions: personal-memory workflow на commit ae28d38 завершился success, включая unittest discover, py_compile основного набора модулей, memory viewer и нового test module. Session Memory Core workflow на commit 85edd16 завершился success. Оба выполняются на Ubuntu/Python 3.11.
+
+**Текущий тестовый gate:** нужен локальный запуск Memory Viewer на Windows и проверка на резервной копии personal_experience.sqlite3: read-only по умолчанию, edit, просмотр версий, revert и смена статуса. Не следует тестировать первую миграцию на единственной копии пользовательской базы.

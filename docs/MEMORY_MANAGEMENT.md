@@ -100,7 +100,7 @@ experience_events и source links — доказательная основа. �
 См. также [MEMORY_DESIGN.md](MEMORY_DESIGN.md) и [ROADMAP.md](ROADMAP.md).
 
 
-## 8. Реализованная первая версия (commit 6524103)
+## 8. Реализованная первая версия (коммиты 6524103, 85edd16 и ae28d38)
 
 - Таблица memory_content_revisions ведёт исходный снимок и последующие content revisions. Существующие записи получают baseline snapshot при миграции; повторное открытие не создаёт дубликаты baseline.
 - Ревизии защищены SQLite triggers от UPDATE и DELETE.
@@ -112,4 +112,4 @@ experience_events и source links — доказательная основа. �
 - Изменение статуса проходит через существующую memory_status_history. Статусы и содержимое аудируются раздельно.
 - Автоматическое удаление memories, правка исходных events, relationship profiles, entity links и merge дубликатов не добавлялись.
 
-**Автоматическая проверка:** commit 6524103 запускал Personal experience memory tests и Session Memory Core; оба workflow завершились success на Ubuntu/Python 3.11. Windows UI, file locking с работающим V, реальная пользовательская база и удобство Tkinter UI не подтверждены CI.
+**Автоматическая проверка:** commit 85edd16 запускал Personal experience memory tests и Session Memory Core; оба workflow завершились success на Ubuntu/Python 3.11. Последующий commit ae28d38 повторно выполнил personal-memory workflow: unit tests прошли, а шаг Compile memory modules and memory viewer проверил синтаксис memory_viewer.py и нового тестового модуля. Windows UI, file locking с работающим V, реальная пользовательская база и удобство Tkinter UI не подтверждены CI.
