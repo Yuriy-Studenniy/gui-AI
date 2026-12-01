@@ -4,9 +4,9 @@
 **Репозиторий:** Yuriy-Studenniy/gui-AI  
 **Исходная проверенная ветка:** main
 **Активная рабочая ветка:** feature/character-core
-**Текущий feature branch HEAD (после последнего документационного обновления):** f4fc14a347a5742a369a69d0fdef3ccef76dbc15
+**Последний успешно проверенный code/test commit:** 3465c0fdcd1142facd57f93d9064b2452a889afd (GitHub Actions run #195)
 **Пользовательская Windows-проверка:** подтверждены поиск старых сообщений, создание эпизода и последующее извлечение эпизода в контекст; запуск Unified Context Builder и появление [CONTEXT] для основного диалога также проверены. Character Core ещё не проверен в Windows.  
-**HEAD исходной main-ветки на момент первичного аудита:** d6027fafea067f4da4ee0105367a47f68e88720f  
+**Текущий HEAD main на момент последней сверки:** 2042c91e793d66b093826b30905bef5b84ed630a  
 **Активный основной файл:** portable_v5_nvidia.py
 
 Этот файл отделяет то, что найдено в исходниках, от желаемой архитектуры и от того, что было реально проверено при запуске.
@@ -317,7 +317,7 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 - случайная реплика, шутка, ролевая сцена, тест или кратковременное настроение не должны автоматически переписывать устойчивую личность;
 - начальная версия профиля должна оставаться доступна, но фактические знания из неё могут уточняться/исправляться с сохранением истории.
 
-Это согласованный принцип проектирования, не реализованная полностью функция. Первый backend долговременного опыта, retrieval и ExperienceEngine теперь описаны в разделах 20–21; read-through интеграция Personal Memory в общий Context Builder добавлена в разделе 22; подключение reviewer к модели, источники событий, самоанализ и автоматический пересмотр Character Core ещё впереди.
+Это согласованный принцип проектирования, не реализованная полностью функция. Первый backend долговременного опыта, retrieval и ExperienceEngine теперь описаны в разделах 20–21; read-through интеграция Personal Memory в общий Context Builder добавлена в разделе 22; подключение reviewer к модели и первый источник событий уже реализованы для Minecraft (разделы 27–28); другие GUI/voice/Discord источники, самоанализ и автоматический пересмотр Character Core ещё впереди.
 
 ## 20. Personal Experience Memory и Memory Activation
 
@@ -349,7 +349,7 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 
 Добавлены 15 unit-тестов `tests/test_experience_engine.py`. Вместе с 34 тестами хранилища и активации в трёх test-файлах находится **49 unit-тестов**. Workflow `.github/workflows/personal-memory-tests.yml` компилирует новые модули и запускает общий unittest discovery.
 
-**Пока не реализовано:** ни один живой GUI/voice/game adapter пока не передаёт observations в Engine автоматически; автоматическое создание/заполнение постоянной БД потоком приложения не включено; пересмотр claims Character Core не меняется автоматически. ExperienceReviewer уже подключён к call_groq через явную submission-функцию, но вызывается только при её прямом вызове. Read-through Context Builder использует базу только если она уже существует. Полноценное автономное накопление личного опыта в Windows-приложении пока не включено. Статус нового GitHub Actions run не удалось подтвердить через доступный commit-status интерфейс; Windows runtime не выполнялся.
+**Пока не реализовано:** кроме Minecraft, GUI/voice/Discord и других игровых adapters пока не передают observations в Engine автоматически; произвольная запись всего потока приложения не включена; пересмотр claims Character Core не меняется автоматически. ExperienceReviewer подключён к call_groq через явную submission-функцию и вызывается живыми Minecraft presence/gameplay adapters, но не на каждое сообщение пользователя. Read-through Context Builder использует базу только если она уже существует. Полноценное автономное накопление личного опыта в Windows-приложении пока не включено. Статус нового GitHub Actions run не удалось подтвердить через доступный commit-status интерфейс; Windows runtime не выполнялся.
 
 
 ## 22. Lazy read-through integration в общий Context Builder
@@ -368,7 +368,7 @@ CI run [46491127136](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/4649
 
 Добавлен personal_experience_runtime.py и шесть unit-тестов в tests/test_personal_experience_runtime.py: отсутствие БД не создаёт файл; существующая база открывается лениво и возвращает знакомого человека; повреждённая база не ломает чат; пустой запрос не открывает хранилище; запись требует reviewer; явное reviewed-событие создаёт БД и попадает в retrieval. Workflow py_compile теперь включает runtime и portable_v5_nvidia.py.
 
-**Ограничения проверки:** приложение и путь Context Builder проверены статически по исходнику; Windows GUI runtime, реальный запуск с отсутствующей/тестовой DB и выполнение новой GitHub Actions run пока не подтверждены. В реальном приложении файл personal_experience.sqlite3 пока никто автоматически не создаёт и не заполняет.
+**Ограничения проверки:** приложение и путь Context Builder проверены статически по исходнику; Windows GUI runtime, реальный запуск с отсутствующей/тестовой DB и выполнение новой GitHub Actions run пока не подтверждены. Файл personal_experience.sqlite3 создаётся только при явной записи структурированного события/сущности; обычный старт и read-through retrieval пустого файла не создают.
 
 
 ## 23. ExperienceReviewer и relationship profiles
@@ -401,7 +401,7 @@ MemoryActivation возвращает relationship profile только для �
 
 Добавлены tests/test_minecraft_presence_adapter.py (6 тестов) и tests/test_minecraft_context.py (5 тестов); tests/test_presence_tracker.py содержит 6 тестов. Итого новые personal-experience и Minecraft test suites содержат 78 тестов. Workflow дополнен node --check mc_bot.js и py_compile новых модулей/portable_v5_nvidia.py.
 
-Ограничения: пока подключено только событие появления/возвращения игрока. Нет подтверждения/объединения личности после ответа пользователя, событий ухода, полноценного игрового progress/event stream и voice/GUI/Discord adapters. На момент записи статический diff проверен через GitHub; выполнение GitHub Actions и Windows/Minecraft runtime ещё не подтверждены.
+Ограничения на момент этапа присутствия: тогда подключались только arrivals; gameplay outcomes и pending identity loop добавлены позднее в разделах 26–27. Полноценный игровой progress/event stream и voice/GUI/Discord adapters всё ещё отсутствуют. На момент записи статический diff проверен через GitHub; выполнение GitHub Actions и Windows/Minecraft runtime ещё не подтверждены.
 
 
 ## 25. Explicit identity confirmation
@@ -433,4 +433,34 @@ PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confi
 
 Добавлены тесты для reviewer gating, stale/unasked questions, re-arming pending rows и runtime/store wrappers. Workflow py_compile включает identity_confirmation_reviewer.py. Новые сообщения/действия по-прежнему не сохраняются массово; обрабатываются только pending identity clarifications и нормализованные события.
 
-**Проверка:** исходники и тестовые сценарии статически сверены через GitHub. GitHub Actions run для актуального HEAD и Windows/Minecraft runtime пока не подтверждены.
+**Проверка на момент этапа:** исходники и тестовые сценарии были статически сверены; CI и Windows/Minecraft runtime выполняются/проверяются отдельными последующими этапами.
+
+
+## 27. Minecraft gameplay experience events и persistent event journal
+
+Добавлен `minecraft_event_adapter.py` и подключён к живому `mc_bot.js` -> `mc_bridge.py` -> `portable_v5_nvidia.py` -> ExperienceReviewer -> ExperienceEngine.
+
+**Источники outcomes (allow-list):**
+- `mining_completed` — одна запись после завершения/прерывания всей команды добычи: название блока, requested/mined count, completed/aborted, duration и последняя позиция; промежуточные dig/tick не пишутся;
+- `crafting_completed` — одна запись только после успешного `bot.craft()`;
+- `mob_defeated` — фиксируется только если V сама атаковала ту же сущность моба в последние 15 секунд; это подтверждает участие V, но не доказывает, что только V нанесла урон;
+- `player_death` — событие Mineflayer `death`.
+
+Опросы здоровья, инвентаря, координат, chat, block_seen и произвольный текст не превращаются в личный опыт. Python нормализует только allow-listed поля и объединяет до 30 source events в один reviewable episode. V сама выбирает, сохранить ли событие, создать ли memory, обновить ли relationship (для подходящих person entities) или отклонить опыт.
+
+**Persistent MinecraftExperienceJournal (`mc_experience_journal.js`):**
+- журнал хранит последние 250 outcome events в локальном `minecraft_experience_events.json` рядом с `mc_bot.js`;
+- event IDs уникальны, sequence и journal ID переживают перезапуск Node; текущий игровой session ID события остаётся отдельным;
+- файл обновляется через временный файл и rename; `/events` отдаёт cursor, page limit, earliest/latest и overflow;
+- файл журнала и `personal_experience.sqlite3` добавлены в `.gitignore` и не должны попадать в коммиты.
+
+**Доставка/дедупликация:**
+- Python poll использует cursor; при старте с уже существующей Personal Memory DB разрешён replay с cursor 0, а без базы старый backlog пропускается;
+- `external_event_receipts` хранит source event IDs, результат рассмотрения и ссылку на experience event (либо только metadata при отклонении V);
+- adapter фильтрует receipts до LLM вызова; повторный poll, смена границ batch или перезапуск не заставляют V повторно оценивать уже рассмотренные исходы;
+- если reviewer/model или запись выбранной memory временно падает, receipts не подтверждаются преждевременно; batch возвращается в очередь для повторной попытки;
+- Node buffer bounded; при overflow старейшие не доставленные события могут быть утеряны, и это отражается диагностикой. Это ограничение нужно учитывать в live-test.
+
+**CI:** GitHub Actions run [46630512465](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46630512465), commit `3465c0fdcd1142facd57f93d9064b2452a889afd`: Python 3.11 `py_compile` passed; `node --check mc_bot.js` и `mc_experience_journal.js` passed; Node built-in journal tests **6 passed**; общий Python `unittest discover` **163 passed**. Всего в этом workflow — 169 автоматических тестов.
+
+**Не проверено вживую:** запись/rename `minecraft_experience_events.json` на Windows; запуск `mc_bot.js` в целевой версии Mineflayer/Minecraft; фактическое событие смерти, успешный крафт, завершение добычи и победа над мобом; доставка до Python/SQLite и повтор после перезапуска. Это следующий необходимый gate — Windows/Minecraft live test. `main` по-прежнему не менялся.
