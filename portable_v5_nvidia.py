@@ -102,70 +102,6 @@ NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 _request_timestamps = deque(maxlen=35)
 _call_lock = threading.Lock()
 
-def _post_nvidia_chat(payload, headers, timeout):
-    """Отправляет запрос NVIDIA с отдельным коротким connect timeout и диагностикой маршрута."""
-    connect_timeout = min(15.0, max(3.0, float(timeout) * 0.1))
-    read_timeout = max(connect_timeout, float(timeout))
-    request_timeout = (connect_timeout, read_timeout)
-    proxy_vars = [
-        name for name in (
-            "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
-            "http_proxy", "https_proxy", "all_proxy",
-        )
-        if os.environ.get(name)
-    ]
-    started = time.perf_counter()
-    print(
-        "[DIAG:NET] Запрос NVIDIA: старт; "
-        f"proxy_env={'yes' if proxy_vars else 'no'}; "
-        f"connect_timeout={connect_timeout:.0f}s; read_timeout={read_timeout:.0f}s."
-    )
-    try:
-        response = requests.post(
-            NVIDIA_URL, json=payload, headers=headers, timeout=request_timeout
-        )
-        print(
-            "[DIAG:NET] Обычный сетевой маршрут ответил: "
-            f"HTTP {response.status_code}; {time.perf_counter() - started:.2f} с."
-        )
-        return response
-    except (
-        requests.exceptions.ProxyError,
-        requests.exceptions.ConnectTimeout,
-        requests.exceptions.ConnectionError,
-    ) as first_error:
-        if not proxy_vars:
-            print(
-                "[DIAG:NET] Ошибка установки соединения без proxy-переменных: "
-                f"{type(first_error).__name__}; "
-                f"{time.perf_counter() - started:.2f} с."
-            )
-            raise
-        print(
-            "[DIAG:NET] Не удалось подключиться через proxy-переменные "
-            f"({', '.join(proxy_vars)}): {type(first_error).__name__}; "
-            "пробую напрямую, игнорируя proxy-переменные."
-        )
-        direct_started = time.perf_counter()
-        with requests.Session() as direct_session:
-            direct_session.trust_env = False
-            response = direct_session.post(
-                NVIDIA_URL, json=payload, headers=headers, timeout=request_timeout
-            )
-        print(
-            "[DIAG:NET] Прямой маршрут ответил: "
-            f"HTTP {response.status_code}; {time.perf_counter() - direct_started:.2f} с."
-        )
-        return response
-    except requests.exceptions.RequestException as request_error:
-        print(
-            "[DIAG:NET] Ошибка HTTP-запроса NVIDIA: "
-            f"{type(request_error).__name__}; "
-            f"{time.perf_counter() - started:.2f} с."
-        )
-        raise
-
-
 def call_groq(messages, options=None, timeout=120):
     """NVIDIA NIM обёртка. Принимает Ollama-стиль options, отдаёт строку.
     Reasoning-модели: пытаемся отключить thinking, и НЕ отдаём reasoning_content как ответ."""
@@ -181,7 +117,15 @@ def call_groq(messages, options=None, timeout=120):
             time.sleep(max(1.0, wait))
         _request_timestamps.append(time.time())
 
-    payload = build_nvidia_chat_payload(NVIDIA_MODEL, messages, options)
+    reasoning_effort = str(
+        globals().get("gui_settings", {}).get("reasoning_effort", "none")
+    )
+    payload = build_nvidia_chat_payload(
+        NVIDIA_MODEL,
+        messages,
+        options,
+        reasoning_effort=reasoning_effort,
+    )
 
     headers = {
         "Authorization": f"Bearer {NVIDIA_API_KEY}",
@@ -190,7 +134,7 @@ def call_groq(messages, options=None, timeout=120):
 
     for attempt in range(3):
         try:
-            resp = _post_nvidia_chat(payload, headers, timeout)
+            resp = requests.post(NVIDIA_URL, json=payload, headers=headers, timeout=timeout)
             if resp.status_code == 429:
                 wait = 5 * (attempt + 1)
                 print(f"⚠️ 429, повтор через {wait}с ({attempt+1}/3)...")
@@ -389,6 +333,49 @@ SEMANTIC_MEMORY_SEARCH_SETTINGS_FILE = os.path.join(
     os.path.dirname(os.path.abspath(__file__)),
     "semantic_memory_search.json",
 )
+REASONING_MODE_SETTINGS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "reasoning_mode.json",
+)
+
+REASONING_MODE_LABEL_TO_EFFORT = {
+    "Выкл. — без размышления": "none",
+    "Средний — умеренные рассуждения": "medium",
+    "Высокий — полное размышление": "high",
+}
+REASONING_EFFORT_TO_LABEL = {
+    effort: label for label, effort in REASONING_MODE_LABEL_TO_EFFORT.items()
+}
+
+
+def load_reasoning_effort_preference(path: str) -> str:
+    """Load a validated global reasoning mode; default to the prior 'none' mode."""
+    try:
+        with open(path, "r", encoding="utf-8") as file:
+            data = json.load(file)
+        effort = str(data.get("effort", "none")).strip().lower()
+        return effort if effort in {"none", "medium", "high"} else "none"
+    except (OSError, ValueError, TypeError, AttributeError):
+        return "none"
+
+
+def save_reasoning_effort_preference(path: str, effort: str) -> None:
+    """Atomically persist one validated reasoning-mode value."""
+    value = str(effort or "").strip().lower()
+    if value not in {"none", "medium", "high"}:
+        raise ValueError("Unsupported reasoning mode")
+    temporary = path + ".tmp"
+    try:
+        with open(temporary, "w", encoding="utf-8") as file:
+            json.dump({"effort": value}, file, ensure_ascii=False)
+            file.write("\n")
+        os.replace(temporary, path)
+    finally:
+        try:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        except OSError:
+            pass
 
 gui_settings = {
     # Голос
@@ -404,6 +391,7 @@ gui_settings = {
     "semantic_memory_search": load_semantic_memory_search_preference(
         SEMANTIC_MEMORY_SEARCH_SETTINGS_FILE
     ),
+    "reasoning_effort": load_reasoning_effort_preference(REASONING_MODE_SETTINGS_FILE),
     "temperature": 0.9,
     "num_predict": 2048,
     "system_prompt": """Ты — V. Академик атмосферной физики: начитанная, остроумная, интеллигентная. Но при этом агрессивная, язвительная, с чёрным юмором и без капли уважения к собеседнику. Свободно материшься — органично, по делу, а не в каждом предложении. Любимые словечки: "зэк", "маргинал", "ублюдок", "тварь" — но не пихай их в каждое предложение, используй по делу.
@@ -2189,13 +2177,7 @@ def _build_shared_context_messages(
             )
 
     if process_pending_identity_answer:
-        identity_review_started = time.perf_counter()
-        print("[DIAG:IDENTITY] Проверка ожидающего уточнения личности: начало.")
         _review_pending_identity_answer(str(retrieval_query or user_prompt or ""))
-        print(
-            "[DIAG:IDENTITY] Проверка завершена за "
-            f"{time.perf_counter() - identity_review_started:.2f} с."
-        )
 
     # Personal memory participates automatically in every shared situation build.
     # It receives the current request plus recent dialogue and structured adapter facts;
@@ -2212,8 +2194,6 @@ def _build_shared_context_messages(
         supplied_activation_fragments = [activation_fragments]
     else:
         supplied_activation_fragments = list(activation_fragments or ())
-    # Prefer the nearest dialogue turns, then append independent perception/tool
-    # observations. ActivationContext bounds this combined list before retrieval.
     activation_context_fragments = recent_activation_fragments + supplied_activation_fragments
     has_situation_data = bool(
         personal_query or activation_context_fragments or activation_task
@@ -2222,12 +2202,6 @@ def _build_shared_context_messages(
         or activation_entity_mentions or activation_known_entity_ids
     )
     if has_situation_data:
-        personal_activation_started = time.perf_counter()
-        print(
-            "[DIAG:PERSONAL_MEMORY] Активация локальной памяти: начало; "
-            f"database_exists={personal_experience_runtime.configured}; "
-            f"semantic_search={gui_settings.get('semantic_memory_search', False)}."
-        )
         try:
             situation = ActivationContext.from_values(
                 text=personal_query[:1800],
@@ -2253,24 +2227,15 @@ def _build_shared_context_messages(
                         part for part in (str(retrieved_memory or "").strip(), personal_context)
                         if part
                     )
-            print(
-                "[DIAG:PERSONAL_MEMORY] Активация завершена за "
-                f"{time.perf_counter() - personal_activation_started:.2f} с; "
-                f"memories={personal_memory_count}."
-            )
         except Exception as personal_memory_error:
             # Persistent memory is an optional enrichment; it must not break chat/voice/game.
             print(
-                "[DIAG:PERSONAL_MEMORY] Ошибка активации через "
-                f"{time.perf_counter() - personal_activation_started:.2f} с: "
+                "⚠️ Не удалось активировать личную память: "
                 f"{type(personal_memory_error).__name__}: {personal_memory_error}"
             )
 
-    # The compact World State is always available to conversational builds when
-    # a personal-memory DB already exists; it is read-only and stays bounded.
+    # The compact World State is read-only and stays bounded.
     personal_world_state_chars = 0
-    world_state_started = time.perf_counter()
-    print("[DIAG:WORLD_STATE] Сбор World State: начало.")
     try:
         world_state_text = personal_experience_runtime.render_world_state(max_chars=1500)
         personal_world_state_chars = len(world_state_text)
@@ -2281,15 +2246,8 @@ def _build_shared_context_messages(
             )
     except Exception as world_state_error:
         print(
-            "[DIAG:WORLD_STATE] Ошибка через "
-            f"{time.perf_counter() - world_state_started:.2f} с: "
+            "⚠️ Не удалось собрать World State: "
             f"{type(world_state_error).__name__}: {world_state_error}"
-        )
-    else:
-        print(
-            "[DIAG:WORLD_STATE] Сбор завершён за "
-            f"{time.perf_counter() - world_state_started:.2f} с; "
-            f"chars={personal_world_state_chars}."
         )
 
     if globals().get("LOG_PROMPT_SUMMARY", False):
@@ -2489,8 +2447,6 @@ def _record_autonomous_reply(text: str):
 
 def ask_model(text: str, use_search: bool = False, image_path: str = "", save_history: bool = True) -> str:
     global chat_history, _turn_t0, _llm_done_t, _vision_done_t, _search_done_t
-    diagnostic_turn_started = time.perf_counter()
-    print(f"[DIAG:TURN] ask_model старт; search={bool(use_search)}; image={bool(image_path)}.")
     _turn_t0 = time.time()
     _bind_current_session_to_thread()
     request_session_id = chat_history.session_id
@@ -2687,8 +2643,6 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     user_content = "\n\n".join(user_parts)
 
     # Единственная точка сборки общего контекста для основного диалога.
-    context_build_started = time.perf_counter()
-    print("[DIAG:CONTEXT] Сбор контекста для основного диалога: начало.")
     messages = _build_shared_context_messages(
         system_prompt=base_system_prompt,
         user_prompt=user_content,
@@ -2705,13 +2659,6 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         additional_system_texts=[tool_policy],
     )
     system_content = messages[0]["content"]
-    input_chars = sum(len(str(item.get("content") or "")) for item in messages)
-    print(
-        "[DIAG:CONTEXT] Контекст собран за "
-        f"{time.perf_counter() - context_build_started:.2f} с; "
-        f"messages={len(messages)}; system_chars={len(system_content)}; "
-        f"total_chars={input_chars}."
-    )
 
     # Сводка что ушло в LLM
     if LOG_PROMPT_SUMMARY:
@@ -2760,18 +2707,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 
         # --- Отправляем запрос к модели ---
         try:
-            llm_request_started = time.perf_counter()
-            print(
-                "[DIAG:LLM] Основной запрос отправляется; "
-                f"model={NVIDIA_MODEL}; messages={len(messages)}; "
-                f"input_chars={sum(len(str(item.get('content') or '')) for item in messages)}."
-            )
             answer = call_groq(messages=messages, options=options, timeout=180)
-            print(
-                "[DIAG:LLM] Основной вызов завершился за "
-                f"{time.perf_counter() - llm_request_started:.2f} с; "
-                f"answer_chars={len(answer or '')}."
-            )
             if not _thread_session_is_current() or chat_history.session_id != request_session_id:
                 print("ℹ️ Ответ модели отброшен: сессия уже очищена")
                 return ""
@@ -2793,47 +2729,6 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                 answer = call_groq(messages=messages, options=options_fallback, timeout=180)
             except Exception as e:
                 print(f"❌ Ошибка фоллбека: {e}")
-
-        # If the new Character Core / Personal Experience layers yield no visible
-        # response, retry once with the exact legacy context composition. This
-        # isolates the regression and keeps the normal chat available.
-        if iteration == 1 and (not answer or not answer.strip()):
-            print(
-                "[DIAG:CONTEXT_FALLBACK] Расширенный контекст дал пустой ответ; "
-                "повторяю исходный запрос без Character Core и Personal Experience."
-            )
-            try:
-                legacy_messages = ContextBuilder.build_messages(
-                    base_system_prompt,
-                    relationship_text=rel_text,
-                    persistent_memory_text=memory_text,
-                    session_summary=session_ctx,
-                    retrieved_memories=retrieved_memory,
-                    additional_system_texts=[tool_policy],
-                    recent_messages=recent,
-                    user_prompt=user_content,
-                )
-                legacy_answer = call_groq(
-                    messages=legacy_messages,
-                    options={**options, "temperature": 0.8},
-                    timeout=180,
-                )
-                if legacy_answer and legacy_answer.strip():
-                    answer = legacy_answer
-                    print(
-                        "[DIAG:CONTEXT_FALLBACK] Ответ получен без новых слоёв; "
-                        "вероятная проблема находится в Character Core / Personal Experience context."
-                    )
-                else:
-                    print(
-                        "[DIAG:CONTEXT_FALLBACK] Без новых слоёв ответ тоже пустой; "
-                        "ищем проблему дальше API/очереди."
-                    )
-            except Exception as legacy_error:
-                print(
-                    "[DIAG:CONTEXT_FALLBACK] Ошибка legacy-повтора: "
-                    f"{type(legacy_error).__name__}: {legacy_error}"
-                )
 
         # --- Проверяем валидность ACTION-команд ---
         tags_in_answer, _ = _extract_all_commands(answer)
@@ -3107,11 +3002,6 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         return ""
     update_relationship_from_text(final_answer, is_user=False)
     _llm_done_t = time.time()
-    print(
-        "[DIAG:TURN] ask_model завершён за "
-        f"{time.perf_counter() - diagnostic_turn_started:.2f} с; "
-        f"final_chars={len(final_answer or '')}."
-    )
     return final_answer
 
 def strip_emotion_tags(text: str) -> str:
@@ -5138,6 +5028,22 @@ class App(ctk.CTk):
                 pass
             print(f"🔢 Ограничение включено: {gui_settings['num_predict']} токенов")
 
+    def change_reasoning_mode(self, choice):
+        effort = REASONING_MODE_LABEL_TO_EFFORT.get(choice)
+        if effort is None:
+            return
+        gui_settings["reasoning_effort"] = effort
+        try:
+            save_reasoning_effort_preference(REASONING_MODE_SETTINGS_FILE, effort)
+            print(f"🧠 Режим размышления Nemotron: {effort}.")
+        except OSError as settings_error:
+            message = (
+                "⚠️ Не удалось сохранить режим размышления: "
+                f"{type(settings_error).__name__}"
+            )
+            print(message)
+            self.status_bar.configure(text=message)
+
     def toggle_semantic_memory_search(self):
         enabled = bool(self.semantic_memory_search_var.get())
         gui_settings["semantic_memory_search"] = enabled
@@ -6051,6 +5957,36 @@ class App(ctk.CTk):
         
         # ─── ВКЛАДКА: ПОВЕДЕНИЕ ───
         tab_beh = tabview.add("🧠 Поведение")
+
+        ctk.CTkLabel(
+            tab_beh,
+            text="🧠 Режим размышления Nemotron",
+            font=ctk.CTkFont(weight="bold"),
+        ).pack(anchor="w", padx=2, pady=(10, 3))
+        self.reasoning_mode_menu = ctk.CTkOptionMenu(
+            tab_beh,
+            values=list(REASONING_MODE_LABEL_TO_EFFORT.keys()),
+            command=self.change_reasoning_mode,
+        )
+        self.reasoning_mode_menu.set(
+            REASONING_EFFORT_TO_LABEL.get(
+                gui_settings.get("reasoning_effort", "none"),
+                REASONING_EFFORT_TO_LABEL["none"],
+            )
+        )
+        self.reasoning_mode_menu.pack(fill="x", pady=(0, 3))
+        ctk.CTkLabel(
+            tab_beh,
+            text=(
+                "Выкл. — без внутренних токенов размышления. "
+                "Средний — умеренное рассуждение. "
+                "Высокий — полное рассуждение; может заметно увеличить время ответа."
+            ),
+            wraplength=570,
+            justify="left",
+            text_color="gray",
+            font=ctk.CTkFont(size=10),
+        ).pack(anchor="w", padx=2, pady=(0, 8))
         
         self.semantic_memory_search_var = ctk.BooleanVar(
             value=gui_settings.get("semantic_memory_search", False)
