@@ -626,7 +626,6 @@ class PersonalMemoryStore:
                     created_at,updated_at,source_ref)
                    VALUES(?,?,?,?,?,'pending',?,?,?)
                    ON CONFLICT(entity_id,normalized_alias,namespace) DO UPDATE SET
-                     observed_alias=excluded.observed_alias,
                      status='pending',created_at=excluded.created_at,
                      updated_at=excluded.updated_at,source_ref=excluded.source_ref,
                      question_asked_at=NULL""",
