@@ -316,3 +316,16 @@ Python начинает replay с cursor 0 только если Personal Memory
 - revert_memory_revision() применяет исторический снимок как новую ревизию; прошлые ревизии не перезаписываются. Статусы сохраняют отдельный memory_status_history.
 - Полный исходный транскрипт закрытого чата в Personal Experience DB не сохраняется.
 - Merge дубликатов, ручная правка сущностей/алиасов и relationship evidence, физическое удаление, восстановление удалённых записей и backup/restore пока не являются возможностями просмотрщика.
+
+
+## 22. Явные связи между curated memories
+
+Связи не заменяют immutable experience events и не сливают memory rows. Это отдельный управляемый слой поверх provenance:
+- `supports` — подтверждающая связь без изменения статусов;
+- `contradicts` — обе записи становятся contested;
+- `superseded_by` — source memory становится superseded; target остаётся в своём текущем статусе;
+- `duplicate_of` — source memory считается duplicate и становится superseded, но остаётся доступной для аудита.
+
+Каждая связь имеет direction, type, source, reason, status и timestamps. `memory_relation_history` хранит append-only переходы active/retracted. Revoke требует причину и не меняет статусы memory автоматически: после отзыва конфликта обе записи остаются contested до отдельного решения пользователя.
+
+MemoryActivation получает только active relations и добавляет их reason к контексту конкретного воспоминания. Это даёт модели явную информацию о конфликте, не скрывая обе версии и не заставляя выбирать победителя. Relations вводятся вручную через Memory Viewer; автоматический semantic conflict detection, auto-merge и автоматическая оценка актуальности — будущие этапы.

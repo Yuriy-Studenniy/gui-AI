@@ -22,6 +22,8 @@ ENTITY_TYPES = frozenset({"person", "game", "place", "project", "organization", 
 EVENT_SOURCES = frozenset({"user_report", "assistant_action", "environment_observation", "tool_result", "model_inference", "manual"})
 MEMORY_TYPES = frozenset({"episode", "knowledge", "skill", "preference", "relationship", "task", "observation", "reflection"})
 MEMORY_STATUSES = frozenset({"tentative", "active", "contested", "superseded", "retracted"})
+MEMORY_RELATION_TYPES = frozenset({"supports", "contradicts", "superseded_by", "duplicate_of"})
+MEMORY_RELATION_SOURCES = frozenset({"manual", "reviewer", "system"})
 RELATIONSHIP_DIMENSIONS = frozenset({"familiarity", "trust", "respect", "sympathy", "irritation", "closeness"})
 RELATIONSHIP_DEFAULTS = {"familiarity": 0.0, "trust": 0.5, "respect": 0.5, "sympathy": 0.5, "irritation": 0.0, "closeness": 0.0}
 
@@ -211,6 +213,37 @@ class PersonalMemoryStore:
                     revision_type TEXT NOT NULL, source TEXT NOT NULL,
                     reason TEXT NOT NULL, old_values_json TEXT NOT NULL,
                     new_values_json TEXT NOT NULL, changed_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS memory_relations(
+                    relation_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    from_memory_id TEXT NOT NULL REFERENCES personal_memories(memory_id),
+                    to_memory_id TEXT NOT NULL REFERENCES personal_memories(memory_id),
+                    relation_type TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'active',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(from_memory_id, to_memory_id, relation_type),
+                    CHECK(from_memory_id <> to_memory_id));
+                CREATE INDEX IF NOT EXISTS idx_memory_relations_from
+                    ON memory_relations(from_memory_id, status);
+                CREATE INDEX IF NOT EXISTS idx_memory_relations_to
+                    ON memory_relations(to_memory_id, status);
+                CREATE TABLE IF NOT EXISTS memory_relation_history(
+                    history_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    relation_id INTEGER NOT NULL REFERENCES memory_relations(relation_id),
+                    old_status TEXT,
+                    new_status TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    changed_at TEXT NOT NULL);
+                CREATE TRIGGER IF NOT EXISTS memory_relation_history_no_update
+                BEFORE UPDATE ON memory_relation_history BEGIN
+                    SELECT RAISE(ABORT, 'memory relation history is append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS memory_relation_history_no_delete
+                BEFORE DELETE ON memory_relation_history BEGIN
+                    SELECT RAISE(ABORT, 'memory relation history is append-only');
+                END;
                 CREATE INDEX IF NOT EXISTS idx_memory_content_revisions
                     ON memory_content_revisions(memory_id, revision_id);
                 CREATE TRIGGER IF NOT EXISTS memory_content_revisions_no_update
@@ -633,6 +666,22 @@ class PersonalMemoryStore:
                                 (memory_id,)).fetchall()
         return [str(row["event_id"]) for row in rows]
 
+    def _memory_relation_links(self, memory_id: str, *, limit: int = 8) -> list[dict[str, Any]]:
+        rows = self._db.execute(
+            """SELECT r.relation_id,r.relation_type,r.status,r.source,r.reason,r.created_at,
+                      CASE WHEN r.from_memory_id=? THEN 'outgoing' ELSE 'incoming' END AS direction,
+                      CASE WHEN r.from_memory_id=? THEN target.memory_id ELSE source.memory_id END AS related_memory_id,
+                      CASE WHEN r.from_memory_id=? THEN target.title ELSE source.title END AS related_title
+               FROM memory_relations r
+               JOIN personal_memories source ON source.memory_id=r.from_memory_id
+               JOIN personal_memories target ON target.memory_id=r.to_memory_id
+               WHERE r.status='active' AND (r.from_memory_id=? OR r.to_memory_id=?)
+               ORDER BY r.created_at,r.relation_id LIMIT ?""",
+            (memory_id, memory_id, memory_id, memory_id, memory_id,
+             max(1, min(int(limit), 24))),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
     def _memory_dict(self, row: sqlite3.Row) -> dict[str, Any]:
         return {"memory_id": row["memory_id"], "memory_type": row["memory_type"], "title": row["title"],
                 "summary": row["summary"], "content": row["content"], "source_type": row["source_type"],
@@ -641,7 +690,8 @@ class PersonalMemoryStore:
                 "occurred_at": row["occurred_at"], "recorded_at": row["recorded_at"],
                 "tags": json.loads(row["tags_json"] or "[]"), "metadata": json.loads(row["metadata_json"] or "{}"),
                 "entities": self._memory_links(row["memory_id"]),
-                "source_event_ids": self._memory_sources(row["memory_id"])}
+                "source_event_ids": self._memory_sources(row["memory_id"]),
+                "relations": self._memory_relation_links(row["memory_id"])}
 
     def create_memory(self, memory_type: str, title: str, summary: str, content: str, *,
                       source_type: str, source_ref: str = "", confidence: float = 1.0,
@@ -890,6 +940,195 @@ class PersonalMemoryStore:
             except Exception:
                 self._db.rollback()
                 raise
+
+    def relate_memories(
+        self, from_memory_id: str, to_memory_id: str, relation_type: str, *,
+        reason: str, source: str = "manual",
+    ) -> dict[str, Any]:
+        """Record a directed, auditable relation between two curated memories.
+
+        Contradictions mark both records contested. superseded_by and duplicate_of
+        mark the source/older record superseded. No memory or provenance is deleted.
+        """
+        left = str(from_memory_id or "").strip()
+        right = str(to_memory_id or "").strip()
+        kind = str(relation_type or "").strip().casefold()
+        origin = str(source or "").strip().casefold()
+        note = _clean(reason, 500)
+        if not left or not right:
+            raise ValueError("Both memory IDs are required")
+        if left == right:
+            raise ValueError("A memory cannot be related to itself")
+        if kind not in MEMORY_RELATION_TYPES:
+            raise ValueError(f"Unsupported memory relation: {relation_type}")
+        if origin not in MEMORY_RELATION_SOURCES:
+            raise ValueError(f"Unsupported relation source: {source}")
+        if not note:
+            raise ValueError("A reason is required for a memory relation")
+
+        with self._lock:
+            self._ensure_open()
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                records = self._db.execute(
+                    "SELECT memory_id,status FROM personal_memories WHERE memory_id IN (?,?)",
+                    (left, right),
+                ).fetchall()
+                by_id = {str(row["memory_id"]): str(row["status"]) for row in records}
+                if left not in by_id or right not in by_id:
+                    raise KeyError("Both related memories must exist")
+                now = _utc_now()
+                existing = self._db.execute(
+                    """SELECT * FROM memory_relations
+                       WHERE from_memory_id=? AND to_memory_id=? AND relation_type=?""",
+                    (left, right, kind),
+                ).fetchone()
+                if existing is not None and str(existing["status"]) == "active":
+                    result = dict(existing)
+                    result["created"] = False
+                    self._db.commit()
+                    return result
+
+                if existing is None:
+                    cursor = self._db.execute(
+                        """INSERT INTO memory_relations(
+                               from_memory_id,to_memory_id,relation_type,source,reason,
+                               status,created_at,updated_at
+                           ) VALUES(?,?,?,?,?,'active',?,?)""",
+                        (left, right, kind, origin, note, now, now),
+                    )
+                    relation_id = int(cursor.lastrowid)
+                    old_relation_status = None
+                else:
+                    relation_id = int(existing["relation_id"])
+                    old_relation_status = str(existing["status"])
+                    self._db.execute(
+                        """UPDATE memory_relations
+                           SET status='active',source=?,updated_at=?
+                           WHERE relation_id=?""",
+                        (origin, now, relation_id),
+                    )
+                self._db.execute(
+                    """INSERT INTO memory_relation_history(
+                           relation_id,old_status,new_status,reason,changed_at
+                       ) VALUES(?,?,'active',?,?)""",
+                    (relation_id, old_relation_status, note, now),
+                )
+
+                affected: list[tuple[str, str]] = []
+                if kind == "contradicts":
+                    affected = [
+                        (left, f"Contradicts memory {right}: {note}"),
+                        (right, f"Contradicts memory {left}: {note}"),
+                    ]
+                    target_status = "contested"
+                elif kind in {"superseded_by", "duplicate_of"}:
+                    affected = [(left, f"{kind} memory {right}: {note}")]
+                    target_status = "superseded"
+                else:
+                    target_status = ""
+
+                for memory_id, status_reason in affected:
+                    old_status = by_id[memory_id]
+                    if old_status != target_status:
+                        self._db.execute(
+                            "UPDATE personal_memories SET status=? WHERE memory_id=?",
+                            (target_status, memory_id),
+                        )
+                        self._db.execute(
+                            """INSERT INTO memory_status_history(
+                                   memory_id,old_status,new_status,reason,changed_at
+                               ) VALUES(?,?,?,?,?)""",
+                            (memory_id, old_status, target_status, _clean(status_reason, 500), now),
+                        )
+
+                row = self._db.execute(
+                    "SELECT * FROM memory_relations WHERE relation_id=?", (relation_id,)
+                ).fetchone()
+                self._db.commit()
+                result = dict(row)
+                result["created"] = old_relation_status is None
+                return result
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def retract_memory_relation(self, relation_id: int, *, reason: str) -> bool:
+        """Retract a relation without deleting it or silently restoring memory statuses."""
+        note = _clean(reason, 500)
+        if not note:
+            raise ValueError("A reason is required to retract a memory relation")
+        with self._lock:
+            self._ensure_open()
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    "SELECT status FROM memory_relations WHERE relation_id=?",
+                    (int(relation_id),),
+                ).fetchone()
+                if row is None:
+                    self._db.rollback()
+                    return False
+                old_status = str(row["status"])
+                if old_status == "active":
+                    now = _utc_now()
+                    self._db.execute(
+                        """UPDATE memory_relations SET status='retracted',updated_at=?
+                           WHERE relation_id=?""",
+                        (now, int(relation_id)),
+                    )
+                    self._db.execute(
+                        """INSERT INTO memory_relation_history(
+                               relation_id,old_status,new_status,reason,changed_at
+                           ) VALUES(?,?,'retracted',?,?)""",
+                        (int(relation_id), old_status, note, now),
+                    )
+                self._db.commit()
+                return True
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def list_memory_relations(
+        self, memory_id: str, *, include_retracted: bool = True,
+    ) -> list[dict[str, Any]]:
+        """List both incoming and outgoing relations with the linked memory."""
+        states = "" if include_retracted else " AND r.status='active'"
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                f"""SELECT r.relation_id,r.from_memory_id,r.to_memory_id,r.relation_type,
+                           r.source,r.reason,r.status,r.created_at,r.updated_at,
+                           'outgoing' AS direction,
+                           other.memory_id AS related_memory_id,
+                           other.title AS related_title,other.status AS related_status
+                    FROM memory_relations r
+                    JOIN personal_memories other ON other.memory_id=r.to_memory_id
+                    WHERE r.from_memory_id=?{states}
+                    UNION ALL
+                    SELECT r.relation_id,r.from_memory_id,r.to_memory_id,r.relation_type,
+                           r.source,r.reason,r.status,r.created_at,r.updated_at,
+                           'incoming' AS direction,
+                           other.memory_id AS related_memory_id,
+                           other.title AS related_title,other.status AS related_status
+                    FROM memory_relations r
+                    JOIN personal_memories other ON other.memory_id=r.from_memory_id
+                    WHERE r.to_memory_id=?{states}
+                    ORDER BY created_at,relation_id""",
+                (str(memory_id), str(memory_id)),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def get_memory_relation_history(self, relation_id: int) -> list[dict[str, Any]]:
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                """SELECT old_status,new_status,reason,changed_at
+                   FROM memory_relation_history
+                   WHERE relation_id=? ORDER BY history_id""",
+                (int(relation_id),),
+            ).fetchall()
+            return [dict(row) for row in rows]
 
     def get_memory_status_history(self, memory_id: str) -> list[dict[str, Any]]:
         with self._lock:

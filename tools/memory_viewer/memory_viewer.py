@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
@@ -40,6 +41,12 @@ SOURCE_LABELS = {
     "tool_result": "Результат инструмента",
     "model_inference": "Вывод модели",
     "manual": "Ручная запись",
+}
+RELATION_LABELS = {
+    "supports": "Подтверждает",
+    "contradicts": "Противоречит",
+    "superseded_by": "Заменено записью",
+    "duplicate_of": "Дубликат записи",
 }
 
 
@@ -143,6 +150,16 @@ class MemoryViewer:
             command=self.show_content_history, state="disabled",
         )
         self.history_button.pack(side="left", padx=(8, 0))
+        self.relations_button = ttk.Button(
+            self.edit_controls, text="СВЯЗИ",
+            command=self.show_memory_relations, state="disabled",
+        )
+        self.relations_button.pack(side="left", padx=(8, 0))
+        self.link_button = ttk.Button(
+            self.edit_controls, text="СВЯЗАТЬ ВОСПОМИНАНИЯ",
+            command=self.link_selected_memory, state="disabled",
+        )
+        self.link_button.pack(side="left", padx=(8, 0))
         self.edit_controls.pack(fill="x", pady=(0, 8))
 
         filters = ttk.Frame(outer)
@@ -334,6 +351,10 @@ class MemoryViewer:
         self.database_path = candidate
         self.db_label_var.set(str(candidate))
         self.edit_toggle_button.configure(state="normal")
+        relation_table = self.connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_relations'"
+        ).fetchone()
+        self.relations_button.configure(state="normal" if relation_table is not None else "disabled")
         self.status_var_bar.set("База открыта в режиме чтения. Запись отключена.")
         self.refresh()
 
@@ -495,6 +516,7 @@ class MemoryViewer:
         if self.connection is not None:
             self._append_related_data(lines, str(memory["memory_id"]))
             self._append_content_revisions(lines, str(memory["memory_id"]))
+            self._append_memory_relations(lines, str(memory["memory_id"]))
 
         try:
             metadata = json.loads(memory.get("metadata_json") or "{}")
@@ -658,8 +680,11 @@ class MemoryViewer:
 
         self.readonly_badge.configure(text="РЕДАКТИРОВАНИЕ ВКЛЮЧЕНО")
         self.edit_toggle_button.configure(text="Выключить редактирование")
-        for button in (self.edit_button, self.status_button, self.history_button):
+        for button in (
+            self.edit_button, self.status_button, self.history_button, self.link_button
+        ):
             button.configure(state="normal")
+        self.relations_button.configure(state="normal")
         self.status_var_bar.set(
             "Режим редактирования включён. Все текстовые изменения будут версионироваться."
         )
@@ -680,7 +705,7 @@ class MemoryViewer:
             self.edit_toggle_button.configure(
                 state="normal" if self.connection is not None else "disabled"
             )
-        for name in ("edit_button", "status_button", "history_button"):
+        for name in ("edit_button", "status_button", "history_button", "link_button"):
             button = getattr(self, name, None)
             if button is not None:
                 button.configure(state="disabled")
@@ -938,6 +963,325 @@ class MemoryViewer:
         ttk.Button(buttons, text="Откатить к выбранной версии", command=revert_selected).pack(side="right")
         ttk.Button(buttons, text="Закрыть", command=window.destroy).pack(side="right", padx=(0, 8))
         window.grab_set()
+
+    def link_selected_memory(self) -> None:
+        if self.store is None:
+            return
+        memory = self._selected_memory()
+        if memory is None:
+            messagebox.showinfo("Нет выбора", "Выберите воспоминание в списке.", parent=self.root)
+            return
+        source_id = str(memory["memory_id"])
+        candidates = [
+            item for item in self.all_memories
+            if str(item["memory_id"]) != source_id
+        ]
+        if not candidates:
+            messagebox.showinfo("Нет второй записи", "В базе пока нет другого воспоминания.", parent=self.root)
+            return
+
+        window = tk.Toplevel(self.root)
+        window.title("Связать воспоминания")
+        window.geometry("760x620")
+        window.minsize(620, 480)
+        window.transient(self.root)
+        frame = ttk.Frame(window, padding=12)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(
+            frame, text=f"Исходная запись: {memory.get('title') or source_id}"
+        ).pack(anchor="w", pady=(0, 8))
+        ttk.Label(frame, text="Найти второе воспоминание").pack(anchor="w")
+        search_var = tk.StringVar()
+        ttk.Entry(frame, textvariable=search_var).pack(fill="x", pady=(3, 8))
+
+        tree = ttk.Treeview(
+            frame, columns=("type", "status", "confidence"),
+            show="tree headings", selectmode="browse", height=12,
+        )
+        tree.heading("#0", text="Воспоминание")
+        tree.heading("type", text="Тип")
+        tree.heading("status", text="Статус")
+        tree.heading("confidence", text="Уверенность")
+        tree.column("#0", width=350, minwidth=180, stretch=True)
+        tree.column("type", width=110, minwidth=75)
+        tree.column("status", width=120, minwidth=85)
+        tree.column("confidence", width=90, minwidth=65)
+        tree.pack(fill="both", expand=True, pady=(0, 10))
+
+        def fill_candidates(*_args) -> None:
+            needle = search_var.get().strip().casefold()
+            for item_id in tree.get_children():
+                tree.delete(item_id)
+            filtered = [
+                candidate for candidate in candidates
+                if not needle or needle in " ".join(
+                    str(candidate.get(key) or "")
+                    for key in ("title", "summary", "content", "tags_json")
+                ).casefold()
+            ]
+            for candidate in filtered:
+                status = str(candidate.get("status") or "")
+                tree.insert(
+                    "", "end", iid=str(candidate["memory_id"]),
+                    text=str(candidate.get("title") or "(без названия)"),
+                    values=(
+                        TYPE_LABELS.get(str(candidate.get("memory_type")), candidate.get("memory_type", "")),
+                        STATUS_LABELS.get(status, status),
+                        f'{float(candidate.get("confidence") or 0):.0%}',
+                    ),
+                )
+        search_var.trace_add("write", fill_candidates)
+        fill_candidates()
+
+        ttk.Label(frame, text="Тип связи:").pack(anchor="w")
+        relation_var = tk.StringVar(value=RELATION_LABELS["supports"])
+        ttk.Combobox(
+            frame, textvariable=relation_var, state="readonly",
+            values=list(RELATION_LABELS.values()),
+        ).pack(fill="x", pady=(3, 6))
+        ttk.Label(
+            frame,
+            text=(
+                "«Противоречит» пометит обе записи спорными; "
+                "«Заменено» и «Дубликат» пометят исходную запись устаревшей. "
+                "Содержимое и источники не удаляются."
+            ),
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(0, 8))
+        ttk.Label(frame, text="Почему вы связываете эти записи? (обязательно)").pack(anchor="w")
+        reason_var = tk.StringVar()
+        ttk.Entry(frame, textvariable=reason_var).pack(fill="x", pady=(3, 10))
+
+        def save_relation() -> None:
+            if self.store is None:
+                return
+            selected = tree.selection()
+            if not selected:
+                messagebox.showwarning("Нет выбора", "Выберите второе воспоминание.", parent=window)
+                return
+            kind = next(
+                (key for key, label in RELATION_LABELS.items() if label == relation_var.get()),
+                None,
+            )
+            if kind is None:
+                messagebox.showwarning("Неверная связь", "Выберите тип связи.", parent=window)
+                return
+            try:
+                result = self.store.relate_memories(
+                    source_id, selected[0], kind, reason=reason_var.get(), source="manual"
+                )
+            except Exception as error:
+                messagebox.showerror("Не удалось связать записи", str(error), parent=window)
+                return
+            window.destroy()
+            self.refresh()
+            self.status_var_bar.set(
+                "Связь сохранена. "
+                + ("Эта связь уже существовала." if not result.get("created") else "История связи записана.")
+            )
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x")
+        ttk.Button(buttons, text="Создать связь", command=save_relation).pack(side="right")
+        ttk.Button(buttons, text="Отмена", command=window.destroy).pack(side="right", padx=(0, 8))
+        window.grab_set()
+
+    def show_memory_relations(self) -> None:
+        memory = self._selected_memory()
+        if memory is None or self.connection is None:
+            messagebox.showinfo("Нет выбора", "Выберите воспоминание в списке.", parent=self.root)
+            return
+        memory_id = str(memory["memory_id"])
+        try:
+            if self.store is not None:
+                relations = self.store.list_memory_relations(memory_id)
+                relation_history = {
+                    int(item["relation_id"]): self.store.get_memory_relation_history(item["relation_id"])
+                    for item in relations
+                }
+            else:
+                rows = self.connection.execute(
+                    """SELECT r.*, 
+                              CASE WHEN r.from_memory_id=? THEN 'outgoing' ELSE 'incoming' END AS direction,
+                              CASE WHEN r.from_memory_id=? THEN target.memory_id ELSE source.memory_id END AS related_memory_id,
+                              CASE WHEN r.from_memory_id=? THEN target.title ELSE source.title END AS related_title,
+                              CASE WHEN r.from_memory_id=? THEN target.status ELSE source.status END AS related_status
+                       FROM memory_relations r
+                       JOIN personal_memories source ON source.memory_id=r.from_memory_id
+                       JOIN personal_memories target ON target.memory_id=r.to_memory_id
+                       WHERE r.from_memory_id=? OR r.to_memory_id=?
+                       ORDER BY r.created_at,r.relation_id""",
+                    (memory_id, memory_id, memory_id, memory_id, memory_id, memory_id),
+                ).fetchall()
+                relations = [dict(row) for row in rows]
+                relation_history = {}
+                for relation in relations:
+                    history_rows = self.connection.execute(
+                        """SELECT old_status,new_status,reason,changed_at
+                           FROM memory_relation_history WHERE relation_id=? ORDER BY history_id""",
+                        (relation["relation_id"],),
+                    ).fetchall()
+                    relation_history[int(relation["relation_id"])] = [dict(row) for row in history_rows]
+        except sqlite3.Error as error:
+            messagebox.showinfo(
+                "Связи ещё не поддерживаются этой базой",
+                f"Откройте редактирование один раз, чтобы добавить таблицы связей.\n\n{error}",
+                parent=self.root,
+            )
+            return
+
+        window = tk.Toplevel(self.root)
+        window.title("Связи воспоминания — " + str(memory.get("title") or memory_id))
+        window.geometry("1080x620")
+        window.minsize(850, 500)
+        window.transient(self.root)
+        frame = ttk.Frame(window, padding=10)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(
+            frame,
+            text="Направление читается от выбранной записи к связанной. "
+                 "Для входящей связи выбрана другая запись, которая ссылается на эту.",
+            style="Muted.TLabel",
+        ).pack(anchor="w", pady=(0, 8))
+        tree = ttk.Treeview(
+            frame, columns=("direction", "kind", "status", "title", "reason"),
+            show="headings", selectmode="browse", height=12,
+        )
+        headings = (
+            ("direction", "Направление", 100),
+            ("kind", "Связь", 150),
+            ("status", "Статус связи", 105),
+            ("title", "Связанная запись", 260),
+            ("reason", "Причина", 360),
+        )
+        for key, label, width in headings:
+            tree.heading(key, text=label)
+            tree.column(key, width=width, minwidth=75, stretch=(key in {"title", "reason"}))
+        tree.pack(fill="both", expand=True)
+
+        def label_direction(value: str) -> str:
+            return "Исходящая" if value == "outgoing" else "Входящая"
+
+        for relation in relations:
+            direction = str(relation.get("direction") or "outgoing")
+            relation_status = str(relation.get("status") or "")
+            relation_id = str(relation["relation_id"])
+            tree.insert(
+                "", "end", iid=relation_id,
+                values=(
+                    label_direction(direction),
+                    RELATION_LABELS.get(str(relation.get("relation_type")), relation.get("relation_type", "")),
+                    "Активна" if relation_status == "active" else "Отозвана",
+                    relation.get("related_title") or relation.get("related_memory_id"),
+                    relation.get("reason") or "",
+                ),
+            )
+
+        history_text = tk.Text(frame, height=8, wrap="word", state="disabled")
+        history_text.pack(fill="both", expand=False, pady=(8, 8))
+
+        def show_history(_event=None) -> None:
+            picked = tree.selection()
+            if not picked:
+                return
+            selected_relation = int(picked[0])
+            entries = relation_history.get(selected_relation, [])
+            history_text.configure(state="normal")
+            history_text.delete("1.0", "end")
+            if entries:
+                history_text.insert(
+                    "end",
+                    "\n".join(
+                        f"{item['changed_at']}: {item['old_status'] or '—'} → {item['new_status']} — {item['reason']}"
+                        for item in entries
+                    ),
+                )
+            else:
+                history_text.insert("end", "История связи недоступна.")
+            history_text.configure(state="disabled")
+
+        tree.bind("<<TreeviewSelect>>", show_history)
+        if relations:
+            tree.selection_set(str(relations[0]["relation_id"]))
+            show_history()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x")
+
+        def retract_selected() -> None:
+            if self.store is None:
+                return
+            picked = tree.selection()
+            if not picked:
+                return
+            selected_relation = next(
+                (item for item in relations if int(item["relation_id"]) == int(picked[0])),
+                None,
+            )
+            if selected_relation is None or selected_relation.get("status") != "active":
+                return
+            reason = simpledialog.askstring(
+                "Причина отзыва связи",
+                "Почему эта связь больше не должна считаться действующей?",
+                parent=window,
+            )
+            if reason is None:
+                return
+            try:
+                ok = self.store.retract_memory_relation(int(picked[0]), reason=reason)
+            except Exception as error:
+                messagebox.showerror("Ошибка", str(error), parent=window)
+                return
+            if not ok:
+                messagebox.showerror("Связь не найдена", "Связь не найдена.", parent=window)
+                return
+            window.destroy()
+            self.refresh()
+            self.status_var_bar.set(
+                "Связь отозвана. Статусы самих воспоминаний автоматически не менялись."
+            )
+
+        retract_state = "normal" if self.store is not None else "disabled"
+        ttk.Button(
+            buttons, text="ОТОЗВАТЬ СВЯЗЬ",
+            command=retract_selected, state=retract_state,
+        ).pack(side="left")
+        ttk.Button(buttons, text="Закрыть", command=window.destroy).pack(side="right")
+        window.grab_set()
+
+    def _append_memory_relations(self, lines: list[tuple[str, str]], memory_id: str) -> None:
+        assert self.connection is not None
+        try:
+            rows = self.connection.execute(
+                """SELECT r.relation_id,r.from_memory_id,r.to_memory_id,r.relation_type,
+                          r.reason,r.status,r.created_at,source.title AS from_title,target.title AS to_title
+                   FROM memory_relations r
+                   JOIN personal_memories source ON source.memory_id=r.from_memory_id
+                   JOIN personal_memories target ON target.memory_id=r.to_memory_id
+                   WHERE r.from_memory_id=? OR r.to_memory_id=?
+                   ORDER BY r.created_at,r.relation_id""",
+                (memory_id, memory_id),
+            ).fetchall()
+        except sqlite3.Error:
+            rows = []
+        summary = []
+        for row in rows:
+            outgoing = str(row["from_memory_id"]) == memory_id
+            related_title = row["to_title"] if outgoing else row["from_title"]
+            arrow = "→" if outgoing else "←"
+            kind = RELATION_LABELS.get(str(row["relation_type"]), str(row["relation_type"]))
+            state = "активна" if row["status"] == "active" else "отозвана"
+            summary.append(
+                f"#{row['relation_id']} {arrow} {kind} [{state}] {related_title}\n"
+                f"  Причина: {row['reason']}"
+            )
+        lines.append(("Связи с другими воспоминаниями\n", "section"))
+        lines.append(
+            ((chr(10).join(summary) if summary else "Связей пока нет.")
+             + "\n\n", "")
+        )
 
     def _append_content_revisions(self, lines: list[tuple[str, str]], memory_id: str) -> None:
         assert self.connection is not None

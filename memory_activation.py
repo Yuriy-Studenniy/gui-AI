@@ -209,6 +209,25 @@ class MemoryActivationResult:
             lines.append(f"   Источник: {memory.get('source_type')}" +
                          (f" / {memory.get('source_ref')}" if memory.get("source_ref") else "") +
                          (f"; признаки: {', '.join(selected.reasons)}" if selected.reasons else ""))
+            for relation in (memory.get("relations") or ())[:4]:
+                relation_type = str(relation.get("relation_type") or "")
+                direction = str(relation.get("direction") or "outgoing")
+                related_title = str(relation.get("related_title") or "без названия")
+                reason = str(relation.get("reason") or "").strip()
+                if relation_type == "contradicts":
+                    phrase = "есть противоречие с"
+                elif relation_type == "supports":
+                    phrase = "подтверждает" if direction == "outgoing" else "подтверждается записью"
+                elif relation_type == "superseded_by":
+                    phrase = "эта запись заменена" if direction == "outgoing" else "заменило прежнюю запись"
+                elif relation_type == "duplicate_of":
+                    phrase = "это дубликат" if direction == "outgoing" else "другая запись отмечена дубликатом этой"
+                else:
+                    phrase = relation_type or "связано с"
+                line = f"   Связь с памятью «{related_title}»: {phrase}."
+                if reason:
+                    line += f" Причина: {reason}"
+                lines.append(line)
         rendered = "\n".join(lines)
         if len(rendered) <= limit:
             return rendered

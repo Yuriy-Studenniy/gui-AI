@@ -346,3 +346,16 @@ V способна самостоятельно выполнить ограни�
 - перезапустить V и подтвердить, что исправленная активная память возвращается в контекст.
 
 Пользовательский тест нужен именно после готовности соответствующего кода; до этого запрашивать действия не требуется.
+
+
+### Подэтап 6.12. Явные связи, противоречия и supersession — первая версия реализована
+
+- В SQLite добавлены `memory_relations` и append-only `memory_relation_history`.
+- Направленные типы: supports, contradicts, superseded_by, duplicate_of.
+- Contradicts помечает обе записи contested; superseded_by/duplicate_of помечает исходную запись superseded.
+- Отзыв связи сохраняет историю, но не восстанавливает прежние статусы автоматически.
+- Memory Viewer может просматривать связи в read-only и создавать/отзывать их в edit mode.
+- Активные отношения попадают в retrieved memory context вместе с reason, чтобы V видела конфликт и не выдавала contested claims за подтверждённый факт.
+- Автоматическое semantic conflict detection и duplicate merge не входят в этот срез.
+
+Критерии готовности code-slice: migration на существующей базе, idempotency, append-only relation history, статусы/provenance, retrieval rendering и Windows UI проверки. CI подтверждает unit/Linux, но не реальный пользовательский UI.

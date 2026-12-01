@@ -75,6 +75,7 @@ Memory Core состоит из двух разных по сроку жизни
 
 **Управление и аудит:**
 - статус воспоминания можно изменять через API set_memory_status(); текущая схема ведёт memory_status_history;
+- memory_relations задаёт направленные связи supports/contradicts/superseded_by/duplicate_of; противоречащие записи становятся contested, заменённые или дублирующие — superseded; связи и их изменения аудируются отдельно;
 - содержимое можно исправлять через PersonalMemoryStore.update_memory_content(); append-only memory_content_revisions хранит снимки до/после и причину;
 - revert_memory_revision() восстанавливает прошлый снимок новой ревизией; stale editor conflict отклоняется;
 - tools/memory_viewer по умолчанию read-only и включает запись только после явного подтверждения. Поддерживаются исправление содержимого, смена статуса, история и откат;

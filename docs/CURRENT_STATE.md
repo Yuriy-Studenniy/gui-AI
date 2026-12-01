@@ -642,3 +642,22 @@ tools/memory_viewer содержит:
 Проверки GitHub Actions: personal-memory workflow на commit ae28d38 завершился success, включая unittest discover, py_compile основного набора модулей, memory viewer и нового test module. Session Memory Core workflow на commit 85edd16 завершился success. Оба выполняются на Ubuntu/Python 3.11.
 
 **Текущий тестовый gate:** нужен локальный запуск Memory Viewer на Windows и проверка на резервной копии personal_experience.sqlite3: read-only по умолчанию, edit, просмотр версий, revert и смена статуса. Не следует тестировать первую миграцию на единственной копии пользовательской базы.
+
+
+## 36. Связи между воспоминаниями и управляемое разрешение конфликтов
+
+В PersonalMemoryStore добавлены:
+- `memory_relations`: directed links supports, contradicts, superseded_by, duplicate_of с source/reason/time/status;
+- `memory_relation_history`: append-only история создания, отзыва и повторной активации связи;
+- атомарная запись relation вместе с необходимой сменой статусов;
+- idempotent повтор уже существующей активной связи;
+- просмотр входящих и исходящих отношений;
+- передача active relations с причинами в `MemoryActivationResult.render_context()`.
+
+Правила статусов:
+- contradicts → обе записи contested;
+- superseded_by / duplicate_of → исходная запись superseded, целевая не меняется;
+- supports → статусы не меняются;
+- отзыв связи не делает автоматически ни одну запись active.
+
+Memory Viewer показывает список и историю связей; создавать/отзывать их позволяет только в edit mode. Исходные memory content, events, entities и evidence links не удаляются и не сливаются. Автоматический анализ текста на противоречия пока не подключён.
