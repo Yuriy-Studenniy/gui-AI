@@ -252,6 +252,8 @@ class ExperienceEngine:
                 signal, related_event_count=0
             )
         related = self.store.list_events(entity_ids=entity_ids, limit=self.related_event_limit) if entity_ids else []
+        if observation.event_id:
+            related = [item for item in related if item.get("event_id") != observation.event_id]
         related_memories = self.store.list_memories(entity_ids=entity_ids, limit=self.related_event_limit) if entity_ids else []
         related_relationships = []
         for entity_id in entity_ids:
