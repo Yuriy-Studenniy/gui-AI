@@ -164,6 +164,28 @@ def _append_console_event(app, message, source="SYS"):
         pass
 
 
+def _set_console_status(app, message):
+    """Replace the single live status row without adding a history entry."""
+    label = getattr(app, "console_status_label", None)
+    if label is None:
+        return
+    text = str(message or "ГОТОВО")
+    if len(text) > 160:
+        text = text[:157] + "..."
+    lowered = text.casefold()
+    color = COLORS["green"]
+    if any(token in lowered for token in ("ошибка", "❌", "не удалось", "не найден")):
+        color = COLORS["red"]
+    elif any(token in lowered for token in ("⚠", "предупреж", "не разглядела")):
+        color = COLORS["amber"]
+    elif any(token in lowered for token in ("дума", "поиск", "чита", "смотр", "озвуч", "слуш", "генер")):
+        color = COLORS["blue"]
+    try:
+        label.configure(text=f"> {text}", text_color=color)
+    except Exception:
+        pass
+
+
 def _clear_console_output(app):
     """Clear only the visible event journal; never affects chat or stored memory."""
     widget = getattr(app, "console_output", None)
@@ -398,9 +420,18 @@ def build_console_ui(app, env):
     )
     app.console_panel.grid(row=4, column=0, sticky="ew", pady=(2, 6))
     app.console_panel.grid_propagate(False)
+    app.console_status_label = _label(
+        app.console_panel,
+        "> ГОТОВО / ОЖИДАНИЕ ЗАПРОСА",
+        10,
+        COLORS["green"],
+        mono=True,
+        anchor="w",
+    )
+    app.console_status_label.pack(fill="x", padx=10, pady=(5, 0))
     app.console_output = ctk.CTkTextbox(
         app.console_panel,
-        height=100,
+        height=78,
         wrap="word",
         fg_color=COLORS["panel_deep"],
         text_color="#AEB8BF",
@@ -408,8 +439,9 @@ def build_console_ui(app, env):
         corner_radius=4,
         font=ctk.CTkFont(family=FONT_MONO, size=10),
     )
-    app.console_output.pack(fill="both", expand=True, padx=6, pady=5)
+    app.console_output.pack(fill="both", expand=True, padx=6, pady=(1, 4))
     app.console_output.configure(state="disabled")
+    app.console_set_status = lambda message: _set_console_status(app, message)
     app.console_event = lambda message, source="SYS": _append_console_event(app, message, source)
     app.console_event("Инициализация операторской консоли", "BOOT")
     app.console_event("Сессионная память / временное хранилище готово", "MEM")
