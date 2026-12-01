@@ -339,10 +339,10 @@ class SessionEpisodeConsolidator:
                     )
 
                 self._last_processed_message_id = batch["last_id"]
-                self._running = False
 
-            # Persistent learning is separate from session storage. The callback
-            # runs outside this lock so session reset/status operations stay responsive.
+            # Persistent learning is separate from session storage. Keep the
+            # running flag set while the callback reviews this episode, but do
+            # not hold the lock during model/network work.
             if created_episode is not None and self._on_episode is not None:
                 try:
                     self._on_episode(dict(created_episode))
@@ -351,6 +351,9 @@ class SessionEpisodeConsolidator:
                         "[EXPERIENCE] Не удалось передать эпизод на проверку: "
                         f"{type(capture_error).__name__}: {capture_error}"
                     )
+            with self._lock:
+                if batch["generation"] == self._generation:
+                    self._running = False
             return True
         except Exception as error:
             print(f"[EPISODE] ОШИБКА: {error}")
