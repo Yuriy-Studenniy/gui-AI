@@ -1,0 +1,7 @@
+
+# Local personal memory databases and runtime-only gameplay history
+personal_experience.sqlite3
+personal_experience.sqlite3-wal
+personal_experience.sqlite3-shm
+minecraft_experience_events.json
+minecraft_experience_events.json.tmp
