@@ -33,6 +33,32 @@ class NvidiaChatCompatTests(unittest.TestCase):
         self.assertEqual(payload["max_tokens"], 2560)
         self.assertEqual(payload["reasoning_effort"], "none")
 
+    def test_payload_supports_all_documented_reasoning_modes(self):
+        for effort, budget in (("none", None), ("medium", 4096), ("high", 16384)):
+            with self.subTest(effort=effort):
+                payload = build_nvidia_chat_payload(
+                    "nvidia/nemotron-3-ultra-550b-a55b",
+                    [{"role": "user", "content": "Проверь режим"}],
+                    {"num_predict": 2048},
+                    reasoning_effort=effort,
+                )
+                self.assertEqual(payload["reasoning_effort"], effort)
+                if budget is None:
+                    self.assertNotIn("reasoning_budget", payload)
+                    self.assertEqual(payload["max_tokens"], 2560)
+                else:
+                    self.assertEqual(payload["reasoning_budget"], budget)
+                    self.assertEqual(payload["max_tokens"], 2560 + budget)
+
+    def test_invalid_reasoning_mode_falls_back_to_none(self):
+        payload = build_nvidia_chat_payload(
+            "test-model",
+            [{"role": "user", "content": "test"}],
+            reasoning_effort="unsupported",
+        )
+        self.assertEqual(payload["reasoning_effort"], "none")
+        self.assertNotIn("reasoning_budget", payload)
+
     def test_extracts_visible_content_and_usage(self):
         content, reasoning, finish_reason, completion_tokens = extract_nvidia_chat_result(
             {
