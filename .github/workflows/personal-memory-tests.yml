@@ -32,7 +32,10 @@ jobs:
           node-version: "20"
 
       - name: Validate Minecraft bridge
-        run: node --check mc_bot.js
+        run: node --check mc_bot.js && node --check mc_experience_journal.js
+
+      - name: Test persistent Minecraft event journal
+        run: node --test tests/mc_experience_journal.test.js
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
