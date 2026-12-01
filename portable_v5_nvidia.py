@@ -5139,7 +5139,7 @@ class App(ctk.CTk):
                 bubble.configure(fg_color="#202A25")
             for lbl in bubble.winfo_children():
                 if isinstance(lbl, ctk.CTkLabel):
-                    lbl.configure(text_color="white")
+                    lbl.configure(text_color="#D6DDE2")
         
         try:
             self.chat_container.configure(fg_color="transparent")
@@ -5984,8 +5984,8 @@ class App(ctk.CTk):
                 avatar_label = ctk.CTkLabel(inner, image=photo, text="")
                 avatar_label.image = photo
             else:
-                fallback = "🧑" if role == "user" else ("🤖" if role == "bot" else "•")
-                avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family="Consolas", size=17, weight="bold"))
+                fallback = "U" if role == "user" else ("V" if role == "bot" else "·")
+                avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family="Consolas", size=14, weight="bold"))
         except Exception:
             fallback = "🧑" if role == "user" else ("🤖" if role == "bot" else "•")
             avatar_label = ctk.CTkLabel(inner, text=fallback, font=ctk.CTkFont(family="Consolas", size=17, weight="bold"))
@@ -5994,7 +5994,7 @@ class App(ctk.CTk):
             avatar_label.pack(side="left", padx=(0, 5))
             bubble.pack(side="left", padx=3)
         else:
-            bubble.pack(side="left", padx=5)
+            bubble.pack(side="left", padx=3)
             avatar_label.pack(side="left", padx=(5, 0))
         
         font_size = gui_settings.get("font_size", 13)
