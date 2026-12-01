@@ -185,6 +185,29 @@ class ExperienceEngine:
         observed_confidence = _score(observation.confidence, "observation confidence")
         signal = observation.signal_score()
 
+        source_ids = []
+        raw_source_ids = (observation.details or {}).get("source_event_ids", ())
+        if isinstance(raw_source_ids, (list, tuple, set)):
+            source_ids = list(dict.fromkeys(
+                str(item).strip() for item in raw_source_ids if str(item).strip()
+            ))
+        processed_source_ids = self.store.get_processed_external_event_ids(source_ids)
+        if source_ids and len(processed_source_ids) == len(source_ids):
+            return ExperienceProcessResult(
+                "duplicate_source_events", "all source events were already reviewed",
+                signal
+            )
+        if processed_source_ids:
+            return ExperienceProcessResult(
+                "partially_processed_source_events",
+                "the observation mixes already reviewed and new source events; rebuild the batch",
+                signal
+            )
+        if observation.event_id and self.store.get_event(observation.event_id) is not None:
+            return ExperienceProcessResult(
+                "duplicate_event", "this observation event ID was already recorded", signal
+            )
+
         flags = {str(flag).strip().casefold() for flag in observation.context_flags}
         excluded = flags.intersection(EXCLUDED_CONTEXT_FLAGS)
         if excluded:
@@ -240,6 +263,11 @@ class ExperienceEngine:
                 related_event_count=len(related)
             )
         if not decision.keep_event and not decision.create_memory and not decision.relationship_updates:
+            if source_ids:
+                self.store.mark_external_event_ids_processed(
+                    source_ids, disposition="rejected_by_v",
+                    source_ref=observation.source_ref,
+                )
             return ExperienceProcessResult(
                 "rejected_by_reviewer", decision.rationale or "V decided not to retain this experience",
                 signal, related_event_count=len(related)
