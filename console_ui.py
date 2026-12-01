@@ -13,27 +13,28 @@ import customtkinter as ctk
 
 
 COLORS = {
-    "root": "#080D14",
-    "top": "#0B121C",
-    "side": "#0D1622",
-    "panel": "#101B28",
-    "panel_alt": "#142231",
-    "panel_deep": "#0A131D",
-    "border": "#25394C",
-    "border_soft": "#1B2B3B",
-    "text": "#E4EDF5",
-    "muted": "#8196AA",
-    "dim": "#5D7186",
-    "cyan": "#55D6D0",
-    "cyan_dark": "#173C43",
-    "blue": "#6EA8FF",
-    "green": "#63D6A0",
-    "amber": "#E6B86A",
-    "red": "#F07878",
-    "button": "#172638",
-    "button_hover": "#21374C",
-    "user": "#15283D",
-    "assistant": "#122820",
+    # Restrained graphite / steel palette: terminal-like, readable, no neon glow.
+    "root": "#101315",
+    "top": "#171B1F",
+    "side": "#15191D",
+    "panel": "#1B2025",
+    "panel_alt": "#20262C",
+    "panel_deep": "#0D1013",
+    "border": "#343C43",
+    "border_soft": "#293138",
+    "text": "#D6DDE2",
+    "muted": "#929DA5",
+    "dim": "#68737B",
+    "cyan": "#91A6B2",
+    "cyan_dark": "#2B363E",
+    "blue": "#91A9BA",
+    "green": "#91B09A",
+    "amber": "#B9A17A",
+    "red": "#B77D7D",
+    "button": "#242B31",
+    "button_hover": "#303941",
+    "user": "#202A32",
+    "assistant": "#202A25",
 }
 
 FONT_UI = "Segoe UI"
@@ -56,15 +57,15 @@ def _label(parent, text, size=12, color=None, bold=False, mono=False, **kwargs):
 
 def _button(parent, text, command, *, width=None, height=34, accent=False, danger=False):
     if danger:
-        fg = "#48242A"
-        hover = "#623039"
-        border = "#8B414B"
-        text_color = "#FFD9D9"
+        fg = "#382C2E"
+        hover = "#493638"
+        border = "#665052"
+        text_color = "#E4D7D8"
     elif accent:
         fg = COLORS["cyan_dark"]
-        hover = "#20515A"
-        border = "#347D84"
-        text_color = "#D9FFFF"
+        hover = "#38464F"
+        border = "#53616A"
+        text_color = COLORS["text"]
     else:
         fg = COLORS["button"]
         hover = COLORS["button_hover"]
@@ -76,7 +77,7 @@ def _button(parent, text, command, *, width=None, height=34, accent=False, dange
         command=command,
         width=width or 180,
         height=height,
-        corner_radius=7,
+        corner_radius=5,
         fg_color=fg,
         hover_color=hover,
         border_width=1,
@@ -133,6 +134,21 @@ def _append_console_event(app, message, source="SYS"):
             widget.delete("1.0", f"{line_count - 150}.0")
         widget.see("end")
         widget.configure(state="disabled")
+    except Exception:
+        pass
+
+
+def _clear_console_output(app):
+    """Clear only the visible event journal; never affects chat or stored memory."""
+    widget = getattr(app, "console_output", None)
+    if widget is None:
+        return
+    try:
+        widget.configure(state="normal")
+        widget.delete("1.0", "end")
+        widget.insert("end", f"[{time.strftime('%H:%M:%S')}] SYS    Журнал очищен.\\n")
+        widget.configure(state="disabled")
+        widget.see("end")
     except Exception:
         pass
 
@@ -328,11 +344,11 @@ def build_console_ui(app, env):
 
     app.file_btn = _button(app.input_frame, "ФАЙЛ", app.on_load_image, width=76, height=38)
     app.file_btn.pack(side="right", padx=(0, 6), pady=8)
-    app.mic_btn_compact = _button(app.input_frame, "МИКРОФОН", lambda: None, width=58, height=38, accent=True)
+    app.mic_btn_compact = _button(app.input_frame, "МИКРОФОН", lambda: None, width=88, height=38, accent=True)
     app.mic_btn_compact.pack(side="right", padx=(0, 6), pady=8)
     app.mic_btn_compact.bind("<ButtonPress-1>", lambda event: app.on_mic_press())
     app.mic_btn_compact.bind("<ButtonRelease-1>", lambda event: app.on_mic_release())
-    app.send_btn = _button(app.input_frame, "ОТПРАВИТЬ  ↑", app.on_enter, width=78, height=38, accent=True)
+    app.send_btn = _button(app.input_frame, "ОТПРАВИТЬ  ↑", app.on_enter, width=112, height=38, accent=True)
     app.send_btn.pack(side="right", padx=(0, 9), pady=8)
 
     # Integrated lower terminal / event dock
@@ -340,6 +356,12 @@ def build_console_ui(app, env):
     console_head.grid(row=3, column=0, sticky="ew")
     console_head.grid_propagate(False)
     _label(console_head, "▸  ЖУРНАЛ СОБЫТИЙ", 9, COLORS["cyan"], bold=True, mono=True).pack(side="left", padx=3)
+    app.console_clear_btn = _button(
+        console_head, "ОЧИСТИТЬ ЖУРНАЛ",
+        lambda: _clear_console_output(app),
+        width=138, height=22,
+    )
+    app.console_clear_btn.pack(side="right", padx=(8, 2), pady=1)
     _label(console_head, "СТАТУС GUI  /  СОБЫТИЯ СЕССИИ", 9, COLORS["dim"], mono=True).pack(side="right", padx=3)
     app.console_panel = ctk.CTkFrame(
         center, height=112, fg_color=COLORS["panel_deep"],
@@ -373,7 +395,7 @@ def build_console_ui(app, env):
         else:
             console_head.grid()
             app.console_panel.grid()
-            app.console_toggle_btn.configure(text="HIDE CONSOLE")
+            app.console_toggle_btn.configure(text="СКРЫТЬ КОНСОЛЬ")
             app._console_visible = True
 
     app.console_toggle_btn.configure(command=toggle_console)
