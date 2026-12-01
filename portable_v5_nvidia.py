@@ -4915,10 +4915,14 @@ def extract_mc_commands(text: str) -> str:
                 elif act == "blocks":
                     mc_bridge.mc_command("blocks")
                 print(f"   ✅ {act} {target}")
+                detail = f"{act} {target}".strip()
+                _console_log(f"MC / {detail[:100]} — отправлено", "MC")
             except Exception as e:
                 print(f"   ❌ {act} {target} → ОШИБКА: {e}")
+                _console_log(f"MC / {act} {target} — ошибка: {type(e).__name__}", "ERROR")
     elif mc_tags:
         print(f"⛏️ MC-команды есть, но мост не подключён: {mc_tags}")
+        _console_log("MC / команда пропущена: игровой мост не подключён", "WARN")
 
     # COMPUTER и FILE обрабатываются всегда
     clean = extract_computer_commands(clean)
@@ -4949,8 +4953,10 @@ def extract_computer_commands(text: str) -> str:
         try:
             result = computer_controller.execute_command(cmd)
             print(f"   ✅ {cmd} → {result}")
+            _console_log(f"COMPUTER / {cmd[:130]} — выполнено", "PC")
         except Exception as e:
             print(f"   ❌ {cmd} → ОШИБКА: {e}")
+            _console_log(f"COMPUTER / {cmd[:100]} — ошибка: {type(e).__name__}", "ERROR")
 
     return clean
 
@@ -4973,10 +4979,13 @@ def extract_file_commands(text: str) -> str:
             continue  # см. ask_model
         elif act == "write":
             computer_controller.diary_write(content)
+            _console_log(f"FILE / перезапись дневника ({len(content)} симв.)", "FILE")
         elif act == "append":
             computer_controller.diary_append(content)
+            _console_log(f"FILE / добавление в дневник ({len(content)} симв.)", "FILE")
         elif act == "clear":
             computer_controller.diary_clear()
+            _console_log("FILE / очистка дневника", "FILE")
 
     return clean.strip()
 
