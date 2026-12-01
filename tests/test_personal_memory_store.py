@@ -297,6 +297,42 @@ class PersonalMemoryStoreTests(unittest.TestCase):
         history = self.store.get_entity_identity_history(person["entity_id"])
         self.assertEqual(history[0]["source_ref"], "user-chat-reply:sample-1")
 
+    def test_recorded_event_registers_source_event_receipts(self):
+        event = self.store.record_event(
+            "minecraft_activity_episode", "V завершила добычу железа",
+            source_type="environment_observation", source_ref="minecraft:server-a",
+            details={"source_event_ids": ["session-a:1", "session-a:2"]},
+            event_id="minecraft-batch-1",
+        )
+        self.assertEqual(
+            self.store.get_processed_external_event_ids(["session-a:1", "session-a:2", "missing"]),
+            {"session-a:1", "session-a:2"},
+        )
+        receipts = self.store.list_external_event_receipts()
+        self.assertEqual(len(receipts), 2)
+        self.assertTrue(all(x["experience_event_id"] == event["event_id"] for x in receipts))
+        self.assertTrue(all(x["disposition"] == "recorded" for x in receipts))
+
+    def test_rejected_source_event_receipts_are_idempotent_and_store_no_content(self):
+        first = self.store.mark_external_event_ids_processed(
+            ["session-a:1", "session-a:2"], disposition="rejected_by_v",
+            source_ref="minecraft:server-a",
+        )
+        second = self.store.mark_external_event_ids_processed(
+            ["session-a:1", "session-a:2"], disposition="rejected_by_v",
+            source_ref="minecraft:server-a",
+        )
+        self.assertEqual(first, 2)
+        self.assertEqual(second, 0)
+        self.assertEqual(
+            self.store.get_processed_external_event_ids(["session-a:1", "session-a:2"]),
+            {"session-a:1", "session-a:2"},
+        )
+        receipts = self.store.list_external_event_receipts()
+        self.assertTrue(all(x["experience_event_id"] is None for x in receipts))
+        self.assertTrue(all(x["disposition"] == "rejected_by_v" for x in receipts))
+        self.assertEqual(self.store.list_events(), [])
+
     def test_invalid_confidence_and_unknown_entity_are_rejected(self):
         with self.assertRaises(ValueError):
             self.store.register_entity("person", "Тест", confidence=1.5)
