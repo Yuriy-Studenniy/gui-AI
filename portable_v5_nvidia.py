@@ -103,8 +103,7 @@ _request_timestamps = deque(maxlen=35)
 _call_lock = threading.Lock()
 
 def call_groq(messages, options=None, timeout=120):
-    """NVIDIA NIM обёртка. Принимает Ollama-стиль options, отдаёт строку.
-    Reasoning-модели: пытаемся отключить thinking, и НЕ отдаём reasoning_content как ответ."""
+    """NVIDIA NIM обёртка. Принимает Ollama-стиль options, отдаёт видимый текст ответа."""
     global _request_timestamps, _call_lock
 
     with _call_lock:
