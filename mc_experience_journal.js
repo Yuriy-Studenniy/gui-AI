@@ -121,6 +121,7 @@ class MinecraftExperienceJournal {
       : after
 
     return {
+      journal_id: this.journalId,
       session_id: this.journalId,
       latest_cursor: this.sequence,
       earliest_cursor: earliest,
