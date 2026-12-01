@@ -469,7 +469,9 @@ PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confi
 ## 28. Automatic situation-driven memory activation — first structured code slice
 
 **Branch:** feature/character-core  
-**Status:** source changes are present; automated CI and Windows runtime for this slice have not yet been confirmed.
+**Automated verification:** GitHub Actions Personal experience memory tests run [#238 / 46654098246](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46654098246), commit `0910a0ddfe034f004b068d9234eb80ef3c4dc2ba`: **172 Python unit tests passed**, including the new name-free recall, structured-situation, morphology-normalization and ambiguous-identity non-leakage cases. The separate Session Memory Core run [#95 / 46654098305](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46654098305) also completed successfully on the same commit.
+
+**Status:** automated tests passed on this slice; Windows runtime and end-to-end live behaviour are still unverified.
 
 ### Changed components
 
