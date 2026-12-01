@@ -249,6 +249,67 @@ class ExperienceEngineTests(unittest.TestCase):
         self.assertEqual(result.status, "invalid_relationship_target")
         self.assertEqual(self.store.list_events(), [])
 
+    def test_rejected_gameplay_source_events_are_marked_reviewed_without_storing_content(self):
+        observation = ExperienceObservation(
+            event_type="minecraft_activity_episode",
+            summary="V добыла железную руду.",
+            source_type="environment_observation",
+            source_ref="minecraft:server-a",
+            event_id="minecraft-batch-rejected",
+            details={"source_event_ids": ["session-a:10", "session-a:11"]},
+            importance=.6, novelty=.6, future_relevance=.7,
+        )
+        calls = []
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: calls.append(request) or ExperienceJudgement(
+                rationale="Для личной истории это несущественно."
+            ),
+        )
+        first = engine.process(observation)
+        second = engine.process(observation)
+        self.assertEqual(first.status, "rejected_by_reviewer")
+        self.assertEqual(second.status, "duplicate_source_events")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.store.list_events(), [])
+        self.assertEqual(
+            self.store.get_processed_external_event_ids(["session-a:10", "session-a:11"]),
+            {"session-a:10", "session-a:11"},
+        )
+
+    def test_reviewer_failure_does_not_mark_source_events_processed(self):
+        observation = ExperienceObservation(
+            event_type="minecraft_activity_episode",
+            summary="V скрафтила факелы.",
+            source_type="environment_observation",
+            source_ref="minecraft:server-a",
+            details={"source_event_ids": ["session-a:20"]},
+            importance=.6, novelty=.6, future_relevance=.7,
+        )
+        engine = ExperienceEngine(
+            self.store, lambda request: (_ for _ in ()).throw(RuntimeError("model offline"))
+        )
+        result = engine.process(observation)
+        self.assertEqual(result.status, "review_failed")
+        self.assertEqual(self.store.get_processed_external_event_ids(["session-a:20"]), set())
+
+    def test_existing_observation_event_id_skips_reviewer(self):
+        observation = ExperienceObservation(
+            event_type="minecraft_activity_episode",
+            summary="V победила зомби.",
+            source_type="environment_observation",
+            event_id="minecraft-existing-event",
+            importance=.6, novelty=.6, future_relevance=.7,
+        )
+        self.store.record_event(
+            observation.event_type, observation.summary,
+            source_type=observation.source_type, event_id=observation.event_id,
+        )
+        calls = []
+        result = ExperienceEngine(self.store, lambda request: calls.append(request)).process(observation)
+        self.assertEqual(result.status, "duplicate_event")
+        self.assertEqual(calls, [])
+
     def test_invalid_reviewer_decision_is_rejected_without_writing(self):
         engine = ExperienceEngine(
             self.store,
