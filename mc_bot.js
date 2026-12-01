@@ -4,6 +4,8 @@ const Movements = require('mineflayer-pathfinder').Movements
 const { GoalFollow, GoalBlock, GoalNear } = require('mineflayer-pathfinder').goals
 const express = require('express')
 const crypto = require('crypto')
+const nodePath = require('path')
+const { MinecraftExperienceJournal } = require('./mc_experience_journal')
 
 const MC_HOST = process.env.MC_HOST || 'localhost'
 const MC_PORT = parseInt(process.env.MC_PORT || '49886')
@@ -34,28 +36,20 @@ let loot_pos = null
 let loot_timer = 0
 let abort_task = false
 
-// Bounded event journal: only completed gameplay outcomes, never physics ticks.
+// Persist only curated completed gameplay outcomes; the journal keeps a bounded replay window.
 const experienceSessionId = crypto.randomUUID()
-let experienceEventSequence = 0
-const experienceEventBuffer = []
-const EXPERIENCE_EVENT_BUFFER_LIMIT = 250
+const experienceJournal = new MinecraftExperienceJournal(
+  nodePath.join(__dirname, 'minecraft_experience_events.json'),
+  { bufferLimit: 250 }
+)
 const recentAttackTargets = new Map()
 
 function recordExperienceEvent(eventType, details = {}) {
-  const sequence = ++experienceEventSequence
-  const event = {
-    sequence,
-    session_id: experienceSessionId,
-    event_id: `${experienceSessionId}:${sequence}`,
-    event_type: String(eventType),
-    occurred_at: new Date().toISOString(),
-    details: details && typeof details === 'object' ? details : {}
+  const event = experienceJournal.record(eventType, details, experienceSessionId)
+  console.log(`[MC:EXPERIENCE] ${event.event_type} #${event.sequence}`)
+  if (!event.persisted) {
+    console.warn('[MC:EXPERIENCE] Не удалось сохранить событие в локальный журнал.')
   }
-  experienceEventBuffer.push(event)
-  if (experienceEventBuffer.length > EXPERIENCE_EVENT_BUFFER_LIMIT) {
-    experienceEventBuffer.shift()
-  }
-  console.log(`[MC:EXPERIENCE] ${event.event_type} #${sequence}`)
   return event
 }
 
@@ -592,30 +586,12 @@ app.post('/command', async (req, res) => {
 })
 
 app.get('/events', (req, res) => {
-  const requestedSession = String(req.query.session_id || '')
-  const sessionChanged = Boolean(requestedSession && requestedSession !== experienceSessionId)
-  const afterRaw = String(req.query.after || 'latest')
-  let after = afterRaw === 'latest' ? experienceEventSequence : Math.max(0, parseInt(afterRaw, 10) || 0)
-  if (sessionChanged) after = 0
-
-  const limit = Math.max(1, Math.min(100, parseInt(req.query.limit, 10) || 50))
-  const earliest = experienceEventBuffer.length
-    ? experienceEventBuffer[0].sequence
-    : experienceEventSequence + 1
-  const overflow = after < earliest - 1
-  const events = experienceEventBuffer
-    .filter(event => event.sequence > after)
-    .slice(0, limit)
-  const nextCursor = events.length ? events[events.length - 1].sequence : after
-
-  res.json({
-    session_id: experienceSessionId,
-    latest_cursor: experienceEventSequence,
-    earliest_cursor: earliest,
-    overflow,
-    events,
-    next_cursor: nextCursor
+  const result = experienceJournal.read({
+    journalId: req.query.session_id || '',
+    after: req.query.after === undefined ? 'latest' : req.query.after,
+    limit: req.query.limit
   })
+  res.json(result)
 })
 
 app.get('/state', (req, res) => {
