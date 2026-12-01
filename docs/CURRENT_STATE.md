@@ -4,7 +4,7 @@
 **Репозиторий:** Yuriy-Studenniy/gui-AI  
 **Исходная проверенная ветка:** main
 **Активная рабочая ветка:** feature/character-core
-**Последний успешно проверенный code/test commit:** 3465c0fdcd1142facd57f93d9064b2452a889afd (GitHub Actions run #195)
+**Последний успешно проверенный code/test commit:** 4e02ff0dc71c2a6287956f571ab44fdd31a19293 (GitHub Actions runs #207 и #90)
 **Пользовательская Windows-проверка:** подтверждены поиск старых сообщений, создание эпизода и последующее извлечение эпизода в контекст; запуск Unified Context Builder и появление [CONTEXT] для основного диалога также проверены. Character Core ещё не проверен в Windows.  
 **Текущий HEAD main на момент последней сверки:** 2042c91e793d66b093826b30905bef5b84ed630a  
 **Активный основной файл:** portable_v5_nvidia.py
@@ -461,6 +461,6 @@ PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confi
 - если reviewer/model или запись выбранной memory временно падает, receipts не подтверждаются преждевременно; batch возвращается в очередь для повторной попытки;
 - Node buffer bounded; при overflow старейшие не доставленные события могут быть утеряны, и это отражается диагностикой. Это ограничение нужно учитывать в live-test.
 
-**CI:** GitHub Actions run [46630512465](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46630512465), commit `3465c0fdcd1142facd57f93d9064b2452a889afd`: Python 3.11 `py_compile` passed; `node --check mc_bot.js` и `mc_experience_journal.js` passed; Node built-in journal tests **6 passed**; общий Python `unittest discover` **163 passed**. Всего в этом workflow — 169 автоматических тестов.
+**CI:** GitHub Actions run [46631249632](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46631249632), commit `4e02ff0dc71c2a6287956f571ab44fdd31a19293`: Python 3.11 `py_compile` passed; `node --check mc_bot.js` и `mc_experience_journal.js` passed; Node built-in journal tests **6 passed**; общий Python `unittest discover` **164 passed**. Всего в Personal Experience workflow — **170 автоматических тестов**. Второй, существующий Session Memory workflow [46631249597](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46631249597) также завершился успешно на том же HEAD.
 
 **Не проверено вживую:** запись/rename `minecraft_experience_events.json` на Windows; запуск `mc_bot.js` в целевой версии Mineflayer/Minecraft; фактическое событие смерти, успешный крафт, завершение добычи и победа над мобом; доставка до Python/SQLite и повтор после перезапуска. Это следующий необходимый gate — Windows/Minecraft live test. `main` по-прежнему не менялся.
