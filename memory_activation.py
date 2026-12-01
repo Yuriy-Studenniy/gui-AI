@@ -471,7 +471,12 @@ class MemoryActivation:
 
             # Only attempt name-free person recall when there is no ambiguous
             # nickname in the current situation and no already-resolved person.
-            if not has_person_reference or ambiguous_entity_ids or (structured_ids | text_ids):
+            resolved_person_ids = set()
+            for resolved_id in structured_ids | text_ids:
+                resolved_entity = self.store.get_entity(resolved_id)
+                if resolved_entity and resolved_entity.get("entity_type") == "person":
+                    resolved_person_ids.add(resolved_id)
+            if not has_person_reference or ambiguous_entity_ids or resolved_person_ids:
                 continue
             for link in seed_memory.get("entities") or ():
                 entity_id = str(link.get("entity_id") or "")

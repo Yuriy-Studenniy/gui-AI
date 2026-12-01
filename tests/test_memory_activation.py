@@ -351,6 +351,44 @@ class MemoryActivationTests(unittest.TestCase):
             for reason in selected[other_memory["memory_id"]].reasons
         ))
 
+    def test_non_person_entity_mention_does_not_block_name_free_person_association(self):
+        alex_id = self.alex["entity_id"]
+        help_event = self.store.record_event(
+            "player_help", "Алексей помог V в первой совместной миссии.",
+            source_type="environment_observation", entities=[alex_id],
+        )
+        self.store.create_memory(
+            "episode", "Помощь в первой миссии",
+            "Алексей помог V разобраться с добычей и защититься от противников.",
+            "Во время совместной миссии Алексей объяснил механику и прикрыл V в бою.",
+            source_type="environment_observation", confidence=.92,
+            significance=.86, status="active", entities=[alex_id],
+            source_event_ids=[help_event["event_id"]],
+        )
+        build_event = self.store.record_event(
+            "base_build", "Алексей и V вместе построили базу.",
+            source_type="environment_observation", entities=[alex_id],
+        )
+        other_memory = self.store.create_memory(
+            "episode", "Совместная постройка базы",
+            "Алексей строил базу вместе с V.",
+            "На следующей игровой сессии они собрали материалы и построили базу.",
+            source_type="environment_observation", confidence=.88,
+            significance=.72, status="active", entities=[alex_id],
+            source_event_ids=[build_event["event_id"]],
+        )
+
+        result = self.activation.activate(ActivationContext.from_values(
+            text="В DRG вспомни человека, который помог нам в первой миссии."
+        ))
+        selected_ids = {item.memory["memory_id"] for item in result.memories}
+        self.assertIn(self.game["entity_id"], {
+            candidate["entity_id"]
+            for resolution in result.identity_resolutions
+            for candidate in resolution.get("candidates") or ()
+        })
+        self.assertIn(other_memory["memory_id"], selected_ids)
+
     def test_ambiguous_name_disables_name_free_person_association(self):
         self.store.add_entity_alias(self.alex["entity_id"], "Shadow")
         sergey = self.store.register_entity("person", "Сергей")
