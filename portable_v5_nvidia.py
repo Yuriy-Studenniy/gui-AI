@@ -35,6 +35,7 @@ from experience_reviewer import ExperienceReviewer
 from identity_confirmation_reviewer import IdentityConfirmationReviewer, identities_explicitly_questioned
 from presence_tracker import PresenceTracker
 from minecraft_presence_adapter import prepare_minecraft_presence_observation
+from minecraft_event_adapter import prepare_minecraft_activity_observation
 try:
     import psutil
     _has_psutil = True
@@ -2241,6 +2242,22 @@ def _submit_personal_experience_observation(observation):
     except Exception as experience_error:
         print(f"⚠️ Не удалось обработать личный опыт: {type(experience_error).__name__}")
         return None
+
+
+def _record_mc_gameplay_batch(events, namespace: str):
+    """Turn a batch of completed Minecraft outcomes into one reviewed episode."""
+    observation = prepare_minecraft_activity_observation(
+        personal_experience_runtime, events, namespace
+    )
+    if observation is None:
+        return None
+    result = _submit_personal_experience_observation(observation)
+    print(
+        f"[EXPERIENCE] Minecraft gameplay events={observation.details.get('event_count', 0)}; "
+        f"status={getattr(result, 'status', 'unavailable')}; "
+        f"memory={'yes' if getattr(result, 'memory', None) else 'no'}."
+    )
+    return result
 
 
 def _record_mc_player_arrivals(player_names, namespace: str):
@@ -4986,6 +5003,7 @@ class App(ctk.CTk):
             time.sleep(4)
             if not _mc_connected():
                 mc_presence_tracker.reset()
+                mc_bridge.mc_reset_event_cursor()
                 continue
 
             # Presence observation must continue while V is speaking/busy;
@@ -4993,8 +5011,21 @@ class App(ctk.CTk):
             state = mc_bridge.mc_state()
             if not state.get("connected"):
                 mc_presence_tracker.reset()
+                mc_bridge.mc_reset_event_cursor()
                 continue
             namespace = str(state.get("server_namespace") or "minecraft:default")
+
+            # Drain completed game outcomes even while V is busy speaking or listening.
+            gameplay_batch = mc_bridge.mc_experience_events(limit=50)
+            if gameplay_batch.get("overflow"):
+                print("[EXPERIENCE] Minecraft event buffer overflow: часть старых игровых событий потеряна.")
+            if gameplay_batch.get("events"):
+                gui_queue.put(("mc_game_events", {
+                    "namespace": namespace,
+                    "session_id": gameplay_batch.get("session_id", ""),
+                    "overflow": bool(gameplay_batch.get("overflow")),
+                    "events": gameplay_batch["events"],
+                }))
             players = [
                 str(item.get("name") or "").strip()
                 for item in state.get("players", [])
@@ -5035,6 +5066,29 @@ class App(ctk.CTk):
                     gui_queue.put(("mc_danger", "creeper"))
                 else:
                     gui_queue.put(("mc_danger", danger[0].get("name", "mob")))
+
+    def _do_mc_game_events(self, data):
+        """Review one bounded batch of completed Minecraft gameplay outcomes."""
+        if not isinstance(data, dict):
+            return
+        events = list(data.get("events") or [])
+        namespace = str(data.get("namespace") or "minecraft:default")
+        if not events:
+            return
+
+        def thread():
+            _bind_current_session_to_thread()
+            self.is_auto_speaking = True
+            set_busy(True)
+            try:
+                _record_mc_gameplay_batch(events, namespace)
+            except Exception as error:
+                print(f"⚠️ Minecraft gameplay memory error: {type(error).__name__}: {error}")
+            finally:
+                set_busy(False)
+                self.is_auto_speaking = False
+
+        threading.Thread(target=thread, daemon=True).start()
 
     def _do_mc_players_joined(self, data):
         """React to a batch of new Minecraft participants and review the encounter."""
@@ -6513,8 +6567,6 @@ class App(ctk.CTk):
                     pending = self._pending_mc_player_batches
                 namespace = str(data.get("namespace") or "minecraft:default")
                 names = list(data.get("players") or [])
-                # Merge arrivals from the same environment while V is busy,
-                # preventing one LLM call per player in a crowded join burst.
                 existing = next((item for item in pending if item["namespace"] == namespace), None)
                 if existing is not None:
                     seen = {str(name).casefold() for name in existing["players"]}
@@ -6523,10 +6575,51 @@ class App(ctk.CTk):
                     )
                 elif len(pending) < 16:
                     pending.append({"namespace": namespace, "players": names})
+            elif cmd == "mc_game_events":
+                pending = getattr(self, "_pending_mc_game_batches", None)
+                if pending is None:
+                    self._pending_mc_game_batches = deque()
+                    pending = self._pending_mc_game_batches
+                namespace = str(data.get("namespace") or "minecraft:default")
+                session_id = str(data.get("session_id") or "")
+                events = [item for item in (data.get("events") or []) if isinstance(item, dict)]
+                existing = next((
+                    item for item in pending
+                    if item["namespace"] == namespace and item["session_id"] == session_id
+                ), None)
+                if existing is not None:
+                    seen = {str(item.get("event_id") or "") for item in existing["events"]}
+                    existing["events"].extend(
+                        item for item in events
+                        if str(item.get("event_id") or "") and str(item.get("event_id")) not in seen
+                    )
+                elif events and len(pending) < 16:
+                    pending.append({
+                        "namespace": namespace,
+                        "session_id": session_id,
+                        "events": events,
+                    })
 
-        pending = getattr(self, "_pending_mc_player_batches", None)
-        if pending and _try_auto_trigger(min_gap=20):
-            self._do_mc_players_joined(pending.popleft())
+        game_pending = getattr(self, "_pending_mc_game_batches", None)
+        player_pending = getattr(self, "_pending_mc_player_batches", None)
+        if game_pending and _try_auto_trigger(min_gap=20):
+            batch = game_pending.popleft()
+            batch_events = list(batch["events"])
+            selected = batch_events[:30]
+            remaining = batch_events[30:]
+            if remaining:
+                game_pending.appendleft({
+                    "namespace": batch["namespace"],
+                    "session_id": batch["session_id"],
+                    "events": remaining,
+                })
+            self._do_mc_game_events({
+                "namespace": batch["namespace"],
+                "session_id": batch["session_id"],
+                "events": selected,
+            })
+        elif player_pending and _try_auto_trigger(min_gap=20):
+            self._do_mc_players_joined(player_pending.popleft())
         self.after(100, self.check_queue)
 # ═══════════════════════════════════════
 # ЗАПУСК
