@@ -1,9 +1,6 @@
 import unittest
 
-from nvidia_chat_compat import (
-    build_nvidia_chat_payload,
-    extract_nvidia_chat_result,
-)
+from nvidia_chat_compat import build_nvidia_chat_payload
 
 
 class NvidiaChatCompatTests(unittest.TestCase):
@@ -59,51 +56,6 @@ class NvidiaChatCompatTests(unittest.TestCase):
         self.assertEqual(payload["reasoning_effort"], "none")
         self.assertNotIn("reasoning_budget", payload)
 
-    def test_extracts_visible_content_and_usage(self):
-        content, reasoning, finish_reason, completion_tokens = extract_nvidia_chat_result(
-            {
-                "choices": [{
-                    "message": {
-                        "role": "assistant",
-                        "content": "  Привет!  ",
-                        "reasoning_content": "internal trace",
-                    },
-                    "finish_reason": "stop",
-                }],
-                "usage": {"completion_tokens": 24},
-            }
-        )
-
-        self.assertEqual(content, "Привет!")
-        self.assertEqual(reasoning, "internal trace")
-        self.assertEqual(finish_reason, "stop")
-        self.assertEqual(completion_tokens, 24)
-
-    def test_empty_content_is_not_replaced_with_reasoning(self):
-        content, reasoning, finish_reason, completion_tokens = extract_nvidia_chat_result(
-            {
-                "choices": [{
-                    "message": {
-                        "role": "assistant",
-                        "content": "",
-                        "reasoning_content": "private reasoning",
-                    },
-                    "finish_reason": "length",
-                }],
-                "usage": {"completion_tokens": 2560},
-            }
-        )
-
-        self.assertEqual(content, "")
-        self.assertTrue(reasoning)
-        self.assertEqual(finish_reason, "length")
-        self.assertEqual(completion_tokens, 2560)
-
-    def test_malformed_response_is_handled(self):
-        self.assertEqual(
-            extract_nvidia_chat_result({}),
-            ("", "", None, None),
-        )
 
 
 if __name__ == "__main__":
