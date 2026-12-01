@@ -1,7 +1,7 @@
 # MEMORY CORE — проектирование памяти V
 
 **Первый приоритет реализации:** полноценная сессионная память.  
-**Долговременная память:** первый технический срез хранилища и активации реализован изолированно; автоматическая запись и интеграция в GUI пока выключены.
+**Долговременная память:** storage, activation, reviewed ExperienceEngine и Minecraft presence/gameplay adapters реализованы в `feature/character-core`; обычный чат сам по себе не сохраняется автоматически.
 
 ## 1. Зачем нужна новая память
 
@@ -231,7 +231,7 @@ ExperienceReviewer подключён к текущему call_groq через �
 
 _build_shared_context_messages() вызывает activation для общего retrieval query (или текущего запроса как fallback) и добавляет ограниченную персональную выборку к session retrieval. Поскольку общий builder используется основным диалогом, инициативными реакциями, auto-speak и Minecraft-реакциями, интеграция не привязана к одному интерфейсу.
 
-Это read-only интеграция для существующей базы. Она не включает запись событий, не подключает reviewer и не начинает автоматически сохранять сообщения. Runtime fail-open: ошибка личной памяти не должна прерывать обычный путь общения.
+Read-through activation остаётся read-only на пути обычной генерации/контекста: она не сохраняет текущие сообщения и не пишет новые факты из обычного диалога. Отдельные Minecraft event adapters могут явно вызвать ExperienceEngine и создать БД/записи только для allow-listed нормализованных исходов. Runtime fail-open: ошибка личной памяти не должна прерывать обычный путь общения.
 
 
 ## 15. Relationship profiles с независимыми измерениями
@@ -251,7 +251,7 @@ ExperienceReviewer получает эти профили и может верн
 
 Ник разрешается сначала в server namespace, затем при отсутствии scoped result проверяется уникальное exact совпадение по всем средам. Однозначное совпадение может добавить наблюдавшийся scoped alias к person entity; неоднозначность не сливается и не раскрывает истории кандидатов. Новый ник сохраняется как observed_unconfirmed person entity, чтобы V могла спросить, кто стоит за ним.
 
-Сразу после появления участников отправляется одно нормализованное событие на batch. Оно оценивается V через ExperienceReviewer; затем V формирует естественную реакцию с использованием общего MemoryActivation. Пока это единственный живой источник событий. Нижний API явного подтверждения личности реализован (раздел 17), но автоматический разбор ответа пользователя и вызов API ещё не подключены; другие источники тоже ещё не реализованы.
+Сразу после появления участников отправляется одно нормализованное событие на batch. Оно оценивается V через ExperienceReviewer; затем V формирует естественную реакцию с использованием общего MemoryActivation. Это первый живой источник событий. Отдельно Minecraft gameplay bridge передаёт outcomes: crafting_completed, mining_completed, mob_defeated after V attack, player_death. Эти события рассматриваются отдельным bounded batch и не озвучиваются по одному. Другие среды и event adapters ещё не реализованы.
 
 
 ## 17. Explicit identity confirmation
@@ -270,3 +270,14 @@ The API is implemented and tested, but natural-language detection of a user's an
 Само создание pending record не означает, что V задала вопрос. Только после фактически сгенерированной реплики, содержащей nickname и вопросительный знак, приложение вызывает mark_identity_question_asked(). Короткий ответ/указательное выражение пользователя может запускать IdentityConfirmationReviewer только для одного pending-вопроса с question_asked_at не старше 10 минут. Прямая привязка никнейма к имени рассматривается отдельно, но всё равно проходит model reviewer.
 
 Reviewer не подтверждает личность сам по себе: он возвращает структурированное решение, которое проверяется по списку pending IDs и confidence >= 0.85. Затем подтверждение проходит через confirm_pending_identity() с provenance user_report. История имён сохраняется, сущности не сливаются. При отсутствии ожидающего вопроса и неявной связи дополнительный reviewer call не делается.
+
+
+## 19. Durable Minecraft gameplay event receipts
+
+Minecraft outcome events записываются в bounded локальный `MinecraftExperienceJournal` (`minecraft_experience_events.js`). Журнал переживает перезапуск mc_bot.js: сохраняет stable journal_id, monotonic cursor, session/event IDs и до 250 последних завершённых outcomes. `/events` отдаёт страницы по cursor и признак overflow.
+
+Python начинает replay с cursor 0 только если Personal Memory DB уже существует; receipts фильтруют ранее рассмотренные source IDs. При отсутствии DB initial backlog пропускается, чтобы не импортировать старые действия в пустую память при первом запуске.
+
+`external_event_receipts` разделяет решение о событии и transport deduplication. Rejected-by-V receipt не содержит текста/деталей исхода. Accepted event receipt связывается с experience_event_id и фиксируется только после того, как V завершила выбранную запись memory/relationship. Ошибка reviewer или записи memory не потребляет source IDs; приложение оставляет batch в retry queue. Таким образом, повтор после ошибки не должен терять опыт и не должен повторно вызывать reviewer после успешного решения.
+
+Ограничение: Node journal хранит последние 250 событий. Если Python долго не забирает события и buffer переполняется, старые записи вытесняются; endpoint сообщает overflow. Для полного event sourcing без потерь понадобится дальнейшая backpressure/очередь на диск, если это потребуется при реальной игре.
