@@ -166,23 +166,22 @@ class MemoryEmbeddingTests(unittest.TestCase):
         from personal_experience_runtime import PersonalExperienceRuntime
 
         runtime = PersonalExperienceRuntime(":memory:", embedding_api_key="test-key")
-        disabled = runtime._new_activation(self.store)
-        self.assertIsNone(disabled.embedding_service)
+        runtime._store = self.store
+        runtime._activation = runtime._new_activation(self.store)
+        self.assertIsNone(runtime._activation.embedding_service)
 
         self.assertEqual(
             runtime.configure_semantic_search(enabled=True, api_key="test-key"),
             "enabled",
         )
-        enabled = runtime._new_activation(self.store)
-        self.assertIsInstance(enabled.embedding_service, MemoryEmbeddingService)
-        self.assertEqual(enabled.embedding_service.provider.api_key, "test-key")
+        self.assertIsInstance(runtime._activation.embedding_service, MemoryEmbeddingService)
+        self.assertEqual(runtime._activation.embedding_service.provider.api_key, "test-key")
 
         self.assertEqual(
             runtime.configure_semantic_search(enabled=False, api_key="test-key"),
             "disabled",
         )
-        disabled_again = runtime._new_activation(self.store)
-        self.assertIsNone(disabled_again.embedding_service)
+        self.assertIsNone(runtime._activation.embedding_service)
 
     def test_semantic_search_setting_requires_a_real_existing_script_key(self):
         from personal_experience_runtime import PersonalExperienceRuntime
