@@ -146,7 +146,7 @@ def _clear_console_output(app):
     try:
         widget.configure(state="normal")
         widget.delete("1.0", "end")
-        widget.insert("end", f"[{time.strftime('%H:%M:%S')}] SYS    Журнал очищен.\\n")
+        widget.insert("end", f"[{time.strftime('%H:%M:%S')}] SYS    Журнал очищен.\n")
         widget.configure(state="disabled")
         widget.see("end")
     except Exception:
@@ -374,7 +374,7 @@ def build_console_ui(app, env):
         height=100,
         wrap="word",
         fg_color=COLORS["panel_deep"],
-        text_color="#9DB4C8",
+        text_color="#AEB8BF",
         border_width=0,
         corner_radius=7,
         font=ctk.CTkFont(family=FONT_MONO, size=10),
