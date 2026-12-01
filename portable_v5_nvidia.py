@@ -103,29 +103,67 @@ _request_timestamps = deque(maxlen=35)
 _call_lock = threading.Lock()
 
 def _post_nvidia_chat(payload, headers, timeout):
-    """Отправляет запрос NVIDIA; при недоступном proxy из окружения пробует прямое соединение."""
-    try:
-        return requests.post(NVIDIA_URL, json=payload, headers=headers, timeout=timeout)
-    except requests.exceptions.ProxyError:
-        # requests автоматически читает HTTP_PROXY/HTTPS_PROXY из окружения.
-        # Они могут быть устаревшими или не совпадать с proxy-настройками браузера/VPN.
-        proxy_vars = [
-            name for name in (
-                "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
-                "http_proxy", "https_proxy", "all_proxy",
-            )
-            if os.environ.get(name)
-        ]
-        proxy_source = ", ".join(proxy_vars) if proxy_vars else "настройка proxy в requests"
-        print(
-            "⚠️ NVIDIA: соединение через "
-            f"{proxy_source} не удалось; пробую прямое подключение без proxy-настроек окружения."
+    """Отправляет запрос NVIDIA с отдельным коротким connect timeout и диагностикой маршрута."""
+    connect_timeout = min(15.0, max(3.0, float(timeout) * 0.1))
+    read_timeout = max(connect_timeout, float(timeout))
+    request_timeout = (connect_timeout, read_timeout)
+    proxy_vars = [
+        name for name in (
+            "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+            "http_proxy", "https_proxy", "all_proxy",
         )
+        if os.environ.get(name)
+    ]
+    started = time.perf_counter()
+    print(
+        "[DIAG:NET] Запрос NVIDIA: старт; "
+        f"proxy_env={'yes' if proxy_vars else 'no'}; "
+        f"connect_timeout={connect_timeout:.0f}s; read_timeout={read_timeout:.0f}s."
+    )
+    try:
+        response = requests.post(
+            NVIDIA_URL, json=payload, headers=headers, timeout=request_timeout
+        )
+        print(
+            "[DIAG:NET] Обычный сетевой маршрут ответил: "
+            f"HTTP {response.status_code}; {time.perf_counter() - started:.2f} с."
+        )
+        return response
+    except (
+        requests.exceptions.ProxyError,
+        requests.exceptions.ConnectTimeout,
+        requests.exceptions.ConnectionError,
+    ) as first_error:
+        if not proxy_vars:
+            print(
+                "[DIAG:NET] Ошибка установки соединения без proxy-переменных: "
+                f"{type(first_error).__name__}; "
+                f"{time.perf_counter() - started:.2f} с."
+            )
+            raise
+        print(
+            "[DIAG:NET] Не удалось подключиться через proxy-переменные "
+            f"({', '.join(proxy_vars)}): {type(first_error).__name__}; "
+            "пробую напрямую, игнорируя proxy-переменные."
+        )
+        direct_started = time.perf_counter()
         with requests.Session() as direct_session:
             direct_session.trust_env = False
-            return direct_session.post(
-                NVIDIA_URL, json=payload, headers=headers, timeout=timeout
+            response = direct_session.post(
+                NVIDIA_URL, json=payload, headers=headers, timeout=request_timeout
             )
+        print(
+            "[DIAG:NET] Прямой маршрут ответил: "
+            f"HTTP {response.status_code}; {time.perf_counter() - direct_started:.2f} с."
+        )
+        return response
+    except requests.exceptions.RequestException as request_error:
+        print(
+            "[DIAG:NET] Ошибка HTTP-запроса NVIDIA: "
+            f"{type(request_error).__name__}; "
+            f"{time.perf_counter() - started:.2f} с."
+        )
+        raise
 
 
 def call_groq(messages, options=None, timeout=120):
