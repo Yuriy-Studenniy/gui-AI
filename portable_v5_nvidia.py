@@ -6642,6 +6642,7 @@ class App(ctk.CTk):
                     "namespace": batch["namespace"],
                     "session_id": batch["session_id"],
                     "events": remaining,
+                    "retry_count": batch.get("retry_count", 0),
                 })
             self._do_mc_game_events({
                 "namespace": batch["namespace"],
