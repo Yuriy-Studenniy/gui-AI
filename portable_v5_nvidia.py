@@ -5832,12 +5832,12 @@ class App(ctk.CTk):
         if self.vad_enabled:
             stop_vad()
             self.vad_enabled = False
-            self.mode_btn.configure(text="🎙️ PTT")
+            self.mode_btn.configure(text="◉  ВКЛЮЧИТЬ VAD")
             gui_queue.put(("status", "🎙️ Режим: Push-to-Talk"))
         else:
             start_vad()
             self.vad_enabled = True
-            self.mode_btn.configure(text="👂 VAD")
+            self.mode_btn.configure(text="◉  VAD АКТИВЕН")
             gui_queue.put(("status", "👂 Режим: Always Listening"))
 
     def on_mic_press(self):
