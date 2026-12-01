@@ -43,8 +43,20 @@ def identities_explicitly_questioned(
             status == "matched" and identity_status == "observed_unconfirmed"
         ):
             continue
+        question_end = max(text.rfind("?"), text.rfind("？"))
+        question_text = text[:question_end + 1]
+        # If a response contains several clauses, an earlier mention is not
+        # enough: the nickname must belong to the question clause itself.
+        question_clause = question_text.rsplit(",", 1)[-1]
         pattern = r"(?<!\w)" + re.escape(name) + r"(?!\w)"
-        if re.search(pattern, text, flags=re.IGNORECASE | re.UNICODE):
+        in_question_clause = re.search(
+            pattern, question_clause, flags=re.IGNORECASE | re.UNICODE
+        )
+        # Permit a pure vocative ("Raven, who are you?"), but not a whole
+        # declarative sentence before a later question about someone else.
+        prefix = question_text.rsplit(",", 1)[0].strip(" \t—-")
+        is_vocative = prefix.casefold() == name.casefold()
+        if in_question_clause or is_vocative:
             key = (entity_id, name.casefold())
             if key not in seen:
                 seen.add(key)
