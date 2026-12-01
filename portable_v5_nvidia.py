@@ -5900,6 +5900,30 @@ class App(ctk.CTk):
         # ─── ВКЛАДКА: ПОВЕДЕНИЕ ───
         tab_beh = tabview.add("🧠 Поведение")
         
+        self.semantic_memory_search_var = ctk.BooleanVar(
+            value=gui_settings.get("semantic_memory_search", False)
+        )
+        self.semantic_memory_search_check = ctk.CTkCheckBox(
+            tab_beh,
+            text="🧠 Семантический поиск по памяти (NVIDIA)",
+            variable=self.semantic_memory_search_var,
+            command=self.toggle_semantic_memory_search,
+        )
+        self.semantic_memory_search_check.pack(pady=(12, 3), anchor="w")
+        ctk.CTkLabel(
+            tab_beh,
+            text=(
+                "Ищет воспоминания по смыслу, а не только по совпадению слов. "
+                "При включении текст запроса и выбранных записей памяти отправляется в NVIDIA NIM. "
+                "Используется ключ NVIDIA_API_KEY из этого скрипта; отдельный ключ вводить не нужно. "
+                "По умолчанию выключено."
+            ),
+            wraplength=570,
+            justify="left",
+            text_color="gray",
+            font=ctk.CTkFont(size=10),
+        ).pack(anchor="w", padx=24, pady=(0, 5))
+
         ctk.CTkLabel(tab_beh, text="System Prompt (личность):", font=ctk.CTkFont(weight="bold")).pack(anchor="w", pady=(5,0))
         self.prompt_box = ctk.CTkTextbox(tab_beh, height=120, wrap="word")
         self.prompt_box.pack(fill="x", pady=(0,10))
@@ -5938,30 +5962,6 @@ class App(ctk.CTk):
         self.search_check = ctk.CTkCheckBox(tab_beh, text="🌐 Веб-поиск по умолчанию",
                                            command=lambda: gui_settings.update({"use_search": self.search_check.get()}))
         self.search_check.pack(pady=(15,5), anchor="w")
-
-        self.semantic_memory_search_var = ctk.BooleanVar(
-            value=gui_settings.get("semantic_memory_search", False)
-        )
-        self.semantic_memory_search_check = ctk.CTkCheckBox(
-            tab_beh,
-            text="🧠 Семантический поиск по памяти (NVIDIA)",
-            variable=self.semantic_memory_search_var,
-            command=self.toggle_semantic_memory_search,
-        )
-        self.semantic_memory_search_check.pack(pady=(12, 3), anchor="w")
-        ctk.CTkLabel(
-            tab_beh,
-            text=(
-                "Ищет воспоминания по смыслу, а не только по совпадению слов. "
-                "При включении текст запроса и выбранных записей памяти отправляется в NVIDIA NIM. "
-                "Используется ключ NVIDIA_API_KEY из этого скрипта; отдельный ключ вводить не нужно. "
-                "По умолчанию выключено."
-            ),
-            wraplength=570,
-            justify="left",
-            text_color="gray",
-            font=ctk.CTkFont(size=10),
-        ).pack(anchor="w", padx=24, pady=(0, 5))
 
         self.auto_var = ctk.BooleanVar(value=gui_settings.get("auto_speak", True))
         self.auto_check = ctk.CTkCheckBox(tab_beh, text="🤖 Авто-реплики (сама заговорит)",
