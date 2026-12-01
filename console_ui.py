@@ -239,11 +239,9 @@ def build_console_ui(app, env):
     chat_nav.pack(fill="x", padx=10, pady=(0, 5))
 
     _section(left, "VOICE CONTROL", "INPUT / OUTPUT ROUTING")
-    app.mode_btn = _button(left, "◉   ALWAYS LISTENING", app.toggle_vad)
+    app.mode_btn = _button(left, "◉   SWITCH TO VAD", app.toggle_vad)
     app.mode_btn.pack(fill="x", padx=10, pady=3)
-    app.stop_btn = _button(left, "■   STOP PLAYBACK", app.stop_playback if hasattr(app, "stop_playback") else env.get("stop_playback", lambda: None), danger=True)
-    # The original stop action is a module-level function; wire it directly below.
-    app.stop_btn.configure(command=env.get("stop_playback", app.stop_btn.cget("command")))
+    app.stop_btn = _button(left, "■   STOP PLAYBACK", env.get("stop_playback", lambda: None), danger=True)
     app.stop_btn.pack(fill="x", padx=10, pady=3)
     app.mic_btn = _button(left, "●   HOLD TO TALK", lambda: None, accent=True)
     app.mic_btn.pack(fill="x", padx=10, pady=3)
