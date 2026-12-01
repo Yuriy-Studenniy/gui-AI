@@ -47,36 +47,3 @@ def build_nvidia_chat_payload(
         payload["max_tokens"] = min(32768, int(payload["max_tokens"]) + budget)
 
     return payload
-
-
-def extract_nvidia_chat_result(
-    response_data: Mapping[str, Any],
-) -> tuple[str, str, Optional[str], Optional[int]]:
-    """Extract visible content and diagnostic metadata from one chat response."""
-    choices = response_data.get("choices")
-    if not isinstance(choices, list) or not choices or not isinstance(choices[0], Mapping):
-        return "", "", None, None
-
-    choice = choices[0]
-    message = choice.get("message")
-    if not isinstance(message, Mapping):
-        message = {}
-
-    content_value = message.get("content")
-    reasoning_value = message.get("reasoning_content")
-    content = content_value.strip() if isinstance(content_value, str) else ""
-    reasoning = reasoning_value.strip() if isinstance(reasoning_value, str) else ""
-
-    finish_value = choice.get("finish_reason")
-    finish_reason = str(finish_value) if finish_value is not None else None
-
-    usage = response_data.get("usage")
-    completion_tokens: Optional[int] = None
-    if isinstance(usage, Mapping):
-        token_value = usage.get("completion_tokens")
-        try:
-            completion_tokens = int(token_value) if token_value is not None else None
-        except (TypeError, ValueError):
-            completion_tokens = None
-
-    return content, reasoning, finish_reason, completion_tokens
