@@ -290,6 +290,6 @@ V способна самостоятельно выполнить ограни�
 - Receipt не выставляется до завершения reviewer decision и выбранной записи memory/relationship. При transient failure batch возвращается в queue; повтор безопасен.
 - Local journal/SQLite добавлены в `.gitignore`, не коммитятся вместе с исходниками.
 
-**Автоматическая проверка:** GitHub Actions run #195 (commit `3465c0fdcd1142facd57f93d9064b2452a889afd`) прошёл: Python 3.11 py_compile, Node syntax checks, 6 Node journal tests и 163 Python unit tests.
+**Автоматическая проверка:** GitHub Actions run #207 и Session Memory run #90 на commit `4e02ff0dc71c2a6287956f571ab44fdd31a19293` прошли: Python 3.11 py_compile, Node syntax checks, 6 Node journal tests и 164 Python unit tests.
 
 **Следующий gate — Windows/Minecraft live test:** проверить локальное создание/перезапись JSON-журнала, доставку четырёх исходов, review через текущую модель, сохранение в personal_experience.sqlite3, повторную доставку после перезапуска Node и фильтрацию receipts. Пока этот gate не пройден, нельзя заявлять, что реальная Mineflayer-сборка подтверждена.
