@@ -154,7 +154,7 @@ MemoryActivation ищет кандидатов по каждому ограни�
 
 ## 7. Что ещё не реализовано
 
-Первый расширенный Situation Context подключён к общему builder. Автоматические проверки прошли: GitHub Actions Personal experience memory tests run [#238 / 46654098246](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46654098246), commit `0910a0ddfe034f004b068d9234eb80ef3c4dc2ba`: **172 Python unit tests passed**. Session Memory Core run [#95 / 46654098305](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46654098305) также успешен на том же коммите. Windows runtime для этого нового среза ещё не выполнялся.
+Первый расширенный Situation Context подключён к общему builder. Автоматические проверки прошли: GitHub Actions Personal experience memory tests run [#243 / 46654488860](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46654488860), commit `0772a87e8eca061c31e695a8169793ee9c44a2c2`: `py_compile` включая `memory_text.py`, оба Node syntax checks, Minecraft journal **6/6**, Python `unittest discover` **172 passed**. Session Memory Core run [#95 / 46654098305](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46654098305) также успешен на том же кодовом срезе. Windows runtime для этого нового среза ещё не выполнялся.
 
 Полноценная ситуационная память ещё не завершена. Остаются следующие отдельные задачи:
 
