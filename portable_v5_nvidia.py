@@ -2125,7 +2125,13 @@ def _build_shared_context_messages(
             )
 
     if process_pending_identity_answer:
+        identity_review_started = time.perf_counter()
+        print("[DIAG:IDENTITY] Проверка ожидающего уточнения личности: начало.")
         _review_pending_identity_answer(str(retrieval_query or user_prompt or ""))
+        print(
+            "[DIAG:IDENTITY] Проверка завершена за "
+            f"{time.perf_counter() - identity_review_started:.2f} с."
+        )
 
     # Personal memory participates automatically in every shared situation build.
     # It receives the current request plus recent dialogue and structured adapter facts;
@@ -2152,6 +2158,12 @@ def _build_shared_context_messages(
         or activation_entity_mentions or activation_known_entity_ids
     )
     if has_situation_data:
+        personal_activation_started = time.perf_counter()
+        print(
+            "[DIAG:PERSONAL_MEMORY] Активация локальной памяти: начало; "
+            f"database_exists={personal_experience_runtime.configured}; "
+            f"semantic_search={gui_settings.get('semantic_memory_search', False)}."
+        )
         try:
             situation = ActivationContext.from_values(
                 text=personal_query[:1800],
@@ -2177,13 +2189,24 @@ def _build_shared_context_messages(
                         part for part in (str(retrieved_memory or "").strip(), personal_context)
                         if part
                     )
+            print(
+                "[DIAG:PERSONAL_MEMORY] Активация завершена за "
+                f"{time.perf_counter() - personal_activation_started:.2f} с; "
+                f"memories={personal_memory_count}."
+            )
         except Exception as personal_memory_error:
             # Persistent memory is an optional enrichment; it must not break chat/voice/game.
-            print(f"⚠️ Не удалось активировать личный опыт: {type(personal_memory_error).__name__}")
+            print(
+                "[DIAG:PERSONAL_MEMORY] Ошибка активации через "
+                f"{time.perf_counter() - personal_activation_started:.2f} с: "
+                f"{type(personal_memory_error).__name__}: {personal_memory_error}"
+            )
 
     # The compact World State is always available to conversational builds when
     # a personal-memory DB already exists; it is read-only and stays bounded.
     personal_world_state_chars = 0
+    world_state_started = time.perf_counter()
+    print("[DIAG:WORLD_STATE] Сбор World State: начало.")
     try:
         world_state_text = personal_experience_runtime.render_world_state(max_chars=1500)
         personal_world_state_chars = len(world_state_text)
@@ -2193,7 +2216,17 @@ def _build_shared_context_messages(
                 if part
             )
     except Exception as world_state_error:
-        print(f"⚠️ Не удалось собрать World State: {type(world_state_error).__name__}")
+        print(
+            "[DIAG:WORLD_STATE] Ошибка через "
+            f"{time.perf_counter() - world_state_started:.2f} с: "
+            f"{type(world_state_error).__name__}: {world_state_error}"
+        )
+    else:
+        print(
+            "[DIAG:WORLD_STATE] Сбор завершён за "
+            f"{time.perf_counter() - world_state_started:.2f} с; "
+            f"chars={personal_world_state_chars}."
+        )
 
     if globals().get("LOG_PROMPT_SUMMARY", False):
         recent_count = sum(
@@ -2392,6 +2425,8 @@ def _record_autonomous_reply(text: str):
 
 def ask_model(text: str, use_search: bool = False, image_path: str = "", save_history: bool = True) -> str:
     global chat_history, _turn_t0, _llm_done_t, _vision_done_t, _search_done_t
+    diagnostic_turn_started = time.perf_counter()
+    print(f"[DIAG:TURN] ask_model старт; search={bool(use_search)}; image={bool(image_path)}.")
     _turn_t0 = time.time()
     _bind_current_session_to_thread()
     request_session_id = chat_history.session_id
@@ -2588,6 +2623,8 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     user_content = "\n\n".join(user_parts)
 
     # Единственная точка сборки общего контекста для основного диалога.
+    context_build_started = time.perf_counter()
+    print("[DIAG:CONTEXT] Сбор контекста для основного диалога: начало.")
     messages = _build_shared_context_messages(
         system_prompt=base_system_prompt,
         user_prompt=user_content,
@@ -2604,6 +2641,13 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         additional_system_texts=[tool_policy],
     )
     system_content = messages[0]["content"]
+    input_chars = sum(len(str(item.get("content") or "")) for item in messages)
+    print(
+        "[DIAG:CONTEXT] Контекст собран за "
+        f"{time.perf_counter() - context_build_started:.2f} с; "
+        f"messages={len(messages)}; system_chars={len(system_content)}; "
+        f"total_chars={input_chars}."
+    )
 
     # Сводка что ушло в LLM
     if LOG_PROMPT_SUMMARY:
@@ -2652,7 +2696,18 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 
         # --- Отправляем запрос к модели ---
         try:
+            llm_request_started = time.perf_counter()
+            print(
+                "[DIAG:LLM] Основной запрос отправляется; "
+                f"model={NVIDIA_MODEL}; messages={len(messages)}; "
+                f"input_chars={sum(len(str(item.get('content') or '')) for item in messages)}."
+            )
             answer = call_groq(messages=messages, options=options, timeout=180)
+            print(
+                "[DIAG:LLM] Основной вызов завершился за "
+                f"{time.perf_counter() - llm_request_started:.2f} с; "
+                f"answer_chars={len(answer or '')}."
+            )
             if not _thread_session_is_current() or chat_history.session_id != request_session_id:
                 print("ℹ️ Ответ модели отброшен: сессия уже очищена")
                 return ""
@@ -2674,6 +2729,47 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
                 answer = call_groq(messages=messages, options=options_fallback, timeout=180)
             except Exception as e:
                 print(f"❌ Ошибка фоллбека: {e}")
+
+        # If the new Character Core / Personal Experience layers yield no visible
+        # response, retry once with the exact legacy context composition. This
+        # isolates the regression and keeps the normal chat available.
+        if not answer or not answer.strip():
+            print(
+                "[DIAG:CONTEXT_FALLBACK] Расширенный контекст дал пустой ответ; "
+                "повторяю запрос без Character Core и Personal Experience."
+            )
+            try:
+                legacy_messages = ContextBuilder.build_messages(
+                    base_system_prompt,
+                    relationship_text=rel_text,
+                    persistent_memory_text=memory_text,
+                    session_summary=session_ctx,
+                    retrieved_memories=retrieved_memory,
+                    additional_system_texts=[tool_policy],
+                    recent_messages=recent,
+                    user_prompt=user_content,
+                )
+                legacy_answer = call_groq(
+                    messages=legacy_messages,
+                    options={**options, "temperature": 0.8},
+                    timeout=180,
+                )
+                if legacy_answer and legacy_answer.strip():
+                    answer = legacy_answer
+                    print(
+                        "[DIAG:CONTEXT_FALLBACK] Ответ получен без новых слоёв; "
+                        "вероятная проблема находится в Character Core / Personal Experience context."
+                    )
+                else:
+                    print(
+                        "[DIAG:CONTEXT_FALLBACK] Без новых слоёв ответ тоже пустой; "
+                        "ищем проблему дальше API/очереди."
+                    )
+            except Exception as legacy_error:
+                print(
+                    "[DIAG:CONTEXT_FALLBACK] Ошибка legacy-повтора: "
+                    f"{type(legacy_error).__name__}: {legacy_error}"
+                )
 
         # --- Проверяем валидность ACTION-команд ---
         tags_in_answer, _ = _extract_all_commands(answer)
@@ -2947,6 +3043,11 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         return ""
     update_relationship_from_text(final_answer, is_user=False)
     _llm_done_t = time.time()
+    print(
+        "[DIAG:TURN] ask_model завершён за "
+        f"{time.perf_counter() - diagnostic_turn_started:.2f} с; "
+        f"final_chars={len(final_answer or '')}."
+    )
     return final_answer
 
 def strip_emotion_tags(text: str) -> str:
