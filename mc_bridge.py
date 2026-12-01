@@ -1,8 +1,12 @@
 import requests
 import time
+import threading
 
 MC_API = "http://localhost:3000"
 _LAST_SERVER_NAMESPACE = ""
+_MC_EVENT_LOCK = threading.RLock()
+_MC_EVENT_SESSION = None
+_MC_EVENT_CURSOR = 0
 
 def mc_command(action: str, target: str = "") -> dict:
     try:
@@ -25,6 +29,59 @@ def mc_state() -> dict:
         _LAST_SERVER_NAMESPACE = ""
         return {"connected": False}
 
+
+
+def mc_reset_event_cursor() -> None:
+    """Treat the next successful poll as a fresh bridge observation."""
+    global _MC_EVENT_SESSION, _MC_EVENT_CURSOR
+    with _MC_EVENT_LOCK:
+        _MC_EVENT_SESSION = None
+        _MC_EVENT_CURSOR = 0
+
+
+def mc_experience_events(limit: int = 50) -> dict:
+    """Fetch bounded gameplay outcome events without repeating prior cursors."""
+    global _MC_EVENT_SESSION, _MC_EVENT_CURSOR
+    with _MC_EVENT_LOCK:
+        params = {"limit": max(1, min(int(limit), 100))}
+        if _MC_EVENT_SESSION is None:
+            # Do not backfill old actions when the application watcher first starts.
+            params["after"] = "latest"
+        else:
+            params["session_id"] = _MC_EVENT_SESSION
+            params["after"] = str(_MC_EVENT_CURSOR)
+        try:
+            response = requests.get(f"{MC_API}/events", params=params, timeout=3)
+            response.raise_for_status()
+            payload = response.json()
+            session_id = str(payload.get("session_id") or "")
+            if not session_id:
+                return {"events": [], "overflow": False, "session_id": ""}
+            events = payload.get("events", [])
+            if not isinstance(events, list):
+                events = []
+            _MC_EVENT_SESSION = session_id
+            try:
+                _MC_EVENT_CURSOR = max(
+                    _MC_EVENT_CURSOR if params.get("session_id") == session_id else 0,
+                    int(payload.get("next_cursor", _MC_EVENT_CURSOR) or 0),
+                )
+            except (TypeError, ValueError):
+                pass
+            return {
+                "events": [item for item in events if isinstance(item, dict)],
+                "overflow": bool(payload.get("overflow", False)),
+                "session_id": session_id,
+                "latest_cursor": int(payload.get("latest_cursor", 0) or 0),
+                "next_cursor": _MC_EVENT_CURSOR,
+            }
+        except Exception as error:
+            return {
+                "events": [],
+                "overflow": False,
+                "session_id": _MC_EVENT_SESSION or "",
+                "error": type(error).__name__,
+            }
 
 def mc_server_namespace() -> str:
     """Namespace from the most recent mc_state() response; no extra HTTP call."""
