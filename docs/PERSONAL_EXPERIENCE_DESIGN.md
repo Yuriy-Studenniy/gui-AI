@@ -1,6 +1,6 @@
 # Personal Experience Memory — личный опыт и активация памяти V
 
-**Статус:** storage, activation, ExperienceEngine, ExperienceReviewer и независимые relationship profiles реализованы в `feature/character-core`; read-through activation подключена к общему Context Builder. Первый живой адаптер появления участников Minecraft вызывает явную submission-функцию. Остальные GUI/voice/Discord источники пока не подключены.
+**Статус:** storage, activation, ExperienceEngine, ExperienceReviewer и независимые relationship profiles реализованы в `feature/character-core`; read-through activation подключена к общему Context Builder. Minecraft имеет два живых event-потока: participant presence и allow-listed gameplay outcomes. Остальные GUI/voice/Discord/другие game adapters пока не подключены.
 
 ## 1. Назначение
 
@@ -10,7 +10,7 @@
 - SessionMemory продолжает хранить подробную историю текущего диалога в SQLite `:memory:`;
 - PersonalMemoryStore предназначен для явно записанных долговременных событий и воспоминаний;
 - MemoryActivation находит подходящую часть личного опыта для текущего контекста;
-- `ExperienceEngine` принимает нормализованные наблюдения, собирает связанные прошлые события, воспоминания и relationship profiles, затем передаёт их `ExperienceReviewer`; явный app helper связывает reviewer с текущим `call_groq`, но пока не вызывается живыми event adapters.
+- `ExperienceEngine` принимает нормализованные наблюдения, собирает связанные прошлые события, воспоминания и relationship profiles, затем передаёт их `ExperienceReviewer`; Minecraft presence/gameplay adapters вызывают явный app helper, связанный с текущим `call_groq`.
 
 Наличие постоянного хранилища не означает автоматическое сохранение всей переписки. Запись возникает только при явном вызове API хранилища.
 
@@ -211,7 +211,7 @@ PresenceTracker принимает снимки игроков по server names
 
 Minecraft bridge GET /state передаёт online players и стабильный server namespace (minecraft:host:port). Идентичность игрока разрешается через общую таблицу entities/aliases, а namespace используется как контекст источника, не как person ID.
 
-Если точного псевдонима в текущем namespace нет, адаптер проверяет уникальное совпадение по всем namespace. Однозначное совпадение связывается с той же person entity и получает дополнительный alias текущей Minecraft-среды; несколько кандидатов остаются ambiguous. Новый ник создаёт scoped person entity с metadata identity_status=observed_unconfirmed. Это placeholder наблюдавшегося имени, а не утверждение, что V знает настоящего человека.
+Если точного псевдонима в текущем namespace нет, адаптер проверяет уникальное совпадение по всем namespace. Однозначное совпадение связывается с той же person entity и получает дополнительный alias текущей Minecraft-среды только если личность подтверждена либо запись явно заведена как известная; observed_unconfirmed placeholder из другой среды не считается доказательством личности. Несколько кандидатов остаются ambiguous. Новый ник создаёт scoped person entity с metadata identity_status=observed_unconfirmed. Это placeholder наблюдавшегося имени, а не утверждение, что V знает настоящего человека.
 
 Каждый batch arrivals порождает одно normalized ExperienceObservation и один вызов ExperienceReviewer. При ambiguous identity event не привязывается к candidate entities, поэтому их relationship profiles/истории не утекут в контекст. Затем V получает отдельную реакцию через общий Context Builder с current namespace и объяснением статуса распознавания.
 
@@ -232,3 +232,16 @@ Minecraft bridge GET /state передаёт online players и стабильн�
 Если пользователь явно пишет «Raven — это Алексей», сообщение может быть проверено по самому alias без короткоответного fallback. Reviewer должен сопоставить pending_id из ограниченного списка, вернуть canonical name, явные aliases, rationale и confidence. Сам canonical name обязан присутствовать в пользовательской реплике; aliases фильтруются и сохраняются только если пользователь прямо их написал. Одного «Raven — мой ник» недостаточно, чтобы придумать настоящее имя. Порог подтверждения — 0.85. Только прошедшее проверку решение вызывает confirm_pending_identity(user_report).
 
 Это не универсальное распознавание любых упоминаний людей в беседе: оно специально ограничено pending nickname clarification flow. В остальных случаях V продолжает обычный разговор, не запускает лишний model call и не переименовывает сущности по догадке.
+
+
+## 14. Gameplay outcomes и durable delivery
+
+Minecraft bridge использует отдельный `MinecraftExperienceJournal` (`mc_experience_journal.js`). Он сохраняет последние 250 allow-listed outcome events в локальный `minecraft_experience_events.json`. У журнала стабильные journal ID и cursor, у каждого события свой session/event ID. Это позволяет Python дочитать очередь после перезапуска Node в пределах сохранённого буфера.
+
+Внешний journal не становится основной памятью V: он является коротким транспортным replay buffer. Долговременное решение V хранится в PersonalMemoryStore. `external_event_receipts` фиксирует, какие source event IDs уже рассмотрены. При V rejection сохраняются только IDs/status/source_ref, без rejected content. При выбранном experience event receipt связывается с experience_event_id.
+
+Перед выставлением receipt должны завершиться reviewer decision и все выбранные операции создания memory/relationship. Если модель или запись memory падает, receipt не фиксируется и batch возвращается в очередь; повторная доставка может безопасно завершиться позже. Если исходные source IDs уже отмечены, адаптер отбрасывает их до вызова модели.
+
+Транспортный буфер bounded: при более чем 250 незабранных событий старые могут быть вытеснены, endpoint возвращает overflow. Python логирует этот факт. Это не гарантия бессрочного event sourcing; для более широкого игрового потока понадобится дальнейшая стратегия backpressure/постоянной очереди.
+
+Локальный event journal и Personal Memory SQLite добавлены в `.gitignore`. Обычные сообщения, чаты Minecraft, координатные polling snapshots, здоровье/инвентарь и каждый тик туда не пишутся.
