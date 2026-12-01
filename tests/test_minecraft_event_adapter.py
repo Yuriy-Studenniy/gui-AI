@@ -159,6 +159,31 @@ class MinecraftEventAdapterTests(unittest.TestCase):
         self.assertIsNotNone(observation)
         self.assertEqual(observation.details["event_count"], 1)
 
+    def test_source_event_already_reviewed_is_filtered_before_new_batch(self):
+        from experience_engine import ExperienceEngine, ExperienceJudgement
+
+        first = prepare_minecraft_activity_observation(
+            self.runtime,
+            [{
+                "event_id": "session-a:55", "session_id": "session-a",
+                "event_type": "player_death", "details": {},
+            }],
+            "minecraft:server-a",
+        )
+        result = self.runtime.process_observation(
+            first, reviewer=lambda request: ExperienceJudgement(keep_event=True)
+        )
+        self.assertEqual(result.status, "event_recorded")
+        replay = prepare_minecraft_activity_observation(
+            self.runtime,
+            [{
+                "event_id": "session-a:55", "session_id": "session-a",
+                "event_type": "player_death", "details": {},
+            }],
+            "minecraft:server-a",
+        )
+        self.assertIsNone(replay)
+
     def test_missing_namespace_is_rejected(self):
         with self.assertRaises(ValueError):
             prepare_minecraft_activity_observation(
