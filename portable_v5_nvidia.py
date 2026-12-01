@@ -102,6 +102,32 @@ NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 _request_timestamps = deque(maxlen=35)
 _call_lock = threading.Lock()
 
+def _post_nvidia_chat(payload, headers, timeout):
+    """Отправляет запрос NVIDIA; при недоступном proxy из окружения пробует прямое соединение."""
+    try:
+        return requests.post(NVIDIA_URL, json=payload, headers=headers, timeout=timeout)
+    except requests.exceptions.ProxyError:
+        # requests автоматически читает HTTP_PROXY/HTTPS_PROXY из окружения.
+        # Они могут быть устаревшими или не совпадать с proxy-настройками браузера/VPN.
+        proxy_vars = [
+            name for name in (
+                "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
+                "http_proxy", "https_proxy", "all_proxy",
+            )
+            if os.environ.get(name)
+        ]
+        proxy_source = ", ".join(proxy_vars) if proxy_vars else "настройка proxy в requests"
+        print(
+            "⚠️ NVIDIA: соединение через "
+            f"{proxy_source} не удалось; пробую прямое подключение без proxy-настроек окружения."
+        )
+        with requests.Session() as direct_session:
+            direct_session.trust_env = False
+            return direct_session.post(
+                NVIDIA_URL, json=payload, headers=headers, timeout=timeout
+            )
+
+
 def call_groq(messages, options=None, timeout=120):
     """NVIDIA NIM обёртка. Принимает Ollama-стиль options, отдаёт строку.
     Reasoning-модели: пытаемся отключить thinking, и НЕ отдаём reasoning_content как ответ."""
@@ -126,7 +152,7 @@ def call_groq(messages, options=None, timeout=120):
 
     for attempt in range(3):
         try:
-            resp = requests.post(NVIDIA_URL, json=payload, headers=headers, timeout=timeout)
+            resp = _post_nvidia_chat(payload, headers, timeout)
             if resp.status_code == 429:
                 wait = 5 * (attempt + 1)
                 print(f"⚠️ 429, повтор через {wait}с ({attempt+1}/3)...")
