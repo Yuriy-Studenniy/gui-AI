@@ -219,11 +219,11 @@ def build_console_ui(app, env):
     brand = ctk.CTkFrame(top, fg_color="transparent")
     brand.pack(side="left", pady=7)
     _label(brand, "V  /  OPERATOR CONSOLE", 15, COLORS["text"], bold=True, mono=True).pack(anchor="w")
-    _label(brand, "PERSONAL AI SYSTEM  ·  PORTABLE WORKSTATION", 9, COLORS["muted"], mono=True).pack(anchor="w")
+    _label(brand, "PERSONAL AI СИСТЕМА  ·  PORTABLE WORKSTATION", 9, COLORS["muted"], mono=True).pack(anchor="w")
     top_right = ctk.CTkFrame(top, fg_color="transparent")
     top_right.pack(side="right", padx=12)
-    _label(top_right, "LOCAL INSTANCE", 10, COLORS["muted"], bold=True, mono=True).pack(side="left", padx=(0, 14))
-    _label(top_right, "●  INTERFACE READY", 10, COLORS["green"], bold=True, mono=True).pack(side="left")
+    _label(top_right, "ЛОКАЛЬНЫЙ ЭКЗЕМПЛЯР", 10, COLORS["muted"], bold=True, mono=True).pack(side="left", padx=(0, 14))
+    _label(top_right, "●  ИНТЕРФЕЙС ГОТОВ", 10, COLORS["green"], bold=True, mono=True).pack(side="left")
 
     # Left subsystem rail
     left = ctk.CTkFrame(
@@ -233,37 +233,37 @@ def build_console_ui(app, env):
     left.grid(row=1, column=0, sticky="ns", padx=(0, 8))
     left.grid_propagate(False)
 
-    _label(left, "WORKSPACE", 10, COLORS["cyan"], bold=True, mono=True).pack(anchor="w", padx=13, pady=(15, 3))
-    _label(left, "01  /  MAIN CHANNEL", 9, COLORS["dim"], mono=True).pack(anchor="w", padx=13, pady=(0, 7))
-    chat_nav = _button(left, "▣   CHAT STREAM", lambda: app.entry.focus_set(), accent=True)
+    _label(left, "РАБОЧАЯ СРЕДА", 10, COLORS["cyan"], bold=True, mono=True).pack(anchor="w", padx=13, pady=(15, 3))
+    _label(left, "01  /  ОСНОВНОЙ КАНАЛ", 9, COLORS["dim"], mono=True).pack(anchor="w", padx=13, pady=(0, 7))
+    chat_nav = _button(left, "▣   ПОТОК ДИАЛОГА", lambda: app.entry.focus_set(), accent=True)
     chat_nav.pack(fill="x", padx=10, pady=(0, 5))
 
-    _section(left, "VOICE CONTROL", "INPUT / OUTPUT ROUTING")
-    app.mode_btn = _button(left, "◉   SWITCH TO VAD", app.toggle_vad)
+    _section(left, "ГОЛОСОВОЕ УПРАВЛЕНИЕ", "ВВОД / ВЫВОД ЗВУКА")
+    app.mode_btn = _button(left, "◉   ВКЛЮЧИТЬ VAD", app.toggle_vad)
     app.mode_btn.pack(fill="x", padx=10, pady=3)
-    app.stop_btn = _button(left, "■   STOP PLAYBACK", env.get("stop_playback", lambda: None), danger=True)
+    app.stop_btn = _button(left, "■   ОСТАНОВИТЬ ОЗВУЧКУ", env.get("stop_playback", lambda: None), danger=True)
     app.stop_btn.pack(fill="x", padx=10, pady=3)
-    app.mic_btn = _button(left, "●   HOLD TO TALK", lambda: None, accent=True)
+    app.mic_btn = _button(left, "●   УДЕРЖИВАЙ ДЛЯ ЗАПИСИ", lambda: None, accent=True)
     app.mic_btn.pack(fill="x", padx=10, pady=3)
     app.mic_btn.bind("<ButtonPress-1>", lambda event: app.on_mic_press())
     app.mic_btn.bind("<ButtonRelease-1>", lambda event: app.on_mic_release())
 
-    _section(left, "INTEGRATIONS", "CONNECTED MODULES")
-    app.discord_btn = _button(left, "◈   DISCORD BRIDGE", app.open_discord_window)
+    _section(left, "ИНТЕГРАЦИИ", "ПОДКЛЮЧЁННЫЕ МОДУЛИ")
+    app.discord_btn = _button(left, "◈   МОСТ DISCORD", app.open_discord_window)
     app.discord_btn.pack(fill="x", padx=10, pady=3)
-    app.mc_btn = _button(left, "⬡   MINECRAFT LINK", app.toggle_mc)
+    app.mc_btn = _button(left, "⬡   МОСТ MINECRAFT", app.toggle_mc)
     app.mc_btn.pack(fill="x", padx=10, pady=3)
-    app.obs_btn = _button(left, "▤   OBS OVERLAY", app.toggle_obs)
+    app.obs_btn = _button(left, "▤   РЕЖИМ OBS", app.toggle_obs)
     app.obs_btn.pack(fill="x", padx=10, pady=3)
-    app.subs_btn = _button(left, "≋   SUBTITLES", app.toggle_subtitles)
+    app.subs_btn = _button(left, "≋   СУБТИТРЫ", app.toggle_subtitles)
     app.subs_btn.pack(fill="x", padx=10, pady=3)
-    app.avatar_btn = _button(left, "◉   AVATAR WINDOW", app.toggle_avatar)
+    app.avatar_btn = _button(left, "◉   ОКНО АВАТАРА", app.toggle_avatar)
     app.avatar_btn.pack(fill="x", padx=10, pady=3)
 
     left_spacer = ctk.CTkFrame(left, fg_color="transparent", height=10)
     left_spacer.pack(fill="both", expand=True)
     _label(left, "SYSTEM", 10, COLORS["cyan"], bold=True, mono=True).pack(anchor="w", padx=13, pady=(5, 5))
-    app.settings_btn = _button(left, "⚙   SYSTEM SETTINGS", app.open_settings)
+    app.settings_btn = _button(left, "⚙   НАСТРОЙКИ СИСТЕМЫ", app.open_settings)
     app.settings_btn.pack(fill="x", padx=10, pady=(0, 12))
 
     # Main workspace
@@ -280,11 +280,11 @@ def build_console_ui(app, env):
     work_head.grid_propagate(False)
     head_left = ctk.CTkFrame(work_head, fg_color="transparent")
     head_left.pack(side="left", padx=12, pady=6)
-    app.header = _label(head_left, "CHAT / PRIMARY WORKSPACE", 12, COLORS["text"], bold=True, mono=True)
+    app.header = _label(head_left, "ДИАЛОГ / ОСНОВНОЕ РАБОЧЕЕ ПОЛЕ", 12, COLORS["text"], bold=True, mono=True)
     app.header.pack(anchor="w")
-    _label(head_left, "SESSION STREAM  ·  LIVE CONTEXT", 9, COLORS["muted"], mono=True).pack(anchor="w")
-    _button(work_head, "CLEAR SESSION", app.clear_chat, width=118, height=29).pack(side="right", padx=7, pady=8)
-    app.console_toggle_btn = _button(work_head, "HIDE CONSOLE", lambda: None, width=124, height=29)
+    _label(head_left, "СЕССИЯ  ·  КОНТЕКСТ В РЕАЛЬНОМ ВРЕМЕНИ", 9, COLORS["muted"], mono=True).pack(anchor="w")
+    _button(work_head, "ОЧИСТИТЬ СЕССИЮ", app.clear_chat, width=118, height=29).pack(side="right", padx=7, pady=8)
+    app.console_toggle_btn = _button(work_head, "СКРЫТЬ КОНСОЛЬ", lambda: None, width=124, height=29)
     app.console_toggle_btn.pack(side="right", padx=4, pady=8)
 
     app.chat_container = ctk.CTkScrollableFrame(
@@ -326,21 +326,21 @@ def build_console_ui(app, env):
     app.entry.bind("<Button-3>", app.show_context_menu)
     app.entry.bind("<Return>", app.on_enter)
 
-    app.file_btn = _button(app.input_frame, "ATTACH", app.on_load_image, width=76, height=38)
+    app.file_btn = _button(app.input_frame, "ФАЙЛ", app.on_load_image, width=76, height=38)
     app.file_btn.pack(side="right", padx=(0, 6), pady=8)
-    app.mic_btn_compact = _button(app.input_frame, "MIC", lambda: None, width=58, height=38, accent=True)
+    app.mic_btn_compact = _button(app.input_frame, "МИКРОФОН", lambda: None, width=58, height=38, accent=True)
     app.mic_btn_compact.pack(side="right", padx=(0, 6), pady=8)
     app.mic_btn_compact.bind("<ButtonPress-1>", lambda event: app.on_mic_press())
     app.mic_btn_compact.bind("<ButtonRelease-1>", lambda event: app.on_mic_release())
-    app.send_btn = _button(app.input_frame, "SEND  ↑", app.on_enter, width=78, height=38, accent=True)
+    app.send_btn = _button(app.input_frame, "ОТПРАВИТЬ  ↑", app.on_enter, width=78, height=38, accent=True)
     app.send_btn.pack(side="right", padx=(0, 9), pady=8)
 
     # Integrated lower terminal / event dock
     console_head = ctk.CTkFrame(center, height=25, fg_color="transparent")
     console_head.grid(row=3, column=0, sticky="ew")
     console_head.grid_propagate(False)
-    _label(console_head, "▸  LIVE EVENT CONSOLE", 9, COLORS["cyan"], bold=True, mono=True).pack(side="left", padx=3)
-    _label(console_head, "GUI STATUS  /  SESSION EVENTS", 9, COLORS["dim"], mono=True).pack(side="right", padx=3)
+    _label(console_head, "▸  ЖУРНАЛ СОБЫТИЙ", 9, COLORS["cyan"], bold=True, mono=True).pack(side="left", padx=3)
+    _label(console_head, "СТАТУС GUI  /  СОБЫТИЯ СЕССИИ", 9, COLORS["dim"], mono=True).pack(side="right", padx=3)
     app.console_panel = ctk.CTkFrame(
         center, height=112, fg_color=COLORS["panel_deep"],
         corner_radius=8, border_width=1, border_color=COLORS["border"],
@@ -368,7 +368,7 @@ def build_console_ui(app, env):
         if app._console_visible:
             app.console_panel.grid_remove()
             console_head.grid_remove()
-            app.console_toggle_btn.configure(text="SHOW CONSOLE")
+            app.console_toggle_btn.configure(text="ПОКАЗАТЬ КОНСОЛЬ")
             app._console_visible = False
         else:
             console_head.grid()
@@ -379,7 +379,7 @@ def build_console_ui(app, env):
     app.console_toggle_btn.configure(command=toggle_console)
 
     # Footer status line
-    app.status_bar = _label(center, "●  SYSTEM READY  /  WAITING FOR INPUT", 10, COLORS["green"], mono=True, anchor="w")
+    app.status_bar = _label(center, "●  СИСТЕМА ГОТОВА  /  ОЖИДАНИЕ ВВОДА", 10, COLORS["green"], mono=True, anchor="w")
     app.status_bar.grid(row=5, column=0, sticky="ew", padx=4, pady=(0, 2))
 
     # Right-hand runtime inspector
@@ -389,19 +389,19 @@ def build_console_ui(app, env):
     )
     right.grid(row=1, column=2, sticky="ns", padx=(8, 0))
     right.grid_propagate(False)
-    _label(right, "SYSTEM INSPECTOR", 11, COLORS["cyan"], bold=True, mono=True).pack(anchor="w", padx=13, pady=(15, 2))
-    _label(right, "RUNTIME / MODULE TELEMETRY", 9, COLORS["dim"], mono=True).pack(anchor="w", padx=13, pady=(0, 10))
+    _label(right, "СИСТЕМНЫЙ МОНИТОР", 11, COLORS["cyan"], bold=True, mono=True).pack(anchor="w", padx=13, pady=(15, 2))
+    _label(right, "СОСТОЯНИЕ / ТЕЛЕМЕТРИЯ МОДУЛЕЙ", 9, COLORS["dim"], mono=True).pack(anchor="w", padx=13, pady=(0, 10))
 
     app.telemetry_labels = {}
     cards = [
         ("LLM CORE", "model", str(env.get("NVIDIA_MODEL") or "NVIDIA NIM")),
-        ("AUTHENTICATION", "api", "API KEY / CHECKING"),
-        ("PERSISTENT MEMORY", "memory", "AUTO CONTEXT PIPELINE"),
-        ("VOICE ENGINE", "voice", "PUSH TO TALK / READY"),
+        ("АВТОРИЗАЦИЯ", "api", "API KEY / CHECKING"),
+        ("ДОЛГОВРЕМЕННАЯ ПАМЯТЬ", "memory", "AUTO CONTEXT PIPELINE"),
+        ("ГОЛОСОВОЙ ДВИЖОК", "voice", "PUSH TO TALK / READY"),
         ("DISCORD BRIDGE", "discord", "MODULE CHECKING"),
         ("MINECRAFT BRIDGE", "minecraft", "MODULE CHECKING"),
         ("REASONING MODE", "reasoning", "REASONING / NONE"),
-        ("SESSION", "session", "SESSION / ACTIVE"),
+        ("СЕССИЯ", "session", "SESSION / ACTIVE"),
     ]
     for title, key, value in cards:
         card = _panel(right, title)
@@ -477,8 +477,8 @@ def open_console_settings(app, env):
     shell.pack(fill="both", expand=True, padx=12, pady=12)
     header = ctk.CTkFrame(shell, fg_color="transparent")
     header.pack(fill="x", padx=15, pady=(12, 3))
-    _label(header, "SYSTEM CONFIGURATION", 15, COLORS["text"], bold=True, mono=True).pack(side="left")
-    _label(header, "V / LOCAL PARAMETERS", 9, COLORS["muted"], mono=True).pack(side="right")
+    _label(header, "КОНФИГУРАЦИЯ СИСТЕМЫ", 15, COLORS["text"], bold=True, mono=True).pack(side="left")
+    _label(header, "V / ЛОКАЛЬНЫЕ ПАРАМЕТРЫ", 9, COLORS["muted"], mono=True).pack(side="right")
     tabview = ctk.CTkTabview(
         shell,
         fg_color=COLORS["panel"],
@@ -493,7 +493,7 @@ def open_console_settings(app, env):
     tabview.pack(fill="both", expand=True, padx=12, pady=10)
 
     # Voice
-    tab_voice = tabview.add("VOICE")
+    tab_voice = tabview.add("ГОЛОС")
     voice = _settings_scroll(tab_voice)
     _setting_title(voice, "Voice synthesis", "Silero speaker and voice conversion parameters.")
     voice_card = _panel(voice, "VOICE PROFILE")
@@ -537,7 +537,7 @@ def open_console_settings(app, env):
     f0.pack(fill="x", padx=12, pady=(0, 12))
 
     # Behaviour
-    tab_beh = tabview.add("BEHAVIOUR")
+    tab_beh = tabview.add("ПОВЕДЕНИЕ")
     behaviour = _settings_scroll(tab_beh)
     _setting_title(behaviour, "Model behaviour", "Reasoning, retrieval, generation and personality parameters.")
     reasoning_card = _panel(behaviour, "NEMOTRON / REASONING EFFORT")
@@ -583,7 +583,7 @@ def open_console_settings(app, env):
     app.prompt_box.pack(fill="x", padx=12, pady=(7, 7))
     app.prompt_box.insert("0.0", gui.get("system_prompt", ""))
     _button(
-        personality_card, "SAVE PERSONALITY",
+        personality_card, "СОХРАНИТЬ ЛИЧНОСТЬ",
         lambda: gui.update({"system_prompt": app.prompt_box.get("0.0", "end").strip()}),
         width=190, accent=True,
     ).pack(anchor="e", padx=12, pady=(0, 11))
@@ -652,7 +652,7 @@ def open_console_settings(app, env):
     ).pack(anchor="w", padx=12, pady=(0, 12))
 
     # Interface
-    tab_ui = tabview.add("INTERFACE")
+    tab_ui = tabview.add("ИНТЕРФЕЙС")
     interface = _settings_scroll(tab_ui)
     _setting_title(interface, "Interface & appearance", "Avatars, typography and visual palette.")
     for who, title in (("user", "USER AVATAR"), ("bot", "V AVATAR")):
@@ -667,12 +667,12 @@ def open_console_settings(app, env):
         app.update_avatar_preview(who)
         controls = ctk.CTkFrame(card, fg_color="transparent")
         controls.pack(side="left", fill="x", expand=True, padx=4, pady=10)
-        _button(controls, "SELECT IMAGE", lambda who=who: app.on_avatar_select(who), width=150).pack(anchor="w")
+        _button(controls, "ВЫБРАТЬ ИЗОБРАЖЕНИЕ", lambda who=who: app.on_avatar_select(who), width=150).pack(anchor="w")
         path_label = _label(controls, gui.get(f"{who}_avatar", ""), 9, COLORS["muted"], wraplength=650, justify="left")
         path_label.pack(anchor="w", pady=(5, 0))
         setattr(app, f"{who}_avatar_path_label", path_label)
 
-    font_card = _panel(interface, "TYPOGRAPHY")
+    font_card = _panel(interface, "ТИПОГРАФИКА")
     font_card.pack(fill="x", padx=10, pady=7)
     app.font_label = _label(font_card, f"Размер шрифта сообщений: {gui['font_size']}", 11, COLORS["text"])
     app.font_label.pack(anchor="w", padx=12, pady=(10, 0))
@@ -683,7 +683,7 @@ def open_console_settings(app, env):
     app.font_slider.set(gui["font_size"])
     app.font_slider.pack(fill="x", padx=12, pady=(0, 12))
 
-    theme_card = _panel(interface, "COLOR SCHEME")
+    theme_card = _panel(interface, "ЦВЕТОВАЯ СХЕМА")
     theme_card.pack(fill="x", padx=10, pady=7)
     app.theme_seg = ctk.CTkSegmentedButton(
         theme_card, values=["Светлая", "Тёмная", "Кастом"],
@@ -716,12 +716,12 @@ def open_console_settings(app, env):
         swatch = ctk.CTkButton(row, text="", width=52, height=23, fg_color=gui.get(key, default), hover_color=gui.get(key, default))
         swatch.configure(command=lambda key=key, title=title, default=default, swatch=swatch: pick_color(key, title, default, swatch))
         swatch.pack(side="right", padx=5)
-    _button(app.custom_colors_frame, "APPLY CUSTOM PALETTE", app.apply_custom_theme, width=220, accent=True).pack(anchor="e", padx=10, pady=9)
+    _button(app.custom_colors_frame, "ПРИМЕНИТЬ ПАЛИТРУ", app.apply_custom_theme, width=220, accent=True).pack(anchor="e", padx=10, pady=9)
     if gui.get("theme") == "Кастом":
         app.custom_colors_frame.pack(fill="x", padx=10, pady=(0, 10))
 
     # Hotkeys
-    tab_keys = tabview.add("HOTKEYS")
+    tab_keys = tabview.add("ГОРЯЧИЕ КЛАВИШИ")
     keys = _settings_scroll(tab_keys)
     _setting_title(keys, "Keyboard control", "Hotkeys are configured in config.py.")
     hotkey_text = (
@@ -732,8 +732,8 @@ def open_console_settings(app, env):
         f"{env.get('HOTKEY_SCREENSHOT', '—')}   SCREENSHOT\n"
         f"{env.get('HOTKEY_EXIT', '—')}   EXIT"
     )
-    keys_card = _panel(keys, "GLOBAL HOTKEYS")
+    keys_card = _panel(keys, "ГЛОБАЛЬНЫЕ КЛАВИШИ")
     keys_card.pack(fill="x", padx=10, pady=7)
     _label(keys_card, hotkey_text, 12, COLORS["text"], mono=True, justify="left").pack(anchor="w", padx=14, pady=14)
 
-    _label(shell, "V SYSTEM / SETTINGS APPLY IMMEDIATELY UNLESS A CONTROL SAYS OTHERWISE", 9, COLORS["dim"], mono=True).pack(anchor="w", padx=18, pady=(0, 12))
+    _label(shell, "V SYSTEM / НАСТРОЙКИ ПРИМЕНЯЮТСЯ СРАЗУ, ЕСЛИ НЕ УКАЗАНО ИНОЕ", 9, COLORS["dim"], mono=True).pack(anchor="w", padx=18, pady=(0, 12))
