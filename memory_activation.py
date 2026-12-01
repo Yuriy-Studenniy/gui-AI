@@ -219,7 +219,7 @@ class MemoryActivationResult:
                 elif relation_type == "supports":
                     phrase = "подтверждает" if direction == "outgoing" else "подтверждается записью"
                 elif relation_type == "superseded_by":
-                    phrase = "эта запись заменена" if direction == "outgoing" else "заменило прежнюю запись"
+                    phrase = "эта запись заменена" if direction == "outgoing" else "эта запись заменила прежнюю"
                 elif relation_type == "duplicate_of":
                     phrase = "это дубликат" if direction == "outgoing" else "другая запись отмечена дубликатом этой"
                 else:

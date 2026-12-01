@@ -77,9 +77,9 @@ class MemoryRelationsTests(unittest.TestCase):
         self.assertTrue(relation["created"])
         self.assertEqual(self.store.get_memory(old["memory_id"])["status"], "superseded")
         self.assertEqual(self.store.get_memory(new["memory_id"])["status"], "active")
-        self.assertEqual(self.store.search_memories("09:00"), [])
+        self.assertEqual(self.store.search_memories("сохранённое ранее"), [])
         self.assertEqual(
-            [x["memory_id"] for x in self.store.search_memories("18:00")],
+            [x["memory_id"] for x in self.store.search_memories("позднее подтверждённое")],
             [new["memory_id"]],
         )
 
