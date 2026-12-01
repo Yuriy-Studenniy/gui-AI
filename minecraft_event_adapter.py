@@ -124,6 +124,12 @@ def prepare_minecraft_activity_observation(
         raise ValueError("Minecraft namespace is required")
 
     raw_events = list(events or ())
+    candidate_source_ids = [
+        _clean(raw.get("event_id"), 180)
+        for raw in raw_events
+        if isinstance(raw, Mapping) and _clean(raw.get("event_id"), 180)
+    ]
+    processed_ids = runtime.get_processed_external_event_ids(candidate_source_ids)
     safe_events: list[dict[str, Any]] = []
     for raw in raw_events:
         if not isinstance(raw, Mapping):
@@ -132,7 +138,7 @@ def prepare_minecraft_activity_observation(
         if kind not in ALLOWED_MINECRAFT_EVENTS:
             continue
         source_event_id = _clean(raw.get("event_id"), 180)
-        if not source_event_id:
+        if not source_event_id or source_event_id in processed_ids:
             continue
         details = dict(raw.get("details")) if isinstance(raw.get("details"), Mapping) else dict(raw)
         details.setdefault("event_id", source_event_id)
