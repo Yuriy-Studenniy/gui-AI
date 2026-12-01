@@ -100,7 +100,7 @@ def _panel(parent, title, subtitle=None):
     frame = ctk.CTkFrame(
         parent,
         fg_color=COLORS["panel"],
-        corner_radius=9,
+        corner_radius=5,
         border_width=1,
         border_color=COLORS["border_soft"],
     )
@@ -223,12 +223,12 @@ def build_console_ui(app, env):
     # Global command header
     top = ctk.CTkFrame(
         app.main_frame, height=58, fg_color=COLORS["top"],
-        corner_radius=9, border_width=1, border_color=COLORS["border"],
+        corner_radius=5, border_width=1, border_color=COLORS["border"],
     )
     top.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 8))
     top.grid_propagate(False)
 
-    logo = ctk.CTkFrame(top, width=40, height=40, fg_color=COLORS["cyan_dark"], corner_radius=8)
+    logo = ctk.CTkFrame(top, width=40, height=40, fg_color=COLORS["cyan_dark"], corner_radius=4)
     logo.pack(side="left", padx=(12, 10), pady=8)
     logo.pack_propagate(False)
     _label(logo, "V", 23, COLORS["cyan"], bold=True, mono=True).pack(expand=True)
@@ -244,7 +244,7 @@ def build_console_ui(app, env):
     # Left subsystem rail
     left = ctk.CTkFrame(
         app.main_frame, width=218, fg_color=COLORS["side"],
-        corner_radius=9, border_width=1, border_color=COLORS["border"],
+        corner_radius=5, border_width=1, border_color=COLORS["border"],
     )
     left.grid(row=1, column=0, sticky="ns", padx=(0, 8))
     left.grid_propagate(False)
@@ -290,7 +290,7 @@ def build_console_ui(app, env):
 
     work_head = ctk.CTkFrame(
         center, height=46, fg_color=COLORS["panel"],
-        corner_radius=8, border_width=1, border_color=COLORS["border"],
+        corner_radius=4, border_width=1, border_color=COLORS["border"],
     )
     work_head.grid(row=0, column=0, sticky="ew", pady=(0, 7))
     work_head.grid_propagate(False)
@@ -306,7 +306,7 @@ def build_console_ui(app, env):
     app.chat_container = ctk.CTkScrollableFrame(
         center,
         fg_color=COLORS["panel_deep"],
-        corner_radius=9,
+        corner_radius=5,
         border_width=1,
         border_color=COLORS["border_soft"],
     )
@@ -321,7 +321,7 @@ def build_console_ui(app, env):
     # Message composer
     app.input_frame = ctk.CTkFrame(
         center, height=58, fg_color=COLORS["panel"],
-        corner_radius=9, border_width=1, border_color=COLORS["border"],
+        corner_radius=5, border_width=1, border_color=COLORS["border"],
     )
     app.input_frame.grid(row=2, column=0, sticky="ew", pady=(0, 7))
     app.input_frame.grid_propagate(False)
@@ -333,7 +333,7 @@ def build_console_ui(app, env):
         border_color=COLORS["border"],
         text_color=COLORS["text"],
         placeholder_text_color=COLORS["dim"],
-        corner_radius=7,
+        corner_radius=4,
         font=ctk.CTkFont(family=FONT_UI, size=14),
     )
     app.entry.pack(side="left", fill="both", expand=True, padx=(9, 7), pady=8)
@@ -365,7 +365,7 @@ def build_console_ui(app, env):
     _label(console_head, "СТАТУС GUI  /  СОБЫТИЯ СЕССИИ", 9, COLORS["dim"], mono=True).pack(side="right", padx=3)
     app.console_panel = ctk.CTkFrame(
         center, height=112, fg_color=COLORS["panel_deep"],
-        corner_radius=8, border_width=1, border_color=COLORS["border"],
+        corner_radius=4, border_width=1, border_color=COLORS["border"],
     )
     app.console_panel.grid(row=4, column=0, sticky="ew", pady=(2, 6))
     app.console_panel.grid_propagate(False)
@@ -376,14 +376,14 @@ def build_console_ui(app, env):
         fg_color=COLORS["panel_deep"],
         text_color="#AEB8BF",
         border_width=0,
-        corner_radius=7,
+        corner_radius=4,
         font=ctk.CTkFont(family=FONT_MONO, size=10),
     )
     app.console_output.pack(fill="both", expand=True, padx=6, pady=5)
     app.console_output.configure(state="disabled")
     app.console_event = lambda message, source="SYS": _append_console_event(app, message, source)
-    app.console_event("Operator console initialized", "BOOT")
-    app.console_event("Session memory / volatile runtime ready", "MEM")
+    app.console_event("Инициализация операторской консоли", "BOOT")
+    app.console_event("Сессионная память / временное хранилище готово", "MEM")
     app._console_visible = True
 
     def toggle_console():
@@ -407,7 +407,7 @@ def build_console_ui(app, env):
     # Right-hand runtime inspector
     right = ctk.CTkFrame(
         app.main_frame, width=274, fg_color=COLORS["side"],
-        corner_radius=9, border_width=1, border_color=COLORS["border"],
+        corner_radius=5, border_width=1, border_color=COLORS["border"],
     )
     right.grid(row=1, column=2, sticky="ns", padx=(8, 0))
     right.grid_propagate(False)
@@ -463,7 +463,7 @@ def _settings_scroll(tab):
     body = ctk.CTkScrollableFrame(
         tab,
         fg_color=COLORS["panel_deep"],
-        corner_radius=8,
+        corner_radius=4,
         border_width=1,
         border_color=COLORS["border_soft"],
     )
@@ -494,7 +494,7 @@ def open_console_settings(app, env):
 
     shell = ctk.CTkFrame(
         app.settings_window, fg_color=COLORS["panel"],
-        corner_radius=10, border_width=1, border_color=COLORS["border"],
+        corner_radius=5, border_width=1, border_color=COLORS["border"],
     )
     shell.pack(fill="both", expand=True, padx=12, pady=12)
     header = ctk.CTkFrame(shell, fg_color="transparent")
@@ -510,7 +510,7 @@ def open_console_settings(app, env):
         segmented_button_unselected_color=COLORS["panel_deep"],
         segmented_button_unselected_hover_color=COLORS["button_hover"],
         text_color=COLORS["text"],
-        corner_radius=8,
+        corner_radius=4,
     )
     tabview.pack(fill="both", expand=True, padx=12, pady=10)
 
@@ -715,12 +715,12 @@ def open_console_settings(app, env):
     )
     app.theme_seg.set(gui.get("theme", "Тёмная") if gui.get("theme") in ("Светлая", "Тёмная", "Кастом") else "Тёмная")
     app.theme_seg.pack(fill="x", padx=12, pady=(8, 10))
-    app.custom_colors_frame = ctk.CTkFrame(theme_card, fg_color=COLORS["panel_deep"], corner_radius=7)
+    app.custom_colors_frame = ctk.CTkFrame(theme_card, fg_color=COLORS["panel_deep"], corner_radius=4)
     color_rows = [
-        ("custom_bg_bot", "Фон V", "#122820"),
-        ("custom_bg_user", "Фон пользователя", "#15283D"),
+        ("custom_bg_bot", "Фон V", "#202A25"),
+        ("custom_bg_user", "Фон пользователя", "#202A32"),
         ("custom_text_color", "Текст", "#E4EDF5"),
-        ("custom_accent", "Акцент", "#55D6D0"),
+        ("custom_accent", "Акцент", "#91A6B2"),
         ("custom_bg_chat", "Фон чата", "#0A131D"),
     ]
 
