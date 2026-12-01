@@ -31,6 +31,7 @@ from episode_consolidation import SessionEpisodeConsolidator
 from context_builder import ContextBuilder
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
+from nvidia_chat_compat import build_nvidia_chat_payload, extract_nvidia_chat_result
 from semantic_memory_preference import (
     load_semantic_memory_search_preference,
     save_semantic_memory_search_preference,
@@ -116,25 +117,7 @@ def call_groq(messages, options=None, timeout=120):
             time.sleep(max(1.0, wait))
         _request_timestamps.append(time.time())
 
-    payload = {
-        "model": NVIDIA_MODEL,
-        "messages": messages,
-        "stream": False,
-        "temperature": 1.0,
-        "max_tokens": 2048,          # дефолт большой — reasoning должен уместиться
-        "top_p": 0.95,
-        # Попытка выключить thinking для Nemotron. Если модель не поддерживает — просто игнорит.
-        "chat_template_kwargs": {"thinking": False, "enable_thinking": False},
-        "reasoning_effort": "none",
-    }
-    if options:
-        if "temperature" in options: payload["temperature"] = options["temperature"]
-        if "top_p" in options:       payload["top_p"] = options["top_p"]
-        if "num_predict" in options:
-            # Даём модели запас поверх num_predict, чтобы reasoning не сожрал весь бюджет
-            payload["max_tokens"] = max(512, options["num_predict"] + 512)
-        if "max_tokens" in options:
-            payload["max_tokens"] = options["max_tokens"]
+    payload = build_nvidia_chat_payload(NVIDIA_MODEL, messages, options)
 
     headers = {
         "Authorization": f"Bearer {NVIDIA_API_KEY}",
@@ -149,20 +132,24 @@ def call_groq(messages, options=None, timeout=120):
                 print(f"⚠️ 429, повтор через {wait}с ({attempt+1}/3)...")
                 time.sleep(wait)
                 continue
-            if resp.status_code == 400:
-                # Какая-то из наших «отключалок thinking» не поддерживается.
-                # Убираем их и пробуем ещё раз без них.
-                for k in ("chat_template_kwargs", "reasoning_effort"):
-                    payload.pop(k, None)
-                resp = requests.post(NVIDIA_URL, json=payload, headers=headers, timeout=timeout)
+            # Не удаляем reasoning_effort при 400: без него Nemotron возвращается
+            # к режиму reasoning по умолчанию и может съесть весь лимит ответа.
             resp.raise_for_status()
-            msg = resp.json()["choices"][0]["message"]
-            content = (msg.get("content") or "").strip()
-            reasoning = (msg.get("reasoning_content") or "").strip()
-            # Если content пуст — модель не додумала. НЕ отдаём reasoning как ответ.
+            content, reasoning, finish_reason, completion_tokens = extract_nvidia_chat_result(resp.json())
             if not content and reasoning:
-                print(f"⚠️ Модель сожгла все токены на reasoning ({len(reasoning)} символов), ответ пуст")
+                print(
+                    "⚠️ NVIDIA вернула reasoning без текста ответа: "
+                    f"finish_reason={finish_reason or 'unknown'}, "
+                    f"completion_tokens={completion_tokens if completion_tokens is not None else 'unknown'}, "
+                    f"reasoning_chars={len(reasoning)}."
+                )
                 return ""
+            if not content:
+                print(
+                    "⚠️ NVIDIA вернула пустой текст ответа: "
+                    f"finish_reason={finish_reason or 'unknown'}, "
+                    f"completion_tokens={completion_tokens if completion_tokens is not None else 'unknown'}."
+                )
             return content
         except Exception as e:
             print(f"❌ NVIDIA: {str(e)[:150]}")
