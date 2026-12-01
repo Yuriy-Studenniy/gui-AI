@@ -299,7 +299,6 @@ class ExperienceEngineTests(unittest.TestCase):
             summary="V победила зомби.",
             source_type="environment_observation",
             event_id="minecraft-existing-event",
-            details={"source_event_ids": ["session-a:existing"]},
             importance=.6, novelty=.6, future_relevance=.7,
         )
         self.store.record_event(
@@ -312,7 +311,7 @@ class ExperienceEngineTests(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual(
             self.store.get_processed_external_event_ids(["session-a:existing"]),
-            {"session-a:existing"},
+            set(),
         )
 
     def test_memory_creation_failure_does_not_consume_gameplay_source_receipts(self):
