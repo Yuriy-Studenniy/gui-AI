@@ -57,7 +57,11 @@ V может расширять личность за счёт собствен�
 
 Следующий ассоциативный срез добавил графовое расширение по точным source event links и ограниченное извлечение других эпизодов человека по найденному безымянному эпизоду. Это гипотеза по структуре сохранённого опыта, а не распознавание личности; ambiguous aliases останавливают person expansion, упоминание только non-person сущности (например игры) ему не мешает, observed_unconfirmed не используются как якоря. Проверка: commit `aa17b8898483e3cb91bad07564b0a9632a466567`, GitHub Actions #46667546402 и #46667546060 — оба успешны, 184 Python tests.
 
-Пока не реализованы semantic embeddings для синонимов/далёких перефразировок, гарантированная активация на каждом внешнем perception cycle и полный Windows runtime test. Поэтому следующий технический блок — настроить безопасный и явно конфигурируемый embedding provider/индекс, затем подключить остальные агрегированные perception paths и проверить работу на Windows. Действия по точному имени — лишь один частный случай общего механизма.
+Опциональный semantic/embedding retrieval теперь также добавлен: отдельный NIM-compatible provider, SQLite float32 vector cache, query/passage modes, bounded indexing и cosine ranking. Встроенный hosted default — NVIDIA Nemotron 3.5 Embed 1B (multilingual, evaluated by NVIDIA including Russian). Провайдер выключен без явного opt-in. При включении система передаёт текущий bounded query и новые curated memory passages настроенному провайдеру; это может содержать персональные данные и не является анонимизацией. Подробная конфигурация и границы передачи описаны в PERSONAL_EXPERIENCE_DESIGN.md §16.
+
+Проверка code commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`: GitHub Personal experience #46672827180 и Session Memory #46672827178 успешны, 201 Python tests. Тесты используют mock/fake provider, поэтому реальный NVIDIA endpoint и качество на базе V ещё не проверены.
+
+Следующий блок — оценка retrieval quality на репрезентативных примерах, Windows live test и подключение остальных агрегированных GUI/voice/perception paths. Действия по точному имени — лишь один частный случай общего механизма.
 
 ## 4. Не смешивать события, воспоминания и приобретённые убеждения
 

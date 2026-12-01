@@ -272,22 +272,27 @@ V способна самостоятельно выполнить ограни�
 ## Этап 6.9. Автоматическая ситуационная активация и ассоциативная память
 
 **Уже реализовано в \`feature/character-core\`:**
-- Situation Context: текущий запрос, недавние сообщения, activity/goals/objects/actions/tool results, дополнительные vision/web/Minecraft fragments и структурированные участники.
+- Situation Context: текущий запрос, недавние сообщения, activity/goals/objects/actions/tool results, vision/web/Minecraft fragments и структурированные участники.
 - Общий conversational Context Builder автоматически запускает MemoryActivation; отдельная команда модели «вспомни» не требуется.
-- Лексический retrieval с ограниченной нормализацией частых русских/английских словоформ; это не embedding search.
+- Лексический retrieval с ограниченной нормализацией частых русских/английских словоформ.
 - Безымянная ссылка на знакомого может связаться с найденным эпизодом, а возможный человек явно помечается как гипотеза.
-- Compact read-only World State автоматически включается в общий контекст. Он показывает только активные курируемые факты/сущности и задачи с явным lifecycle metadata; отсутствие SQLite остаётся нейтральным.
-- Ограниченный графовый ассоциативный проход: до четырёх seed-записей, sibling memories по тому же immutable source event, ограниченная история возможного участника эпизода без имени, максимум 12 дополнительных кандидатов.
-- Ambiguous aliases блокируют выдачу истории каждого кандидата и person expansion; обычное упоминание известной игры/проекта само по себе person expansion не блокирует; observed_unconfirmed не используется как подтверждённый человек.
-- MemoryActivation и World State остаются read-only. Массовое сохранение переписки, кадров, polling snapshots и тиков не включается.
+- Compact read-only World State автоматически включается в общий контекст.
+- Ограниченный graph association: sibling memories по source event и до 12 связанных кандидатов из четырёх seed-записей; ambiguous aliases блокируют person expansion.
+- Опциональный semantic retrieval через NIM-compatible embeddings; SQLite vector index, model/version key, query cache, bounded batches и cosine ranking.
+- При semantic retrieval используется max(lexical, semantic), а не сумма: сильное прямое совпадение не раздувается повторно.
+- Bare alias не вызывает embedding query. Семантические кандидаты проходят те же identity/status/type guards.
+- Без explicit opt-in внешних embedding-вызовов нет. При включении сохраняется только производный vector cache; curated memories/events/relationships/identity не изменяются.
+- Никакого массового сохранения переписки, кадров, polling snapshots и тиков.
 
-**Проверка кода:** Personal experience memory tests [#46667546402](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546402) и Session Memory Core [#46667546060](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546060), commit \`aa17b8898483e3cb91bad07564b0a9632a466567\): оба workflow successful; \`py_compile\`, Node syntax checks, Minecraft journal tests и **184 Python tests** прошли.
+**Конфигурация embedding:** hosted NVIDIA default \`nvidia/nemotron-3.5-embed-1b\`, endpoint \`https://integrate.api.nvidia.com/v1\`; required environment opt-in: \`V_MEMORY_EMBEDDINGS_ENABLED=1\` + \`V_MEMORY_EMBEDDINGS_API_KEY\`. Local NIM-compatible endpoint допускается через \`V_MEMORY_EMBEDDINGS_BASE_URL\`. Hosted requests требуют HTTPS. При включении текущие bounded situation queries и новые curated memory passages передаются embedding provider; это может включать персональные сведения и не означает полной анонимизации. Не включать hosted use без осознанного согласия. Подробности в \`docs/PERSONAL_EXPERIENCE_DESIGN.md\` §16.
+
+**Проверка кода:** commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`; Personal experience [#46672827180](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827180) и Session Memory [#46672827178](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827178) successful; **201 Python tests** в каждом, \`py_compile\`, Node syntax и Minecraft journal tests прошли. Тесты используют fake embedding provider; NVIDIA network endpoint не вызывался.
 
 **Остаётся в этапе 6.9:**
-- настоящий semantic/embedding retrieval для синонимов и далёких перефразировок;
-- безопасная конфигурация embedding provider и persistent vector index; пока в репозитории NVIDIA API key остаётся placeholder \`нет\`, внешние embedding-вызовы не включены;
-- активация во всех подходящих не-conversational perception paths через агрегированные ситуации, а не каждый тик/кадр/poll;
-- Windows live test общего контекста, Minecraft и restart retrieval.
+- оценить recall/precision и калибровать cosine threshold/semantic score на репрезентативных реальных V воспоминаниях;
+- Windows live test с существующей SQLite-базой, проверка restart retrieval, задержки и поведения при недоступном endpoint;
+- подключить остальные подходящие GUI/voice/perception paths через агрегированные ситуации;
+- углублённое разрешение противоречий и неоднозначных воспоминаний при высокой значимости.
 
 После этого — Acquired Character Profile:
 - структурированные claims о знаниях, убеждениях/мнениях, интересах, предпочтениях, навыках и привычках;
@@ -297,4 +302,4 @@ V способна самостоятельно выполнить ограни�
 - подмешивание релевантных приобретённых данных в общий Context Builder;
 - тесты на сохранность фундамента, идемпотентность, противоречия, restart persistence и исключение test/roleplay/hypothetical/quoted inputs.
 
-Первый кодовый срез должен быть изолированным и backward-compatible. До Windows live-test не заявлять полноценное межсессионное развитие V.
+До Windows live-test не заявлять полноценное межсессионное развитие V.

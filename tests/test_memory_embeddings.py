@@ -179,5 +179,15 @@ class MemoryEmbeddingTests(unittest.TestCase):
 
 
 
+    def test_remote_http_embedding_endpoint_is_rejected(self):
+        settings = EmbeddingSettings.from_environment({
+            "V_MEMORY_EMBEDDINGS_ENABLED": "1",
+            "V_MEMORY_EMBEDDINGS_BASE_URL": "http://embedding.example/v1",
+            "V_MEMORY_EMBEDDINGS_API_KEY": "test-key",
+        })
+        self.assertIsNone(settings)
+
+
+
 if __name__ == "__main__":
     unittest.main()

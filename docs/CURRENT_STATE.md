@@ -466,7 +466,7 @@ PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confi
 **Не проверено вживую:** запись/rename `minecraft_experience_events.json` на Windows; запуск `mc_bot.js` в целевой версии Mineflayer/Minecraft; фактическое событие смерти, успешный крафт, завершение добычи и победа над мобом; доставка до Python/SQLite и повтор после перезапуска. Это следующий необходимый gate — Windows/Minecraft live test. `main` по-прежнему не менялся.
 
 
-## 28. Automatic situation-driven memory activation — first structured code slice
+## 28. Automatic situation-driven memory activation — first structured code slice (historical snapshot; superseded by §§29–31)
 
 **Branch:** feature/character-core  
 **Automated verification:** GitHub Actions Personal experience memory tests run [#243 / 46654488860](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46654488860), commit `0772a87e8eca061c31e695a8169793ee9c44a2c2`: `py_compile` passed including `memory_text.py`; both Node syntax checks passed; Minecraft journal tests **6 passed**; Python `unittest discover` **172 passed**. The separate Session Memory Core run [#95 / 46654098305](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46654098305) completed successfully on the same code slice at commit `0910a0ddfe034f004b068d9234eb80ef3c4dc2ba`.
@@ -520,8 +520,8 @@ At the next implementation slice, bounded event/person graph association was add
 
 ## 30. Bounded associative retrieval over events and people
 
-**Branch:** \`feature/character-core\`  
-**Code commit:** [\`6e64439\`](https://github.com/Yuriy-Studenniy/gui-AI/commit/aa17b8898483e3cb91bad07564b0a9632a466567)
+**Branch:** `feature/character-core\`  
+**Code commit:** [\`aa17b88\`](https://github.com/Yuriy-Studenniy/gui-AI/commit/aa17b8898483e3cb91bad07564b0a9632a466567)
 
 \`memory_activation.py\` now performs a bounded two-pass selection:
 
@@ -538,3 +538,36 @@ At the next implementation slice, bounded event/person graph association was add
 **Automated verification:** Personal experience memory tests [#46667546402](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546402) and Session Memory Core [#46667546060](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546060), commit \`aa17b8898483e3cb91bad07564b0a9632a466567\`: both successful; Python \`py_compile\`, Node syntax checks, Minecraft journal tests and **184 Python unit tests** passed.
 
 **Not verified:** live Windows application behaviour and end-to-end retrieval from the user's existing Personal Memory SQLite database. No embedding requests were made. The repository still has the NVIDIA API key placeholder \`нет\`; no automatic external embedding call is enabled.
+
+
+## 31. Opt-in multilingual semantic embeddings
+
+**Branch:** \`feature/character-core\`  
+**Code commit:** [\`999964b\`](https://github.com/Yuriy-Studenniy/gui-AI/commit/999964b1439e35e59ec7b76105faae1291c4c2eb)
+
+### Implementation
+
+- \`memory_embeddings.py\` provides \`NvidiaNimEmbeddingProvider\`, environment-gated \`EmbeddingSettings\` and \`MemoryEmbeddingService\`.
+- Default model: \`nvidia/nemotron-3.5-embed-1b\`; default hosted base URL: \`https://integrate.api.nvidia.com/v1\`. The client sends \`POST /v1/embeddings\`, with \`input_type=query\` for current situation and \`input_type=passage\` for indexed memory text.
+- \`personal_memory_store.py\` creates a non-destructive \`personal_memory_embeddings\` table in existing databases. Embeddings are stored as float32 BLOB plus model ID, dimension and SHA-256 text hash; no new Python dependency was added (the app already uses \`requests\`).
+- At most 8 missing active/tentative/contested memory passages are embedded per activation. Search scans at most 500 indexed vectors. Query cache is process-local and bounded to 32 entries.
+- Similarity floor is cosine 0.35; semantic relevance contributes at most 0.44 and is combined with lexical relevance by taking the stronger signal, not summing both.
+- Query embeddings are skipped for bare alias/empty token queries. All semantic candidates still pass through existing memory type/status/ambiguous identity filters.
+- On provider failure, query and passage indexing use a 60-second cooldown. The ordinary lexical and graph association retrieval continues.
+- All runtime initialization paths use the same environment-gated activation factory.
+
+### Explicit opt-in and data boundary
+
+No network embedding calls happen by default. Hosted use requires both \`V_MEMORY_EMBEDDINGS_ENABLED=1\` and \`V_MEMORY_EMBEDDINGS_API_KEY\`. Optional settings: \`V_MEMORY_EMBEDDINGS_BASE_URL\`, \`V_MEMORY_EMBEDDINGS_MODEL\`, \`V_MEMORY_EMBEDDINGS_TIMEOUT\`. Hosted endpoint requests require HTTPS and a dedicated key; a localhost NIM-compatible service may use HTTP without a key.
+
+When enabled, the current bounded situation query and unindexed curated memory passages (title/summary/content/tags) are sent to the configured endpoint. This is not full anonymisation and may include personal data. The NVIDIA API key placeholder in \`portable_v5_nvidia.py\` was not changed; the embedding path uses its own explicit environment variable. No real API key is stored in this repository.
+
+The SQLite write is a derivative vector cache only. It does not create or alter personal memories, experience events, entity aliases, relationships, identity or Seed Identity. The user must explicitly opt in before any stored memory content is sent to a hosted provider.
+
+### Verification
+
+Personal experience workflow [#46672827180](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827180) and Session Memory workflow [#46672827178](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827178), code commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`: both successful; Python **201 tests**, compile, Node syntax and Minecraft journal tests passed.
+
+Tests use fake embedding providers; no external embedding API call was made. Not yet verified: real NVIDIA endpoint, retrieval quality over the user's actual memory corpus, Windows runtime, latency/cost under a long interactive session, or all external perception adapters. Current similarity threshold/weights are initial heuristics and require evaluation on representative V data.
+
+Remaining in stage 6.9: Windows live test, representative retrieval-quality evaluation, and activation via the remaining aggregated GUI/voice/perception adapters. Acquired Character Profile stays a later stage; Seed Identity is unchanged.

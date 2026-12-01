@@ -121,7 +121,7 @@ MemoryActivation запускается с описанием текущей с�
 
 После первого ранжирования выполняется ограниченное ассоциативное расширение: выбираются до четырёх сильных seed-воспоминаний; по их исходным event ID извлекаются соседние курируемые записи того же события. Если запрос описывает человека без имени, нет неоднозначных псевдонимов и человек не является observed_unconfirmed, система может дополнительно взять ограниченную историю сущности из подходящего эпизода. Всего добавляется не более 12 ассоциативных кандидатов. Их score ниже прямого совпадения, а причина связи явно выводится в диагностике.
 
-Это структурный графовый retrieval по provenance/entity links, а не семантический поиск: он помогает пройти от релевантного эпизода к связанным записям, но сам по себе не понимает синонимы и далёкие смысловые перефразировки. Embedding retrieval остаётся отдельной будущей задачей.
+Это структурный графовый retrieval по provenance/entity links. Он помогает пройти от релевантного эпизода к связанным записям, но сам по себе не понимает синонимы и далёкие смысловые перефразировки. Отдельный опциональный embedding retrieval добавлен в §16.
 
 ## 5. Как память попадает в мышление V
 
@@ -158,19 +158,19 @@ MemoryActivation ищет кандидатов по каждому ограни�
 
 ## 7. Что ещё не реализовано
 
-Ситуационная активация, read-only World State и первый ограниченный графовый ассоциативный проход реализованы в feature/character-core. Последняя проверка этого среза: Personal experience memory tests [#46667546402](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546402) и Session Memory Core [#46667546060](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46667546060), commit \`aa17b8898483e3cb91bad07564b0a9632a466567\`: оба workflow успешны; \`py_compile\`, Node syntax checks, journal tests и **184 Python tests** прошли. Windows runtime для этого среза ещё не выполнялся.
+Ситуационная активация, read-only World State, graph association и опциональный semantic retrieval реализованы в feature/character-core. Последний кодовый срез: commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`; Personal experience [#46672827180](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827180) и Session Memory [#46672827178](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827178) успешны, **201 Python tests** в каждом workflow. Windows runtime и качество реального retrieval на пользовательской базе ещё не подтверждены.
 
 Остаются отдельные задачи:
 
-- end-to-end Windows проверка: событие -> reviewer -> запись event/memory/relationship -> external receipt -> повторная доставка без дублей -> retrieval после перезапуска;
+- end-to-end Windows проверка: событие -> reviewer -> curated memory/relationship -> external receipt -> повторная доставка без дублей -> retrieval после перезапуска;
 - подтверждение вживую сценария, в котором V выбирает create_memory=true и создаёт curated memory; пользовательский лог event_recorded; memory=no подтверждает только первичную запись события;
-- semantic/embedding retrieval по синонимам, перефразировкам и смысловым описаниям, которые не имеют общих лексических токенов;
-- подключение каждого подходящего внешнего perception cycle (GUI, voice и дополнительные среды) через агрегированные ситуации, а не через каждый кадр, тик, polling snapshot или сообщение;
+- калибровка semantic threshold/weights на репрезентативной выборке реальных V-воспоминаний и проверка false positives/recall;
+- активация во всех подходящих внешних perception cycles (GUI, voice и дополнительные среды) через агрегированные ситуации, а не каждый кадр, тик, polling snapshot или сообщение;
 - глубокое сопоставление противоречивых/неоднозначных воспоминаний при высокой значимости, с явной проверкой источника и идентичности;
 - развитие явного жизненного цикла задач в World State только при наличии структурированной provenance-backed схемы;
 - отдельный Acquired Character Profile: долговременные знания, мнения/убеждения, интересы, предпочтения, навыки и привычки V с provenance, confidence, статусами и историей изменений; reviewer -> acquired-profile updates и последующая автоматическая активация этих записей.
 
-Embedding provider пока не настроен: в репозитории NVIDIA API-key оставлен placeholder \`нет\`. Поэтому текущий код не делает внешних embedding-вызовов и продолжает работать автономно через lexical + graph association. Не менять ключ и не включать передачу личных текстов во внешний embedding API без отдельной конфигурации.
+Semantic embeddings включены только явной конфигурацией. По умолчанию сетевых embedding-запросов нет. При включении запрос ситуации и тексты ещё не проиндексированных курируемых воспоминаний отправляются настроенному embedding provider; это не анонимизация, и содержимое может включать персональные данные. Подробности, переменные окружения, локальный вариант и поведение fallback приведены в §16. Не включать hosted provider без осознанного согласия на такую передачу.
 
 Неизменяемый фундамент личности не является частью этого механизма и не может обновляться через ExperienceReviewer. Автоматическая запись всей переписки и тестового мусора не включается.
 
@@ -283,3 +283,42 @@ Minecraft bridge использует отдельный `MinecraftExperienceJou
 Проверки включают sibling memory из того же source event, восстановление других эпизодов человека по описанию без имени, блокировку расширения при неоднозначном псевдониме и корректное поведение при одновременном упоминании известной игры. Расширение read-only: оно не создаёт/не меняет events, memories, aliases, relationship dimensions или identity.
 
 Это ещё не semantic embeddings. Графовая ассоциация использует уже сохранённые provenance/entity links и не обещает найти синоним без общего исходного эпизода или другого структурного ребра.
+
+
+## 16. Опциональный semantic/embedding retrieval
+
+В \`memory_embeddings.py\` добавлен отдельный provider и SQLite-backed vector index. Текущий hosted default — NVIDIA Nemotron 3.5 Embed 1B (\`nvidia/nemotron-3.5-embed-1b\`): NVIDIA указывает 34 языка текстового retrieval, включая русский; API принимает \`POST /v1/embeddings\`. Для индексации passages используется \`input_type=passage\`, для текущего запроса — \`input_type=query\`. Это соответствует рекомендациям NVIDIA по query/passage режимам. См. [официальную карточку модели](https://build.nvidia.com/nvidia/nemotron-3_5-embed-1b/modelcard) и [API examples](https://docs.nvidia.com/nim/nemo-retriever/embedding/latest/use-the-api-openai.html).
+
+### Конфигурация и приватность
+
+Embedding provider полностью выключен по умолчанию. Hosted endpoint не включится только от наличия API key: необходимы обе переменные:
+
+\`\`\`powershell
+$env:V_MEMORY_EMBEDDINGS_ENABLED = "1"
+$env:V_MEMORY_EMBEDDINGS_API_KEY = "<твой NVIDIA API key>"
+\`\`\`
+
+Не сохранять настоящий ключ в Git или в исходниках. Для постоянной настройки Windows можно использовать пользовательские Environment Variables и перезапустить приложение.
+
+Необязательные переменные:
+- \`V_MEMORY_EMBEDDINGS_BASE_URL\` — по умолчанию \`https://integrate.api.nvidia.com/v1\`; для локального NIM-compatible сервера можно указать, например, \`http://localhost:8000/v1\`.
+- \`V_MEMORY_EMBEDDINGS_MODEL\` — по умолчанию \`nvidia/nemotron-3.5-embed-1b\`.
+- \`V_MEMORY_EMBEDDINGS_TIMEOUT\` — сетевой timeout в секундах, по умолчанию 8.
+
+Удалённый endpoint разрешён только по HTTPS и требует отдельный \`V_MEMORY_EMBEDDINGS_API_KEY\`; незашифрованный удалённый HTTP блокируется. Для localhost разрешён HTTP и пустой ключ.
+
+**Что уходит провайдеру при явном включении:** текущий ограниченный текст ситуации как query, а также title/summary/content/tags курируемых активных, tentative и contested memories, для которых ещё нет вектора данной модели. До восьми новых passages индексируются одним batch за одну активацию. Это содержимое может включать личные сведения; известные alias tokens исключаются из поискового текста, но система не гарантирует полную анонимизацию. До opt-in никаких таких запросов нет. Hosted NVIDIA API Catalog работает по условиям trial/hosted service; перед включением следует самостоятельно проверить текущие условия сервиса и подходящую политику хранения данных.
+
+### Индекс, поиск и fallback
+
+- Derivative vectors хранятся в таблице \`personal_memory_embeddings\` в той же Personal Memory SQLite базе. Ключ включает memory ID + model ID; сохраняется hash текста, размерность и float32 vector BLOB.
+- Контент курируемой памяти не переписывается; вектор — производный индекс, который можно пересоздать другой моделью.
+- Индексируются не более 8 отсутствующих memories за одну активацию; поиск ограничен 500 vector records. Query vectors кэшируются в памяти процесса (до 32 точных запросов).
+- Embedding-вектор нормализуется; кандидат допускается при cosine similarity не ниже 0.35. Вклад semantic score ограничен 0.44 и объединяется через \`max(lexical, semantic)\`, а не складывается с lexical score. Остальные факторы и status multipliers сохраняются.
+- Bare alias/имя без содержательного контекста не вызывает query embedding. Semantic candidates проходят те же status/type/ambiguous-identity guards, что и lexical candidates; совпадение ника не раскрывает историю неоднозначных участников.
+- При отказе провайдера query-запросы и index batches получают минутный cooldown; приложение продолжает lexical + graph retrieval. Сетевой сбой не должен ломать обычный диалог.
+- Без конфигурации provider отсутствует, поэтому нет сетевой задержки и нет производной записи в vector table. При включении сама индексация пишет только vector cache; она не создаёт experience events, memories, aliases, relationship updates или identity claims.
+
+### Что проверено
+
+GitHub Actions на commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`: Personal experience [#46672827180](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827180) и Session Memory [#46672827178](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46672827178) успешны; \`py_compile\`, Node syntax, Minecraft journal **6/6**, Python \`unittest discover\` **201/201**. Тесты используют fake provider и не обращаются к NVIDIA. Живой NVIDIA endpoint, точность embedding-модели на реальной базе V и Windows runtime ещё не тестировались.
