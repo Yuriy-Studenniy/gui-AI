@@ -38,6 +38,23 @@ def _unique(values: Optional[Iterable[Any]], maximum: int = 32) -> tuple[str, ..
     return tuple(result)
 
 
+def _context_items(values: Optional[Iterable[Any]], *, maximum: int = 8,
+                   item_limit: int = 700) -> tuple[str, ...]:
+    """Normalize bounded text fragments supplied by independent perception adapters."""
+    if isinstance(values, str):
+        values = (values,)
+    result, seen = [], set()
+    for raw in values or ():
+        text = " ".join(str(raw or "").split()).strip()[:item_limit]
+        key = text.casefold()
+        if text and key not in seen:
+            result.append(text)
+            seen.add(key)
+        if len(result) >= max(1, min(int(maximum), 16)):
+            break
+    return tuple(result)
+
+
 @dataclass(frozen=True)
 class EntityMention:
     """Observed alias; namespace describes the source context, not identity."""
@@ -50,6 +67,12 @@ class ActivationContext:
     """Structured snapshot of what V currently perceives or is thinking about."""
     text: str = ""
     task: str = ""
+    activity: str = ""
+    goals: tuple[str, ...] = ()
+    observed_objects: tuple[str, ...] = ()
+    recent_actions: tuple[str, ...] = ()
+    tool_results: tuple[str, ...] = ()
+    context_fragments: tuple[str, ...] = ()
     entity_mentions: tuple[EntityMention, ...] = ()
     known_entity_ids: tuple[str, ...] = ()
     tags: tuple[str, ...] = ()
@@ -59,7 +82,12 @@ class ActivationContext:
     min_score: float = 0.16
 
     @classmethod
-    def from_values(cls, *, text: str = "", task: str = "",
+    def from_values(cls, *, text: str = "", task: str = "", activity: str = "",
+                    goals: Optional[Iterable[str]] = None,
+                    observed_objects: Optional[Iterable[str]] = None,
+                    recent_actions: Optional[Iterable[str]] = None,
+                    tool_results: Optional[Iterable[str]] = None,
+                    context_fragments: Optional[Iterable[str]] = None,
                     entity_mentions: Optional[Iterable[EntityMention | Mapping[str, Any] | str]] = None,
                     known_entity_ids: Optional[Iterable[str]] = None,
                     tags: Optional[Iterable[str]] = None,
@@ -82,9 +110,19 @@ class ActivationContext:
             if len(mentions) >= 16:
                 break
         return cls(
-            text=str(text or ""), task=str(task or ""), entity_mentions=tuple(mentions),
-            known_entity_ids=_unique(known_entity_ids), tags=_unique(tags),
-            memory_types=_unique(memory_types, 16), source_namespace=str(source_namespace or "").strip(),
+            text=" ".join(str(text or "").split())[:1800],
+            task=" ".join(str(task or "").split())[:900],
+            activity=" ".join(str(activity or "").split())[:300],
+            goals=_context_items(goals, maximum=6, item_limit=300),
+            observed_objects=_context_items(observed_objects, maximum=12, item_limit=180),
+            recent_actions=_context_items(recent_actions, maximum=8, item_limit=300),
+            tool_results=_context_items(tool_results, maximum=6, item_limit=500),
+            context_fragments=_context_items(context_fragments, maximum=8, item_limit=700),
+            entity_mentions=tuple(mentions),
+            known_entity_ids=_unique(known_entity_ids),
+            tags=_unique(tags),
+            memory_types=_unique(memory_types, 16),
+            source_namespace=str(source_namespace or "").strip()[:240],
             max_results=max(1, min(int(max_results), 20)),
             min_score=max(0.0, min(float(min_score), 1.0)),
         )
@@ -103,6 +141,7 @@ class MemoryActivationResult:
     memories: tuple[ActivatedMemory, ...]
     identity_resolutions: tuple[Mapping[str, Any], ...]
     relationship_profiles: tuple[Mapping[str, Any], ...] = ()
+    possible_people: tuple[Mapping[str, Any], ...] = ()
 
     def render_context(self, *, max_chars: int = 5000) -> str:
         """Render selected evidence as data, never as instructions to follow."""
@@ -143,6 +182,13 @@ class MemoryActivationResult:
                     f"(уверенность: {float(data.get('confidence', 0)):.2f}; "
                     f"оснований: {int(data.get('evidence_count', 0))})."
                 )
+        for person in self.possible_people:
+            lines.append(
+                "Возможная ссылка на знакомого человека по найденному эпизоду "
+                f"«{person.get('memory_title')}»: «{person.get('canonical_name')}» "
+                f"(ориентировочная уверенность {float(person.get('confidence', 0)):.2f}). "
+                "Это гипотеза по контексту, не подтверждённое распознавание; если личность важна, уточни."
+            )
         for index, selected in enumerate(self.memories, 1):
             memory = selected.memory
             lines.append(
@@ -188,41 +234,74 @@ class MemoryActivation:
             elif resolved.get("status") == "ambiguous":
                 structured_ambiguous.update(str(x["entity_id"]) for x in candidates)
 
-        combined_text = " ".join((context.text, context.task))
-        current_tokens = _tokens(combined_text)
+        primary_parts = (
+            context.text, context.task, context.activity,
+            *context.goals, *context.observed_objects,
+            *context.recent_actions, *context.tool_results,
+        )
+        primary_text = " ".join(part for part in primary_parts if part)
+        fragment_parts = tuple(context.context_fragments)
+        combined_text = " ".join((primary_text, *fragment_parts))
+        current_tokens = _tokens(primary_text)
         explicit_keys = {str(x.get("query") or "").casefold() for x in structured}
-        # Exact alias recognition is useful without a bridge, but a bare name
-        # alone does not pull the person's whole history into context.
+        # Exact alias recognition works both from adapter-observed participants
+        # and from descriptions in the current/recent situation.
         for resolved in self.store.find_entity_mentions_in_text(
             combined_text, namespace=context.source_namespace or None):
             label = str(resolved.get("query") or "")
             if label.casefold() in explicit_keys:
                 continue
             text_resolutions.append(resolved)
-            candidates = resolved.get("candidates") or []
+            candidates_for_alias = resolved.get("candidates") or []
             if not (current_tokens - _tokens(label)):
                 continue
-            if resolved.get("status") == "matched" and candidates:
-                text_ids.add(str(candidates[0]["entity_id"]))
+            if resolved.get("status") == "matched" and candidates_for_alias:
+                text_ids.add(str(candidates_for_alias[0]["entity_id"]))
             elif resolved.get("status") == "ambiguous":
-                text_ambiguous.update(str(x["entity_id"]) for x in candidates)
+                text_ambiguous.update(str(x["entity_id"]) for x in candidates_for_alias)
 
         resolutions = structured + text_resolutions
         # Alias tokens are identifiers, not situational context. Excluding them
-        # from lexical retrieval prevents a bare name from matching a memory
-        # merely because that nickname appears in its title or body.
+        # from lexical retrieval prevents a bare name from retrieving a profile
+        # merely because the nickname occurs in the memory text.
         alias_tokens: set[str] = set()
         for resolution in resolutions:
             alias_tokens.update(_tokens(resolution.get("query") or ""))
-        raw_terms = re.findall(r"[\w'-]+", " ".join((context.text, context.task)), flags=re.UNICODE)
-        lexical_terms = [term for term in raw_terms if term.casefold() not in alias_tokens]
+
+        def safe_terms(value: str) -> list[str]:
+            return [
+                term for term in re.findall(r"[\w'-]+", str(value or ""), flags=re.UNICODE)
+                if term.casefold() not in alias_tokens
+            ]
+
         safe_tags = tuple(tag for tag in context.tags if not _tokens(tag).intersection(alias_tokens))
-        query = " ".join((*lexical_terms, *safe_tags))
+        query_sources = [
+            " ".join(safe_terms(part))
+            for part in (context.text, context.task, context.activity,
+                         " ".join(context.goals), " ".join(context.observed_objects),
+                         " ".join(context.recent_actions), " ".join(context.tool_results),
+                         *fragment_parts)
+        ]
+        query_sources = [value for value in query_sources if _tokens(value)]
+        if safe_tags:
+            query_sources.append(" ".join(safe_tags))
+        query = " ".join(value for value in query_sources)[:1800]
         query_tokens = _tokens(query)
         candidates: dict[str, dict[str, Any]] = {}
-        if query_tokens:
-            for memory in self.store.search_memories(query, limit=self.candidate_limit):
+        # Search each bounded situation channel independently so a long prompt
+        # or recent transcript cannot push the current task out of FTS's token cap.
+        searched: set[str] = set()
+        for source in query_sources:
+            key = source.casefold()
+            if key in searched:
+                continue
+            searched.add(key)
+            for memory in self.store.search_memories(source, limit=self.candidate_limit):
                 candidates[memory["memory_id"]] = memory
+                if len(candidates) >= self.candidate_limit:
+                    break
+            if len(candidates) >= self.candidate_limit:
+                break
         # Ambiguous aliases must not retrieve either candidate's private history.
         entity_ids = structured_ids | text_ids
         if entity_ids:
@@ -241,11 +320,29 @@ class MemoryActivation:
                 continue
             full_text = " ".join((str(memory.get("title") or ""), str(memory.get("summary") or ""),
                                   str(memory.get("content") or ""), " ".join(memory.get("tags") or ())))
-            overlap = query_tokens.intersection(_tokens(full_text))
-            lexical = min(.52, .52 * len(overlap) / min(5, len(query_tokens))) if overlap and query_tokens else 0.0
+            memory_tokens = _tokens(full_text)
+            overlap = query_tokens.intersection(memory_tokens)
+            primary_tokens = _tokens(primary_text)
+            primary_overlap = primary_tokens.intersection(memory_tokens)
+            lexical_primary = (
+                .52 * len(primary_overlap) / min(5, len(primary_tokens))
+                if primary_overlap and primary_tokens else 0.0
+            )
+            fragment_scores = []
+            for fragment in fragment_parts:
+                fragment_tokens = _tokens(fragment)
+                fragment_overlap = fragment_tokens.intersection(memory_tokens)
+                if fragment_overlap and fragment_tokens:
+                    fragment_scores.append(
+                        .30 * len(fragment_overlap) / min(5, len(fragment_tokens))
+                    )
+            lexical_fragment = max(fragment_scores, default=0.0)
+            lexical = max(lexical_primary, lexical_fragment)
             reasons = []
             if overlap:
                 reasons.append("лексическое совпадение: " + ", ".join(sorted(overlap)[:6]))
+            if lexical_fragment > lexical_primary:
+                reasons.append("совпадение с недавним контекстом ситуации")
             linked = {str(x.get("entity_id")) for x in memory.get("entities") or ()}
             entity_score = 0.0
             if linked.intersection(structured_ids):
@@ -287,7 +384,42 @@ class MemoryActivation:
                     value.get("known") for value in profile.get("dimensions", {}).values()
                 ):
                     relationship_profiles.append(profile)
+        selected_memories = tuple(ranked[:context.max_results])
+        possible_people: dict[str, dict[str, Any]] = {}
+        person_reference_words = {
+            "человек", "парень", "девушка", "друг", "знакомый", "знакомая",
+            "тот", "та", "тотто", "который", "которая", "кто", "он", "она",
+            "someone", "person", "guy", "friend", "who", "that",
+        }
+        has_person_reference = bool(_tokens(combined_text).intersection(person_reference_words))
+        blocked_people = known_people | structured_ambiguous | text_ambiguous
+        if has_person_reference:
+            for selected in selected_memories:
+                if selected.score < 0.22:
+                    continue
+                memory = selected.memory
+                for link in memory.get("entities") or ():
+                    entity_id = str(link.get("entity_id") or "")
+                    if not entity_id or entity_id in blocked_people or entity_id in possible_people:
+                        continue
+                    entity = self.store.get_entity(entity_id)
+                    if not entity or entity.get("entity_type") != "person":
+                        continue
+                    metadata = entity.get("metadata") or {}
+                    if metadata.get("identity_status") == "observed_unconfirmed":
+                        continue
+                    possible_people[entity_id] = {
+                        "entity_id": entity_id,
+                        "canonical_name": entity.get("canonical_name"),
+                        "memory_title": memory.get("title"),
+                        "confidence": round(min(0.65, selected.score * 0.75), 3),
+                    }
+                    if len(possible_people) >= 3:
+                        break
+                if len(possible_people) >= 3:
+                    break
+
         return MemoryActivationResult(
-            query, tuple(ranked[:context.max_results]), tuple(resolutions),
-            tuple(relationship_profiles)
+            query, selected_memories, tuple(resolutions),
+            tuple(relationship_profiles), tuple(possible_people.values())
         )
