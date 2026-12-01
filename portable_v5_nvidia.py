@@ -5831,6 +5831,11 @@ class App(ctk.CTk):
         # === СТАТУС ===
         self.status_bar = ctk.CTkLabel(self.main_frame, text="✅ Готов", font=ctk.CTkFont(size=12), anchor="w")
         self.status_bar.pack(fill="x")
+        if gui_settings.get("semantic_memory_search", False):
+            if not str(NVIDIA_API_KEY or "").strip() or str(NVIDIA_API_KEY).strip().casefold() in {"нет", "none", "null", "your_api_key"}:
+                warning = "⚠️ Семантический поиск включён в настройках, но NVIDIA_API_KEY не задан."
+                self.status_bar.configure(text=warning)
+                print(warning)
         
         # Приветствие с учётом времени суток
         h = datetime.datetime.now().hour
