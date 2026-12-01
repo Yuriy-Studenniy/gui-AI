@@ -37,6 +37,7 @@ test('persists event IDs, sequence and replay cursor across journal restart', ()
     assert.deepEqual(replay.events.map(item => item.event_id), [
       eventA.event_id, eventB.event_id
     ])
+    assert.equal(replay.journal_id, journalId)
     assert.equal(replay.next_cursor, eventB.sequence)
 
     const eventC = restarted.record('player_death', {}, 'game-session-b')
