@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import json
 import threading
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional
+
+
+VALID_CONTEXT_FLAGS = frozenset({"test", "roleplay", "hypothetical", "quoted"})
 
 
 def build_episode_prompt(messages: List[Dict[str, Any]]) -> str:
@@ -38,21 +41,31 @@ def build_episode_prompt(messages: List[Dict[str, Any]]) -> str:
 без новой информации не требуют эпизода.
 
 Не придумывай факты, мотивы, эмоции, даты или действия. Различай слова пользователя,
-реплики V и подтверждённые результаты инструментов. Если что-то было лишь предположено,
-не записывай это как установленный факт. Сохраняй детали, которые могут понадобиться
-для продолжения разговора: ключевые факты, ход обсуждения, варианты, итоговые решения,
-причины только когда они явно названы, и незакрытые вопросы.
+реплики V и подтверждённые результаты инструментов. Факты о пользователе формулируй с явной
+атрибуцией: «пользователь сообщил…». Не превращай предложения, предположения или выводы V
+в факты о пользователе, если пользователь явно их не подтвердил. Если что-то было лишь
+предположено, не записывай это как установленный факт. Сохраняй детали, которые могут
+понадобиться для продолжения разговора: устойчивые сведения, важные события, решения,
+долгосрочные проекты, договорённости и незакрытые вопросы. Не считай единичный вопрос
+доказательством интереса или устойчивого предпочтения.
+
+Отдельно верни context_flags — массив из значений test, roleplay, hypothetical, quoted.
+Добавляй флаг только когда весь эпизод явно относится к соответствующему контексту:
+изолированная проверка/тест, ролевая игра, явно гипотетический сценарий или пересказ
+чужого/цитируемого материала. Не помечай обычный разговор о реальном тестировании
+программы как test. Если смешанный разговор содержит реальные сведения, оставь массив пустым.
 
 Верни только валидный JSON следующей формы:
 {{
   "include": true,
   "title": "Короткое название эпизода",
   "summary": "Связное резюме с важными деталями и решениями",
-  "tags": ["тема", "решение"]
+  "tags": ["тема", "решение"],
+  "context_flags": []
 }}
 
 Если эпизод не нужен, верни:
-{{"include": false, "title": "", "summary": "", "tags": []}}
+{{"include": false, "title": "", "summary": "", "tags": [], "context_flags": []}}
 
 Исходные сообщения:
 {source_json}
@@ -86,7 +99,7 @@ def parse_episode_response(raw: str) -> Optional[Dict[str, Any]]:
         return None
 
     if not value["include"]:
-        return {"include": False, "title": "", "summary": "", "tags": []}
+        return {"include": False, "title": "", "summary": "", "tags": [], "context_flags": []}
 
     title = str(value.get("title") or "").strip()
     summary = str(value.get("summary") or "").strip()
@@ -106,11 +119,21 @@ def parse_episode_response(raw: str) -> Optional[Dict[str, Any]]:
         if len(clean_tags) >= 6:
             break
 
+    raw_flags = value.get("context_flags") or []
+    if not isinstance(raw_flags, (list, tuple)):
+        return None
+    clean_flags = []
+    for flag in raw_flags:
+        normalized = str(flag or "").strip().casefold()
+        if normalized in VALID_CONTEXT_FLAGS and normalized not in clean_flags:
+            clean_flags.append(normalized)
+
     return {
         "include": True,
         "title": title,
         "summary": summary,
         "tags": clean_tags,
+        "context_flags": clean_flags,
     }
 
 
@@ -124,9 +147,11 @@ class SessionEpisodeConsolidator:
         *,
         min_messages: int = 12,
         max_messages: int = 20,
+        on_episode: Optional[Callable[[Mapping[str, Any]], None]] = None,
     ) -> None:
         self._memory = memory
         self._summarize = summarize
+        self._on_episode = on_episode
         self._min_messages = max(2, int(min_messages))
         self._max_messages = max(self._min_messages, min(int(max_messages), 100))
         self._lock = threading.RLock()
@@ -276,6 +301,7 @@ class SessionEpisodeConsolidator:
             if parsed is None:
                 raise ValueError("Ответ пустой или не прошёл проверку JSON/полей")
 
+            created_episode = None
             with self._lock:
                 if not self._is_current(batch):
                     print("[EPISODE] Результат отброшен: сессия уже изменилась.")
@@ -287,7 +313,7 @@ class SessionEpisodeConsolidator:
                         for item in messages
                         if item.get("message_uid")
                     ]
-                    self._memory.append_episode(
+                    created_episode = self._memory.append_episode(
                         parsed["title"],
                         parsed["summary"],
                         source_message_uids=source_uids,
@@ -300,6 +326,7 @@ class SessionEpisodeConsolidator:
                             f"{batch['first_id']}:{batch['last_id']}"
                         ),
                     )
+                    created_episode["context_flags"] = parsed["context_flags"]
                     print(
                         f"[EPISODE] СОЗДАН: «{parsed['title']}»; "
                         f"источников: {len(source_uids)}; "
@@ -313,7 +340,18 @@ class SessionEpisodeConsolidator:
 
                 self._last_processed_message_id = batch["last_id"]
                 self._running = False
-                return True
+
+            # Persistent learning is separate from session storage. The callback
+            # runs outside this lock so session reset/status operations stay responsive.
+            if created_episode is not None and self._on_episode is not None:
+                try:
+                    self._on_episode(dict(created_episode))
+                except Exception as capture_error:
+                    print(
+                        "[EXPERIENCE] Не удалось передать эпизод на проверку: "
+                        f"{type(capture_error).__name__}: {capture_error}"
+                    )
+            return True
         except Exception as error:
             print(f"[EPISODE] ОШИБКА: {error}")
             self._release_failed(batch)
