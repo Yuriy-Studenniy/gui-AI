@@ -97,6 +97,33 @@ class MemoryActivationTests(unittest.TestCase):
         result = self.activation.activate(ActivationContext.from_values(text="Shadow опять появился в лобби"))
         self.assertEqual(result.identity_resolutions[0]["status"], "ambiguous")
 
+    def test_ambiguous_alias_does_not_leak_candidate_memories_via_lexical_search(self):
+        self.store.add_entity_alias(self.alex["entity_id"], "Shadow")
+        alex_memory = self.store.create_memory(
+            "relationship", "Алексей помогал в лобби",
+            "Алексей помог V в предыдущей совместной игре.",
+            "Алексей помог V разобраться с задачей в игровом лобби.",
+            source_type="environment_observation", confidence=.95,
+            significance=.95, status="active",
+            entities=[self.alex["entity_id"]],
+        )
+        dima_memory = self.store.create_memory(
+            "relationship", "Дмитрий помогал в лобби",
+            "Дмитрий помог V в предыдущей совместной игре.",
+            "Дмитрий помог V разобраться с задачей в игровом лобби.",
+            source_type="environment_observation", confidence=.95,
+            significance=.95, status="active",
+            entities=[self.dima["entity_id"]],
+        )
+        result = self.activation.activate(ActivationContext.from_values(
+            text="Shadow снова помог в лобби"
+        ))
+        self.assertEqual(result.identity_resolutions[0]["status"], "ambiguous")
+        activated_ids = {item.memory["memory_id"] for item in result.memories}
+        self.assertNotIn(alex_memory["memory_id"], activated_ids)
+        self.assertNotIn(dima_memory["memory_id"], activated_ids)
+        self.assertEqual(result.relationship_profiles, ())
+
     def test_ambiguous_nickname_does_not_assume_one_identity(self):
         self.store.add_entity_alias(self.alex["entity_id"], "Shadow")
         result = self.activation.activate(ActivationContext.from_values(
