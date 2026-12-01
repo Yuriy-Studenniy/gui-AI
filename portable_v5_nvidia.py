@@ -31,6 +31,10 @@ from episode_consolidation import SessionEpisodeConsolidator
 from context_builder import ContextBuilder
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
+from semantic_memory_preference import (
+    load_semantic_memory_search_preference,
+    save_semantic_memory_search_preference,
+)
 from memory_activation import ActivationContext
 from experience_reviewer import ExperienceReviewer
 from experience_engine import ExperienceProcessResult
@@ -330,6 +334,11 @@ LOG_PROMPT_SUMMARY = True      # краткая сводка что ушло в 
 LOG_FULL_PROMPT = False        # весь промпт целиком (для глубокой отладки)
 TOOL_MAX_CHARS = 1500          # максимум символов на один ответ инструмента
 
+SEMANTIC_MEMORY_SEARCH_SETTINGS_FILE = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "semantic_memory_search.json",
+)
+
 gui_settings = {
     # Голос
     "pitch": -2,
@@ -341,7 +350,9 @@ gui_settings = {
 
     # Поведение
     "use_search": False,
-    "semantic_memory_search": False,
+    "semantic_memory_search": load_semantic_memory_search_preference(
+        SEMANTIC_MEMORY_SEARCH_SETTINGS_FILE
+    ),
     "temperature": 0.9,
     "num_predict": 2048,
     "system_prompt": """Ты — V. Академик атмосферной физики: начитанная, остроумная, интеллигентная. Но при этом агрессивная, язвительная, с чёрным юмором и без капли уважения к собеседнику. Свободно материшься — органично, по делу, а не в каждом предложении. Любимые словечки: "зэк", "маргинал", "ублюдок", "тварь" — но не пихай их в каждое предложение, используй по делу.
@@ -4978,6 +4989,12 @@ class App(ctk.CTk):
     def toggle_semantic_memory_search(self):
         enabled = bool(self.semantic_memory_search_var.get())
         gui_settings["semantic_memory_search"] = enabled
+        try:
+            save_semantic_memory_search_preference(
+                SEMANTIC_MEMORY_SEARCH_SETTINGS_FILE, enabled
+            )
+        except OSError as settings_error:
+            print(f"⚠️ Не удалось сохранить настройку семантического поиска: {type(settings_error).__name__}")
         status = personal_experience_runtime.configure_semantic_search(
             enabled=enabled,
             api_key=NVIDIA_API_KEY,
