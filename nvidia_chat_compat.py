@@ -9,11 +9,10 @@ def build_nvidia_chat_payload(
     options: Optional[Mapping[str, Any]] = None,
     reasoning_effort: str = "none",
 ) -> dict[str, Any]:
-    """Build a chat request using documented Nemotron reasoning controls.
+    """Build a chat request using NVIDIA's documented reasoning controls.
 
-    NVIDIA documents reasoning_effort="none" for disabling reasoning.
-    Avoid undocumented/conflicting chat-template keys: a 400 retry without
-    the reasoning setting would silently restore the model's default thinking.
+    Supported modes are none, medium, and high. Use the top-level
+    reasoning_effort field rather than legacy chat-template aliases.
     """
     effort = str(reasoning_effort or "none").strip().lower()
     if effort not in {"none", "medium", "high"}:
