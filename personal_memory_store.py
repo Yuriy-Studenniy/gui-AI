@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
+from memory_text import search_tokens
+
 ENTITY_TYPES = frozenset({"person", "game", "place", "project", "organization", "object", "other"})
 EVENT_SOURCES = frozenset({"user_report", "assistant_action", "environment_observation", "tool_result", "model_inference", "manual"})
 MEMORY_TYPES = frozenset({"episode", "knowledge", "skill", "preference", "relationship", "task", "observation", "reflection"})
@@ -666,7 +668,7 @@ class PersonalMemoryStore:
             return [self._memory_dict(row) for row in rows]
 
     def search_memories(self, query: str, *, limit: int = 80) -> list[dict[str, Any]]:
-        tokens = list(dict.fromkeys(t.casefold() for t in re.findall(r"[\w'-]+", str(query or "")) if len(t) > 1))[:16]
+        tokens = list(dict.fromkeys(search_tokens(query, minimum_length=2)))[:16]
         if not tokens:
             return []
         cap = max(1, min(int(limit), 300))
