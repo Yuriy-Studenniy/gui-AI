@@ -5771,6 +5771,9 @@ class App(ctk.CTk):
     
     def add_image_message(self, path: str, caption: str = ""):
         """Добавляет картинку в чат (справа, как сообщение пользователя)"""
+        if role in ("user", "bot") and hasattr(self, "console_event"):
+            self.console_event("USER MESSAGE RENDERED" if role == "user" else "V RESPONSE RENDERED", "CHAT")
+
         msg_frame = ctk.CTkFrame(self.chat_container, fg_color="transparent")
         msg_frame.pack(fill="x", pady=(5, 0), padx=5)
         
@@ -5851,106 +5854,8 @@ class App(ctk.CTk):
         stop_recording()
 
     def build_ui(self):
-        self.geometry("900x700")
-        self.title("🤖 Наелдин AI")
-        self.minsize(750, 550)
-        
-        # === ГЛАВНЫЙ ФРЕЙМ ===
-        self.main_frame = ctk.CTkFrame(self, corner_radius=0, fg_color="transparent")
-        self.main_frame.pack(fill="both", expand=True, padx=10, pady=10)
-        
-        # === ВЕРХНЯЯ ПАНЕЛЬ ===
-        top_bar = ctk.CTkFrame(self.main_frame, fg_color="transparent")
-        top_bar.pack(fill="x", pady=(0, 5))
-        
-        self.header = ctk.CTkLabel(top_bar, text="💬 Чат с V", font=ctk.CTkFont(size=18, weight="bold"))
-        self.header.pack(side="left")
-
-        self.avatar_btn = ctk.CTkButton(top_bar, text="👤 Аватар", width=80,
-                                        command=self.toggle_avatar)
-        self.avatar_btn.pack(side="right", padx=5)
-        self.subs_btn = ctk.CTkButton(top_bar, text="📝 Subs", width=70,
-                                      command=self.toggle_subtitles)
-        self.subs_btn.pack(side="right", padx=5)
-        self.obs_btn = ctk.CTkButton(top_bar, text="📺 OBS", width=70,
-                                     command=self.toggle_obs)
-        self.obs_btn.pack(side="right", padx=5)
-        self.mode_btn = ctk.CTkButton(top_bar, text="🎙️ PTT", width=80,
-                                      command=self.toggle_vad)
-        self.mode_btn.pack(side="right", padx=5)
-        
-        self.stop_btn = ctk.CTkButton(top_bar, text="⏹️ Стоп", width=80,
-                                      fg_color="#D32F2F", hover_color="#B71C1C",
-                                      command=stop_playback)
-        self.stop_btn.pack(side="right", padx=5)
-        
-        self.settings_btn = ctk.CTkButton(top_bar, text="⚙️ Настройки", width=120,
-                                          command=self.open_settings)
-        self.settings_btn.pack(side="right", padx=5)
-        self.discord_btn = ctk.CTkButton(top_bar, text="📡 Discord", width=90,
-                                        fg_color="#5C6BC0", hover_color="#3F51B5",
-                                        command=self.open_discord_window)
-        self.discord_btn.pack(side="right", padx=5)
-        
-        self.mc_btn = ctk.CTkButton(top_bar, text="⛏️ MC", width=70,
-                                    fg_color="#795548", hover_color="#5D4037",
-                                    command=self.toggle_mc)
-        self.mc_btn.pack(side="right", padx=5)
-        
-        # === ЧАТ ===
-        self.chat_container = ctk.CTkScrollableFrame(self.main_frame, fg_color="transparent")
-        self.chat_container.pack(fill="both", expand=True, pady=(0, 10))
-        
-        self._chat_labels = []
-        self._chat_bubbles = []
-        
-        # Нижняя панель
-        self.input_frame = ctk.CTkFrame(self.main_frame, height=50)
-        self.input_frame.pack(fill="x", pady=(0,5))
-        self.input_frame.pack_propagate(False)
-        
-        self.entry = ctk.CTkEntry(self.input_frame, placeholder_text="Напишите сообщение...", font=ctk.CTkFont(size=14))
-        self.entry.pack(side="left", fill="both", expand=True, padx=(5,5), pady=5)
-        
-        self.entry.bind('<Control-v>', self.paste_from_clipboard)
-        self.entry.bind('<Control-V>', self.paste_from_clipboard)
-        self.entry.bind('<Button-3>', self.show_context_menu)
-
-        self.entry.bind("<Return>", self.on_enter)
-        
-        self.file_btn = ctk.CTkButton(self.input_frame, text="📁", width=36, height=36, corner_radius=18,
-                                     font=ctk.CTkFont(size=16), fg_color="#388E3C", hover_color="#1B5E20",
-                                     command=self.on_load_image)
-        self.file_btn.pack(side="right", padx=(0,5), pady=7)
-        
-        self.mic_btn = ctk.CTkButton(self.input_frame, text="🎤", width=36, height=36, corner_radius=18,
-                                    font=ctk.CTkFont(size=16), fg_color="#D32F2F", hover_color="#B71C1C")
-        self.mic_btn.pack(side="right", padx=(0,5), pady=7)
-        self.mic_btn.bind("<ButtonPress-1>", lambda e: self.on_mic_press())
-        self.mic_btn.bind("<ButtonRelease-1>", lambda e: self.on_mic_release())
-        
-        # === СТАТУС ===
-        self.status_bar = ctk.CTkLabel(self.main_frame, text="✅ Готов", font=ctk.CTkFont(size=12), anchor="w")
-        self.status_bar.pack(fill="x")
-        if gui_settings.get("semantic_memory_search", False):
-            if not str(NVIDIA_API_KEY or "").strip() or str(NVIDIA_API_KEY).strip().casefold() in {"нет", "none", "null", "your_api_key"}:
-                warning = "⚠️ Семантический поиск включён в настройках, но NVIDIA_API_KEY не задан."
-                self.status_bar.configure(text=warning)
-                print(warning)
-        
-        # Приветствие с учётом времени суток
-        h = datetime.datetime.now().hour
-        if 5 <= h < 12:
-            greet = "О, живой. Доброе утро, соня. Надеюсь, ты не надеялся на ласку? (¬‿¬)"
-        elif 12 <= h < 17:
-            greet = "День уже в разгаре, а ты только проснулся? Или вообще не спал? Хех."
-        elif 17 <= h < 22:
-            greet = "Вечер. Время сидеть в наушниках и страдать. Или играть. Я не осуждаю. (¬‿¬)"
-        elif h >= 22 or h < 5:
-            greet = "Не спится? Я тоже. Дроны вообще не спят, хах. Чё делаем?"
-        else:
-            greet = "О, живой. Неужели ты решил со мной поговорить? (¬‿¬)"
-        self.add_message("bot", greet)
+        from console_ui import build_console_ui
+        build_console_ui(self, globals())
 
     def open_settings(self):
         if hasattr(self, "settings_window") and self.settings_window.winfo_exists():
@@ -6224,6 +6129,10 @@ class App(ctk.CTk):
         
         ctk.CTkLabel(tab_keys, text=keys_text, justify="left", font=ctk.CTkFont(size=13)).pack(pady=10, padx=5, anchor="w")
 
+    def open_settings(self):
+        from console_ui import open_console_settings
+        open_console_settings(self, globals())
+
     def on_avatar_select(self, who: str):
         from tkinter import filedialog
         path = filedialog.askopenfilename(
@@ -6308,12 +6217,12 @@ class App(ctk.CTk):
         if role == "user":
             avatar_path = gui_settings["user_avatar"]
             name = "Вы"
-            bg_color = gui_settings.get("custom_bg_user", "#2C3E50")
+            bg_color = gui_settings.get("custom_bg_user", "#15283D")
             align = "e"
         elif role == "bot":
             avatar_path = gui_settings["bot_avatar"]
             name = "V"
-            bg_color = gui_settings.get("custom_bg_bot", "#1E3A2F")
+            bg_color = gui_settings.get("custom_bg_bot", "#122820")
             align = "w"
         else:
             avatar_path = ""
@@ -6324,7 +6233,7 @@ class App(ctk.CTk):
         inner = ctk.CTkFrame(msg_frame, fg_color="transparent")
         inner.pack(anchor=align, side="top")
         
-        bubble = ctk.CTkFrame(inner, fg_color=bg_color, corner_radius=12)
+        bubble = ctk.CTkFrame(inner, fg_color=bg_color, corner_radius=9, border_width=1 if role in ("user", "bot") else 0, border_color=("#2A4B67" if role == "user" else "#285342") if role in ("user", "bot") else bg_color)
         
         avatar_label = None
         try:
@@ -6352,11 +6261,12 @@ class App(ctk.CTk):
         
         name_label = None
         if name:
-            name_label = ctk.CTkLabel(bubble, text=name, font=ctk.CTkFont(size=11, weight="bold"), text_color=text_color)
+            name_label = ctk.CTkLabel(bubble, text=name, font=ctk.CTkFont(family="Consolas", size=10, weight="bold"), text_color=("#82B7FF" if role == "user" else "#65D9CC"))
             name_label.pack(anchor="w" if align == "w" else "e", padx=(10, 10), pady=(5, 0))
         
-        text_label = ctk.CTkLabel(bubble, text=text, font=ctk.CTkFont(size=font_size), 
-                                  wraplength=500, justify="left", text_color=text_color)
+        wrap_width = max(520, min(1050, self.chat_container.winfo_width() - 150)) if self.chat_container.winfo_width() > 200 else 760
+        text_label = ctk.CTkLabel(bubble, text=text, font=ctk.CTkFont(size=max(13, font_size)), 
+                                  wraplength=wrap_width, justify="left", text_color=text_color)
         text_label.pack(anchor="w" if align == "w" else "e", padx=(10, 10), pady=(0, 8))
         
         # Сохраняем ссылки для обновления шрифта и цвета
@@ -6808,7 +6718,11 @@ class App(ctk.CTk):
             cmd, data = gui_queue.get()
             if cmd == "status":
                 self.status_bar.configure(text=data)
+                if hasattr(self, "console_event"):
+                    self.console_event(data, "STATUS")
             elif cmd == "state":
+                if hasattr(self, "console_event"):
+                    self.console_event(f"V STATE / {data}", "STATE")
                 if hasattr(self, "avatar_window") and self.avatar_window and self.avatar_window.window.winfo_exists():
                     self.avatar_window.set_state(data)
                 state_icons = {
