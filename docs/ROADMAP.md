@@ -269,23 +269,27 @@ V способна самостоятельно выполнить ограни�
 
 Пользователь сообщил о Windows runtime-логах mining_completed, crafting_completed и [EXPERIENCE] ... status=event_recorded; memory=no. Это подтверждает, что игровые исходы дошли до ExperienceEngine и хотя бы одно событие было зарегистрировано. Это не подтверждает создание отдельного curated memory, успешную запись в SQLite, retrieval после перезапуска или полную доставку всех событий.
 
-## Следующий этап 6.9. Автоматическая ситуационная активация памяти
+## Этап 6.9. Автоматическая ситуационная активация и ассоциативная память
 
-**Первый кодовый срез уже добавлен в feature/character-core:**
-- ActivationContext расширен: activity, goals, observed objects, recent actions, tool results, recent context fragments, structured entity mentions and namespace.
-- Общий Context Builder автоматически передаёт текущий запрос, до шести последних сообщений, дополнительные observation fragments из vision/web/Minecraft и структурированные Minecraft arrivals.
-- MemoryActivation выполняет ограниченный поиск отдельно по ситуациям/каналам, оценивает текущий запрос выше недавних фрагментов и может осторожно указать на возможного участника из найденного эпизода без точного имени.
-- memory_text.py нормализует распространённые русские/английские словоформы для первичного lexical retrieval.
-- Добавлены unit-сценарии: описание знакомого человека без имени, недавний контекст и структурированные activity/goals/objects.
+**Уже реализовано в \`feature/character-core\`:**
+- Situation Context: текущий запрос, недавние сообщения, activity/goals/objects/actions/tool results, дополнительные vision/web/Minecraft fragments и структурированные участники.
+- Общий conversational Context Builder автоматически запускает MemoryActivation; отдельная команда модели «вспомни» не требуется.
+- Лексический retrieval с ограниченной нормализацией частых русских/английских словоформ; это не embedding search.
+- Безымянная ссылка на знакомого может связаться с найденным эпизодом, а возможный человек явно помечается как гипотеза.
+- Compact read-only World State автоматически включается в общий контекст. Он показывает только активные курируемые факты/сущности и задачи с явным lifecycle metadata; отсутствие SQLite остаётся нейтральным.
+- Ограниченный графовый ассоциативный проход: до четырёх seed-записей, sibling memories по тому же immutable source event, ограниченная история возможного участника эпизода без имени, максимум 12 дополнительных кандидатов.
+- Ambiguous aliases блокируют выдачу истории каждого кандидата и блокируют person expansion; observed_unconfirmed не используется как подтверждённый человек.
+- MemoryActivation и World State остаются read-only. Массовое сохранение переписки, кадров, polling snapshots и тиков не включается.
+
+**Проверка кода:** Personal experience memory tests [#46666719326](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46666719326) и Session Memory Core [#46666719135](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46666719135), commit \`6e6443991ab8030bce0f36204398e27bd5a7d5b7\): оба workflow successful; \`py_compile\`, Node syntax checks, Minecraft journal tests и **183 Python tests** прошли.
 
 **Остаётся в этапе 6.9:**
-- автоматические проверки кода с World State пройдены: Personal experience memory tests [#248](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46656358465) — py_compile, оба Node syntax checks, 6 Node journal tests и 179 Python tests успешны на commit `30dbdb2c0e59b5a9ee8ddc108e55da1ab9d1ef36`; Session Memory Core [#96](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46656358413) также успешен на том же HEAD;
-- end-to-end Windows live test общего контекста и Minecraft arrival;
-- embedding/semantic retrieval по синонимам и устойчивым описаниям;
-- подключение каждого внешнего perception cycle, а не только conversational paths общего builder;
-- более глубокий ассоциативный поиск при неоднозначности или высокой значимости прошлого опыта.
+- настоящий semantic/embedding retrieval для синонимов и далёких перефразировок;
+- безопасная конфигурация embedding provider и persistent vector index; пока в репозитории NVIDIA API key остаётся placeholder \`нет\`, внешние embedding-вызовы не включены;
+- активация во всех подходящих не-conversational perception paths через агрегированные ситуации, а не каждый тик/кадр/poll;
+- Windows live test общего контекста, Minecraft и restart retrieval.
 
-После этого — отдельный этап Acquired Character Profile:
+После этого — Acquired Character Profile:
 - структурированные claims о знаниях, убеждениях/мнениях, интересах, предпочтениях, навыках и привычках;
 - evidence/provenance, confidence, статусы и история изменений;
 - решение V через ExperienceReviewer, без одобрения пользователя для каждой записи;
@@ -293,4 +297,4 @@ V способна самостоятельно выполнить ограни�
 - подмешивание релевантных приобретённых данных в общий Context Builder;
 - тесты на сохранность фундамента, идемпотентность, противоречия, restart persistence и исключение test/roleplay/hypothetical/quoted inputs.
 
-Первый кодовый срез должен быть изолированным и backward-compatible. После автоматических проверок потребуется отдельный Windows live-test; до него не заявлять полноценное межсессионное развитие V.
+Первый кодовый срез должен быть изолированным и backward-compatible. До Windows live-test не заявлять полноценное межсессионное развитие V.

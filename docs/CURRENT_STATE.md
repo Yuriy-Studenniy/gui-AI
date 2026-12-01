@@ -493,13 +493,12 @@ PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confi
 
 ### Not yet implemented / not yet confirmed
 
-- Compact always-available World State with active people/projects/tasks/ongoing commitments.
-- Embedding/semantic retrieval for synonyms and distant paraphrases.
-- Automatic activation for every non-conversational perception tick in all adapters; this slice covers conversational paths that use the shared builder and the structured Minecraft arrival handoff.
+- Semantic/embedding retrieval for synonyms and distant paraphrases.
+- Guaranteed activation across every suitable non-conversational perception adapter; current code covers conversational shared-builder paths and a structured Minecraft participant-arrival handoff.
 - Full Windows live verification across regular chat, voice, autonomous reactions, GUI observations and Minecraft.
-- Follow-up implementation and automated verification are recorded in §29.
+- Bounded graph-based associative expansion has been added separately; see §30.
 
-Next implementation remains completion of Situation Context/World State and semantic associative retrieval before Acquired Character Profile.
+World State is implemented in §29 and bounded event/person association is implemented in §30. The remaining retrieval gap is actual semantic embedding search; after that, extend aggregated perception paths and perform live Windows verification before Acquired Character Profile.
 
 ## 29. Compact read-only World State
 
@@ -516,4 +515,26 @@ world_state.py adds a compact projection over the existing Personal Memory Store
 
 Automated coverage: Personal experience workflow [#248](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46656358465) passed on commit 30dbdb2c0e59b5a9ee8ddc108e55da1ab9d1ef36: py_compile, both Minecraft Node syntax checks, 6 journal tests and 179 Python unit tests. Session Memory workflow [#96](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46656358413) also passed. tests/test_world_state.py covers explicit task lifecycle metadata, omission of tentative facts and unconfirmed identities, separation from current relationship scores, read-only behaviour, output bounds, and missing/existing database runtime paths.
 
-Remaining: semantic/embedding associative retrieval, guaranteed activation across all non-conversational perception adapters, and live Windows verification remain separate steps. Seed Identity and Character Core stable foundation are unchanged.
+At the next implementation slice, bounded event/person graph association was added in §30. Remaining: semantic/embedding retrieval, guaranteed activation across suitable non-conversational perception adapters, and live Windows verification. Seed Identity and Character Core stable foundation are unchanged.
+
+
+## 30. Bounded associative retrieval over events and people
+
+**Branch:** \`feature/character-core\`  
+**Code commit:** [\`6e64439\`](https://github.com/Yuriy-Studenniy/gui-AI/commit/6e6443991ab8030bce0f36204398e27bd5a7d5b7)
+
+\`memory_activation.py\` now performs a bounded two-pass selection:
+
+- First pass remains direct lexical/entity retrieval, with the current situation ranked above recent fragments.
+- From up to four strong seed memories, it can retrieve sibling curated memories attached to the same immutable source-event IDs (at most two event links per seed).
+- When the current wording refers to a person without naming them, it may retrieve a few more memories linked to a person in the relevant seed episode. This is allowed only when there is no ambiguous alias in the current situation, no already-resolved person identity, and the entity is not marked \`observed_unconfirmed\`.
+- At most 12 association-only candidates are added per activation. The added records carry an explicit reason and a lower score contribution than direct matches.
+- Ambiguous candidate-linked memories remain filtered in the final scoring pass, so graph expansion cannot bypass the existing ambiguity guard.
+- This is provenance/entity graph association, **not semantic embeddings**. It follows known structural links but does not infer arbitrary synonyms or distant paraphrases.
+- Expansion is read-only and does not create/change events, memories, aliases, identity, or relationship profiles.
+
+**Regression coverage:** \`tests/test_memory_activation.py\` now covers sibling memories from one source event, name-free person-history expansion, and disabling person association when a nickname is ambiguous.
+
+**Automated verification:** Personal experience memory tests [#46666719326](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46666719326) and Session Memory Core [#46666719135](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46666719135), commit \`6e6443991ab8030bce0f36204398e27bd5a7d5b7\`: both successful; Python \`py_compile\`, Node syntax checks, Minecraft journal tests and **183 Python unit tests** passed.
+
+**Not verified:** live Windows application behaviour and end-to-end retrieval from the user's existing Personal Memory SQLite database. No embedding requests were made. The repository still has the NVIDIA API key placeholder \`нет\`; no automatic external embedding call is enabled.
