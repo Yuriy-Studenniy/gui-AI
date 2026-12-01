@@ -39,14 +39,15 @@ def mc_reset_event_cursor() -> None:
         _MC_EVENT_CURSOR = 0
 
 
-def mc_experience_events(limit: int = 50) -> dict:
+def mc_experience_events(limit: int = 50, *, replay_on_start: bool = False) -> dict:
     """Fetch bounded gameplay outcome events without repeating prior cursors."""
     global _MC_EVENT_SESSION, _MC_EVENT_CURSOR
     with _MC_EVENT_LOCK:
         params = {"limit": max(1, min(int(limit), 100))}
         if _MC_EVENT_SESSION is None:
-            # Do not backfill old actions when the application watcher first starts.
-            params["after"] = "latest"
+            # Replay only when a durable receipt store already exists; old IDs
+            # will be filtered by PersonalMemoryStore before reaching the model.
+            params["after"] = "0" if replay_on_start else "latest"
         else:
             params["session_id"] = _MC_EVENT_SESSION
             params["after"] = str(_MC_EVENT_CURSOR)
