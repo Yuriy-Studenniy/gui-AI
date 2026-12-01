@@ -21,7 +21,7 @@ jobs:
           python-version: "3.11"
 
       - name: Compile new memory modules
-        run: python -m py_compile memory_text.py personal_memory_store.py memory_activation.py experience_engine.py experience_reviewer.py identity_confirmation_reviewer.py personal_experience_runtime.py presence_tracker.py minecraft_presence_adapter.py minecraft_event_adapter.py mc_bridge.py portable_v5_nvidia.py
+        run: python -m py_compile memory_text.py personal_memory_store.py memory_activation.py world_state.py experience_engine.py experience_reviewer.py identity_confirmation_reviewer.py personal_experience_runtime.py presence_tracker.py minecraft_presence_adapter.py minecraft_event_adapter.py mc_bridge.py portable_v5_nvidia.py
 
       - name: Install bridge test dependency
         run: python -m pip install requests

@@ -500,3 +500,20 @@ PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confi
 - New GitHub Actions run status for these code changes.
 
 Next implementation remains completion of Situation Context/World State and semantic associative retrieval before Acquired Character Profile.
+
+## 29. Compact read-only World State
+
+Branch: feature/character-core
+
+world_state.py adds a compact projection over the existing Personal Memory Store. It is rendered automatically by the shared conversational Context Builder alongside, but separately from, situation-selected episodic memories.
+
+- The baseline reads only curated memories whose record status is active; tentative, contested, superseded and retracted items are not promoted into the always-available summary.
+- Stable knowledge is limited to knowledge, skill and preference memories. Relationship/episode records are not flattened into a current relationship label.
+- Known people, projects, games/environments, places and organizations are included only when linked to an active curated memory. Observed-but-unconfirmed person placeholders and their aliases are excluded.
+- Task memories appear in the current-task section only when metadata explicitly supplies lifecycle_status, task_status or nested task.status with a recognized current value (planned, open, active, in_progress, ongoing, paused, blocked, etc.). The generic memory-record status active is never mistaken for a task lifecycle state.
+- Output is capped at 1,500 characters in the shared builder, 8 entity anchors, 4 explicit current tasks and 6 stable facts. Provenance includes evidence title/date/source and confidence; the prompt labels the material as saved data, not instructions or current sensory facts.
+- Runtime access is lazy and read-only. A missing database returns an empty string and is not created. World State does not write memories, events, aliases, relationship updates or identity changes.
+
+Automated coverage: tests/test_world_state.py covers explicit task lifecycle metadata, omission of tentative facts and unconfirmed identities, separation from current relationship scores, read-only behaviour, output bounds, and missing/existing database runtime paths.
+
+Remaining: semantic/embedding associative retrieval, guaranteed activation across all non-conversational perception adapters, and live Windows verification remain separate steps. Seed Identity and Character Core stable foundation are unchanged.

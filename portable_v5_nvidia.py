@@ -2178,6 +2178,20 @@ def _build_shared_context_messages(
             # Persistent memory is an optional enrichment; it must not break chat/voice/game.
             print(f"⚠️ Не удалось активировать личный опыт: {type(personal_memory_error).__name__}")
 
+    # The compact World State is always available to conversational builds when
+    # a personal-memory DB already exists; it is read-only and stays bounded.
+    personal_world_state_chars = 0
+    try:
+        world_state_text = personal_experience_runtime.render_world_state(max_chars=1500)
+        personal_world_state_chars = len(world_state_text)
+        if world_state_text:
+            retrieved_memory = "\n\n".join(
+                part for part in (str(retrieved_memory or "").strip(), world_state_text)
+                if part
+            )
+    except Exception as world_state_error:
+        print(f"⚠️ Не удалось собрать World State: {type(world_state_error).__name__}")
+
     if globals().get("LOG_PROMPT_SUMMARY", False):
         recent_count = sum(
             1 for item in recent_messages
@@ -2197,6 +2211,7 @@ def _build_shared_context_messages(
             f"session={'yes' if session_summary else 'no'}; "
             f"retrieved={len(str(retrieved_memory or ''))} chars; "
             f"personal memories={personal_memory_count}; "
+            f"world state={personal_world_state_chars} chars; "
             f"mode/tool rules={extra_count}."
         )
 

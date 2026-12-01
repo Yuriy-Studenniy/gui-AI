@@ -12,6 +12,7 @@ from typing import Optional
 from experience_engine import ExperienceEngine, ExperienceObservation, ExperienceProcessResult
 from memory_activation import ActivationContext, MemoryActivation, MemoryActivationResult
 from personal_memory_store import PersonalMemoryStore
+from world_state import WorldState
 
 
 class PersonalExperienceRuntime:
@@ -226,6 +227,17 @@ class PersonalExperienceRuntime:
                 self._activation = MemoryActivation(store)
             store = self._store
         return ExperienceEngine(store, reviewer).process(observation)
+
+    def render_world_state(self, *, max_chars: int = 1600) -> str:
+        """Render a bounded read-only state view without creating a missing DB."""
+        activation = self._get_activation()
+        if activation is None or self._store is None:
+            return ""
+        try:
+            return WorldState(self._store).build().render_context(max_chars=max_chars)
+        except Exception:
+            # World State is optional context and must never break ordinary chat.
+            return ""
 
     def close(self) -> None:
         with self._lock:
