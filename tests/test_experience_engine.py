@@ -315,6 +315,51 @@ class ExperienceEngineTests(unittest.TestCase):
             {"session-a:existing"},
         )
 
+    def test_memory_creation_failure_does_not_consume_gameplay_source_receipts(self):
+        observation = ExperienceObservation(
+            event_type="minecraft_activity_episode",
+            summary="V погибла после опасного боя.",
+            source_type="environment_observation",
+            source_ref="minecraft:server-a",
+            event_id="minecraft-batch-memory-retry",
+            details={"source_event_ids": ["session-a:90"]},
+            importance=.9, novelty=.8, future_relevance=.9,
+        )
+        original_create_memory = self.store.create_memory
+
+        def fail_memory_creation(*args, **kwargs):
+            raise RuntimeError("temporary storage failure")
+
+        self.store.create_memory = fail_memory_creation
+        engine = ExperienceEngine(
+            self.store,
+            lambda request: ExperienceJudgement(
+                keep_event=True, create_memory=True, memory_type="episode",
+                title="Опасная схватка", summary="V погибла в опасной схватке.",
+                content="Во время боя V погибла, и этот эпизод следует помнить.",
+                confidence=.9, significance=.9,
+            ),
+        )
+        with self.assertRaises(RuntimeError):
+            engine.process(observation)
+        self.assertEqual(self.store.get_processed_external_event_ids(["session-a:90"]), set())
+        self.store.create_memory = original_create_memory
+
+        retry = ExperienceEngine(
+            self.store,
+            lambda request: ExperienceJudgement(
+                keep_event=True, create_memory=True, memory_type="episode",
+                title="Опасная схватка", summary="V погибла в опасной схватке.",
+                content="Во время боя V погибла, и этот эпизод следует помнить.",
+                confidence=.9, significance=.9,
+            ),
+        ).process(observation)
+        self.assertEqual(retry.status, "memory_created")
+        receipts = self.store.list_external_event_receipts()
+        self.assertEqual(len(receipts), 1)
+        self.assertEqual(receipts[0]["experience_event_id"], "minecraft-batch-memory-retry")
+        self.assertEqual(receipts[0]["disposition"], "memory_created")
+
     def test_invalid_reviewer_decision_is_rejected_without_writing(self):
         engine = ExperienceEngine(
             self.store,
