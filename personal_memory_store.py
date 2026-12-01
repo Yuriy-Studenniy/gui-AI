@@ -64,6 +64,40 @@ def _tags(values: Optional[Iterable[Any]]) -> list[str]:
     return result
 
 
+class MemoryRevisionConflict(RuntimeError):
+    """Raised when a memory changed after an editor loaded its current version."""
+
+
+def _content_snapshot_from_row(row: Mapping[str, Any]) -> dict[str, Any]:
+    raw_tags = row["tags_json"]
+    try:
+        tags = json.loads(raw_tags or "[]") if isinstance(raw_tags, str) else list(raw_tags or [])
+    except (TypeError, ValueError, json.JSONDecodeError):
+        tags = []
+    return {
+        "title": str(row["title"] or ""),
+        "summary": str(row["summary"] or ""),
+        "content": str(row["content"] or ""),
+        "tags": _tags(tags),
+    }
+
+
+def _normalise_content_snapshot(values: Mapping[str, Any]) -> dict[str, Any]:
+    title = _clean(values.get("title"), 240)
+    summary = _clean(values.get("summary"), 1200)
+    content = _clean(values.get("content"), 8000)
+    if not title or not summary or not content:
+        raise ValueError("title, summary and content are required")
+    raw_tags = values.get("tags", values.get("tags_json", ()))
+    if isinstance(raw_tags, str):
+        try:
+            parsed = json.loads(raw_tags)
+            raw_tags = parsed if isinstance(parsed, list) else [raw_tags]
+        except (TypeError, ValueError, json.JSONDecodeError):
+            raw_tags = [part.strip() for part in raw_tags.split(",")]
+    return {"title": title, "summary": summary, "content": content, "tags": _tags(raw_tags)}
+
+
 class PersonalMemoryStore:
     """SQLite personal-memory backend; callers must opt in with an explicit path.
 
@@ -170,6 +204,14 @@ class PersonalMemoryStore:
                     memory_id TEXT NOT NULL REFERENCES personal_memories(memory_id),
                     old_status TEXT, new_status TEXT NOT NULL, reason TEXT NOT NULL,
                     changed_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS memory_content_revisions(
+                    revision_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    memory_id TEXT NOT NULL REFERENCES personal_memories(memory_id),
+                    revision_type TEXT NOT NULL, source TEXT NOT NULL,
+                    reason TEXT NOT NULL, old_values_json TEXT NOT NULL,
+                    new_values_json TEXT NOT NULL, changed_at TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS idx_memory_content_revisions
+                    ON memory_content_revisions(memory_id, revision_id);
                 CREATE TABLE IF NOT EXISTS relationship_dimensions(
                     entity_id TEXT NOT NULL REFERENCES entities(entity_id),
                     dimension TEXT NOT NULL, value REAL NOT NULL, confidence REAL NOT NULL,
@@ -217,10 +259,36 @@ class PersonalMemoryStore:
                         INSERT INTO memory_fts(memory_id,title,summary,content,tags)
                         VALUES(new.memory_id,new.title,new.summary,new.content,new.tags_json);
                     END;
+                    CREATE TRIGGER IF NOT EXISTS memories_fts_au
+                    AFTER UPDATE OF title,summary,content,tags_json ON personal_memories BEGIN
+                        DELETE FROM memory_fts WHERE memory_id=old.memory_id;
+                        INSERT INTO memory_fts(memory_id,title,summary,content,tags)
+                        VALUES(new.memory_id,new.title,new.summary,new.content,new.tags_json);
+                    END;
                 """)
                 self._fts_available = True
             except sqlite3.OperationalError:
                 self._fts_available = False
+
+            # Existing databases predate content revision history. Capture a
+            # one-time baseline for each record without changing its contents.
+            rows_without_history = self._db.execute(
+                """SELECT m.* FROM personal_memories m
+                   WHERE NOT EXISTS(
+                       SELECT 1 FROM memory_content_revisions h WHERE h.memory_id=m.memory_id
+                   )"""
+            ).fetchall()
+            for memory_row in rows_without_history:
+                snapshot = _content_snapshot_from_row(memory_row)
+                self._db.execute(
+                    """INSERT INTO memory_content_revisions(
+                           memory_id,revision_type,source,reason,old_values_json,new_values_json,changed_at
+                       ) VALUES(?, 'baseline', 'migration',
+                                'Initial snapshot captured when content revision history was added',
+                                '{}', ?, ?)""",
+                    (memory_row["memory_id"], _json(snapshot), memory_row["recorded_at"]),
+                )
+            self._db.commit()
 
     def close(self) -> None:
         with self._lock:
@@ -586,6 +654,7 @@ class PersonalMemoryStore:
         occurred, recorded, uid = _clean(occurred_at, 80) or _utc_now(), _utc_now(), str(memory_id or uuid.uuid4().hex)
         links = self._normalise_entity_links(entities)
         sources = list(dict.fromkeys(str(x).strip() for x in (source_event_ids or ()) if str(x).strip()))
+        memory_tags = _tags(tags)
         with self._lock:
             self._ensure_open()
             try:
@@ -594,18 +663,180 @@ class PersonalMemoryStore:
                 self._db.execute("INSERT INTO personal_memories VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                                  (uid, kind, title_text, summary_text, content_text, source,
                                   _clean(source_ref, 240), conf, sig, state, occurred, recorded,
-                                  _json(_tags(tags)), _json(dict(metadata or {}))))
+                                  _json(memory_tags), _json(dict(metadata or {}))))
                 self._db.executemany("INSERT INTO memory_entities VALUES(?,?,?)",
                                      [(uid, eid, role) for eid, role in links])
                 self._db.executemany("INSERT INTO memory_source_events VALUES(?,?,'evidence')",
                                      [(uid, event) for event in sources])
                 self._db.execute("INSERT INTO memory_status_history(memory_id,old_status,new_status,reason,changed_at) VALUES(?,NULL,?,'created',?)",
                                  (uid, state, recorded))
+                self._db.execute(
+                    """INSERT INTO memory_content_revisions(
+                           memory_id,revision_type,source,reason,old_values_json,new_values_json,changed_at
+                       ) VALUES(?, 'created', 'system', 'Initial memory content', '{}', ?, ?)""",
+                    (uid, _json({"title": title_text, "summary": summary_text,
+                                 "content": content_text, "tags": memory_tags}), recorded),
+                )
                 self._db.commit()
             except Exception:
                 self._db.rollback()
                 raise
         return self.get_memory(uid)  # type: ignore[return-value]
+
+    def get_memory_content_history(self, memory_id: str) -> list[dict[str, Any]]:
+        """Return immutable content snapshots in chronological order."""
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                """SELECT revision_id,memory_id,revision_type,source,reason,
+                          old_values_json,new_values_json,changed_at
+                   FROM memory_content_revisions
+                   WHERE memory_id=? ORDER BY revision_id""",
+                (str(memory_id),),
+            ).fetchall()
+            result = []
+            for row in rows:
+                item = dict(row)
+                try:
+                    item["old_values"] = json.loads(item.pop("old_values_json") or "{}")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    item["old_values"] = {}
+                try:
+                    item["new_values"] = json.loads(item.pop("new_values_json") or "{}")
+                except (TypeError, ValueError, json.JSONDecodeError):
+                    item["new_values"] = {}
+                result.append(item)
+            return result
+
+    def update_memory_content(
+        self, memory_id: str, *, title: str, summary: str, content: str,
+        tags: Optional[Iterable[str]] = None, reason: str,
+        expected_current: Optional[Mapping[str, Any]] = None,
+    ) -> Optional[dict[str, Any]]:
+        """Edit user-curated text while preserving provenance and an audit trail.
+
+        expected_current is the content snapshot seen when the editor opened.
+        It prevents a stale editor from silently overwriting a newer revision.
+        """
+        reason_text = _clean(reason, 500)
+        if not reason_text:
+            raise ValueError("A reason is required for a manual memory edit")
+        new_title = _clean(title, 240)
+        new_summary = _clean(summary, 1200)
+        new_content = _clean(content, 8000)
+        if not new_title or not new_summary or not new_content:
+            raise ValueError("title, summary and content are required")
+
+        with self._lock:
+            self._ensure_open()
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    "SELECT * FROM personal_memories WHERE memory_id=?", (str(memory_id),)
+                ).fetchone()
+                if row is None:
+                    self._db.rollback()
+                    return None
+                old_values = _content_snapshot_from_row(row)
+                if expected_current is not None:
+                    expected = _normalise_content_snapshot(expected_current)
+                    if expected != old_values:
+                        raise MemoryRevisionConflict(
+                            "This memory changed after the editor was opened. Reload it before saving."
+                        )
+                new_values = {
+                    "title": new_title,
+                    "summary": new_summary,
+                    "content": new_content,
+                    "tags": old_values["tags"] if tags is None else _tags(tags),
+                }
+                if new_values == old_values:
+                    self._db.commit()
+                    return self._memory_dict(row)
+
+                changed_at = _utc_now()
+                self._db.execute(
+                    """UPDATE personal_memories
+                       SET title=?,summary=?,content=?,tags_json=?
+                       WHERE memory_id=?""",
+                    (new_values["title"], new_values["summary"], new_values["content"],
+                     _json(new_values["tags"]), str(memory_id)),
+                )
+                self._db.execute(
+                    "DELETE FROM personal_memory_embeddings WHERE memory_id=?",
+                    (str(memory_id),),
+                )
+                self._db.execute(
+                    """INSERT INTO memory_content_revisions(
+                           memory_id,revision_type,source,reason,old_values_json,new_values_json,changed_at
+                       ) VALUES(?, 'edit', 'manual', ?, ?, ?, ?)""",
+                    (str(memory_id), reason_text, _json(old_values), _json(new_values), changed_at),
+                )
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                raise
+        return self.get_memory(str(memory_id))
+
+    def revert_memory_revision(
+        self, memory_id: str, revision_id: int, *, reason: str,
+        expected_current: Optional[Mapping[str, Any]] = None,
+    ) -> Optional[dict[str, Any]]:
+        """Restore an earlier snapshot as a new revision; never erase history."""
+        reason_text = _clean(reason, 500)
+        if not reason_text:
+            raise ValueError("A reason is required to revert a memory revision")
+        with self._lock:
+            self._ensure_open()
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    "SELECT * FROM personal_memories WHERE memory_id=?", (str(memory_id),)
+                ).fetchone()
+                if row is None:
+                    self._db.rollback()
+                    return None
+                revision = self._db.execute(
+                    """SELECT new_values_json FROM memory_content_revisions
+                       WHERE revision_id=? AND memory_id=?""",
+                    (int(revision_id), str(memory_id)),
+                ).fetchone()
+                if revision is None:
+                    raise KeyError(f"Unknown revision {revision_id} for memory {memory_id}")
+                old_values = _content_snapshot_from_row(row)
+                if expected_current is not None:
+                    expected = _normalise_content_snapshot(expected_current)
+                    if expected != old_values:
+                        raise MemoryRevisionConflict(
+                            "This memory changed after the editor was opened. Reload it before reverting."
+                        )
+                target = _normalise_content_snapshot(json.loads(revision["new_values_json"]))
+                if target == old_values:
+                    self._db.commit()
+                    return self._memory_dict(row)
+                changed_at = _utc_now()
+                self._db.execute(
+                    """UPDATE personal_memories
+                       SET title=?,summary=?,content=?,tags_json=?
+                       WHERE memory_id=?""",
+                    (target["title"], target["summary"], target["content"],
+                     _json(target["tags"]), str(memory_id)),
+                )
+                self._db.execute(
+                    "DELETE FROM personal_memory_embeddings WHERE memory_id=?",
+                    (str(memory_id),),
+                )
+                self._db.execute(
+                    """INSERT INTO memory_content_revisions(
+                           memory_id,revision_type,source,reason,old_values_json,new_values_json,changed_at
+                       ) VALUES(?, 'revert', 'manual', ?, ?, ?, ?)""",
+                    (str(memory_id), reason_text, _json(old_values), _json(target), changed_at),
+                )
+                self._db.commit()
+            except Exception:
+                self._db.rollback()
+                raise
+        return self.get_memory(str(memory_id))
 
     def find_memories_by_source_event(
         self, event_id: str, *, limit: int = 20

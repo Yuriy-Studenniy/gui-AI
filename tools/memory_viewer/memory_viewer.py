@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Read-only desktop viewer for V's personal_experience.sqlite3 database.
+"""Desktop viewer/editor for V's personal_experience.sqlite3 database.
 
-Uses only the Python standard library. The database is opened with SQLite's
-mode=ro flag and PRAGMA query_only=ON; this program never creates or edits it.
+The default mode is strictly read-only. Writing is available only after the
+user explicitly enables edit mode and confirms the selected database.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ import json
 import sqlite3
 import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Any
 from urllib.parse import quote
 
@@ -68,6 +68,8 @@ class MemoryViewer:
     def __init__(self, root: tk.Tk, database_path: Path | None = None) -> None:
         self.root = root
         self.connection: sqlite3.Connection | None = None
+        self.store: Any = None
+        self._revision_conflict_type: type[Exception] = RuntimeError
         self.database_path: Path | None = None
         self.all_memories: list[dict[str, Any]] = []
         self.visible_memories: list[dict[str, Any]] = []
@@ -119,6 +121,29 @@ class MemoryViewer:
         ttk.Button(db_bar, text="Открыть базу…", command=self.choose_database).pack(
             side="right"
         )
+        self.edit_toggle_button = ttk.Button(
+            db_bar, text="Включить редактирование",
+            command=self.toggle_edit_mode, state="disabled",
+        )
+        self.edit_toggle_button.pack(side="right", padx=(0, 8))
+
+        self.edit_controls = ttk.Frame(outer)
+        self.edit_button = ttk.Button(
+            self.edit_controls, text="ИСПРАВИТЬ ЗАПИСЬ",
+            command=self.edit_selected_memory, state="disabled",
+        )
+        self.edit_button.pack(side="left")
+        self.status_button = ttk.Button(
+            self.edit_controls, text="ИЗМЕНИТЬ СТАТУС",
+            command=self.change_selected_status, state="disabled",
+        )
+        self.status_button.pack(side="left", padx=(8, 0))
+        self.history_button = ttk.Button(
+            self.edit_controls, text="ВЕРСИИ / ОТКАТ",
+            command=self.show_content_history, state="disabled",
+        )
+        self.history_button.pack(side="left", padx=(8, 0))
+        self.edit_controls.pack(fill="x", pady=(0, 8))
 
         filters = ttk.Frame(outer)
         filters.pack(fill="x", pady=(0, 8))
@@ -302,12 +327,14 @@ class MemoryViewer:
                 )
             return
 
+        self._disable_edit_mode(silent=True)
         if self.connection is not None:
             self.connection.close()
         self.connection = new_connection
         self.database_path = candidate
         self.db_label_var.set(str(candidate))
-        self.status_var_bar.set("База открыта в режиме чтения.")
+        self.edit_toggle_button.configure(state="normal")
+        self.status_var_bar.set("База открыта в режиме чтения. Запись отключена.")
         self.refresh()
 
     def refresh(self) -> None:
@@ -396,9 +423,8 @@ class MemoryViewer:
                 tags=(status,),
             )
 
-        self.status_var_bar.set(
-            f"Показано записей: {len(matches)}. База доступна только для чтения."
-        )
+        mode_text = "Режим редактирования включён." if self.store is not None else "База доступна только для чтения."
+        self.status_var_bar.set(f"Показано записей: {len(matches)}. {mode_text}")
         if previous and self.tree.exists(previous):
             self.tree.selection_set(previous)
             self.tree.focus(previous)
@@ -463,6 +489,7 @@ class MemoryViewer:
 
         if self.connection is not None:
             self._append_related_data(lines, str(memory["memory_id"]))
+            self._append_content_revisions(lines, str(memory["memory_id"]))
 
         try:
             metadata = json.loads(memory.get("metadata_json") or "{}")
@@ -563,7 +590,363 @@ class MemoryViewer:
             )
         section("История статуса", "\n".join(history))
 
+    def _selected_memory(self) -> dict[str, Any] | None:
+        selected = self.tree.selection()
+        if not selected:
+            return None
+        memory_id = selected[0]
+        return next(
+            (item for item in self.visible_memories if str(item["memory_id"]) == memory_id),
+            None,
+        )
+
+    @staticmethod
+    def _content_snapshot(memory: dict[str, Any]) -> dict[str, Any]:
+        try:
+            tags = json.loads(memory.get("tags_json") or "[]")
+        except (TypeError, ValueError, json.JSONDecodeError):
+            tags = []
+        return {
+            "title": str(memory.get("title") or ""),
+            "summary": str(memory.get("summary") or ""),
+            "content": str(memory.get("content") or ""),
+            "tags": tags if isinstance(tags, list) else [],
+        }
+
+    def toggle_edit_mode(self) -> None:
+        if self.store is not None:
+            self._disable_edit_mode(silent=False)
+            self.refresh()
+            return
+        self._enable_edit_mode()
+
+    def _enable_edit_mode(self) -> None:
+        if self.database_path is None:
+            messagebox.showwarning("Нет базы", "Сначала откройте базу памяти.", parent=self.root)
+            return
+        confirmed = messagebox.askyesno(
+            "Включить редактирование",
+            "Будет открыт доступ на запись к выбранной SQLite-базе. "
+            "Перед продолжением рекомендуется закрыть V и сделать резервную копию.\n\n"
+            "Исходные события и связи не редактируются; изменения воспоминаний будут "
+            "сохраняться в истории версий. Включить редактирование?",
+            parent=self.root,
+        )
+        if not confirmed:
+            return
+        try:
+            root_path = str(project_root())
+            if root_path not in sys.path:
+                sys.path.insert(0, root_path)
+            from personal_memory_store import MemoryRevisionConflict, PersonalMemoryStore
+
+            self.store = PersonalMemoryStore(self.database_path, timeout=8.0)
+            self._revision_conflict_type = MemoryRevisionConflict
+        except Exception as error:
+            self.store = None
+            messagebox.showerror(
+                "Не удалось включить редактирование",
+                f"База осталась в режиме чтения.\n\n{error}",
+                parent=self.root,
+            )
+            return
+
+        self.readonly_badge.configure(text="РЕДАКТИРОВАНИЕ ВКЛЮЧЕНО")
+        self.edit_toggle_button.configure(text="Выключить редактирование")
+        for button in (self.edit_button, self.status_button, self.history_button):
+            button.configure(state="normal")
+        self.status_var_bar.set(
+            "Режим редактирования включён. Все текстовые изменения будут версионироваться."
+        )
+        self.refresh()
+
+    def _disable_edit_mode(self, *, silent: bool) -> None:
+        if self.store is not None:
+            try:
+                self.store.close()
+            except Exception:
+                pass
+            self.store = None
+        self._revision_conflict_type = RuntimeError
+        if hasattr(self, "readonly_badge"):
+            self.readonly_badge.configure(text="ТОЛЬКО ЧТЕНИЕ")
+        if hasattr(self, "edit_toggle_button"):
+            self.edit_toggle_button.configure(text="Включить редактирование")
+            self.edit_toggle_button.configure(
+                state="normal" if self.connection is not None else "disabled"
+            )
+        for name in ("edit_button", "status_button", "history_button"):
+            button = getattr(self, name, None)
+            if button is not None:
+                button.configure(state="disabled")
+        if not silent and hasattr(self, "status_var_bar"):
+            self.status_var_bar.set("Режим редактирования выключен.")
+
+    def edit_selected_memory(self) -> None:
+        if self.store is None:
+            return
+        memory = self._selected_memory()
+        if memory is None:
+            messagebox.showinfo("Нет выбора", "Выберите воспоминание в списке.", parent=self.root)
+            return
+        expected = self._content_snapshot(memory)
+
+        window = tk.Toplevel(self.root)
+        window.title("Исправить воспоминание")
+        window.geometry("760x700")
+        window.minsize(620, 560)
+        window.transient(self.root)
+        frame = ttk.Frame(window, padding=12)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(frame, text="Заголовок").pack(anchor="w")
+        title_var = tk.StringVar(value=expected["title"])
+        ttk.Entry(frame, textvariable=title_var).pack(fill="x", pady=(3, 10))
+
+        ttk.Label(frame, text="Краткое описание").pack(anchor="w")
+        summary_text = tk.Text(frame, height=4, wrap="word")
+        summary_text.pack(fill="x", pady=(3, 10))
+        summary_text.insert("1.0", expected["summary"])
+
+        ttk.Label(frame, text="Полное содержимое").pack(anchor="w")
+        content_text = tk.Text(frame, height=13, wrap="word")
+        content_text.pack(fill="both", expand=True, pady=(3, 10))
+        content_text.insert("1.0", expected["content"])
+
+        ttk.Label(frame, text="Теги через запятую").pack(anchor="w")
+        tags_var = tk.StringVar(value=", ".join(str(tag) for tag in expected["tags"]))
+        ttk.Entry(frame, textvariable=tags_var).pack(fill="x", pady=(3, 10))
+
+        ttk.Label(frame, text="Причина изменения (обязательно)").pack(anchor="w")
+        reason_var = tk.StringVar()
+        ttk.Entry(frame, textvariable=reason_var).pack(fill="x", pady=(3, 10))
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x")
+
+        def save() -> None:
+            if self.store is None:
+                messagebox.showwarning("Режим выключен", "Редактирование больше не активно.", parent=window)
+                return
+            try:
+                result = self.store.update_memory_content(
+                    str(memory["memory_id"]),
+                    title=title_var.get(),
+                    summary=summary_text.get("1.0", "end-1c"),
+                    content=content_text.get("1.0", "end-1c"),
+                    tags=[part.strip() for part in tags_var.get().split(",") if part.strip()],
+                    reason=reason_var.get(),
+                    expected_current=expected,
+                )
+            except self._revision_conflict_type as error:
+                messagebox.showwarning(
+                    "Запись изменилась",
+                    f"{error}\n\nЗакройте это окно, обновите список и откройте запись заново.",
+                    parent=window,
+                )
+                return
+            except Exception as error:
+                messagebox.showerror("Ошибка сохранения", str(error), parent=window)
+                return
+            if result is None:
+                messagebox.showerror("Запись не найдена", "Воспоминание больше не существует.", parent=window)
+                return
+            window.destroy()
+            self.refresh()
+            self.status_var_bar.set("Изменение сохранено в истории версий.")
+
+        ttk.Button(buttons, text="Сохранить версию", command=save).pack(side="right")
+        ttk.Button(buttons, text="Отмена", command=window.destroy).pack(side="right", padx=(0, 8))
+        window.grab_set()
+
+    def change_selected_status(self) -> None:
+        if self.store is None:
+            return
+        memory = self._selected_memory()
+        if memory is None:
+            messagebox.showinfo("Нет выбора", "Выберите воспоминание в списке.", parent=self.root)
+            return
+
+        window = tk.Toplevel(self.root)
+        window.title("Изменить статус воспоминания")
+        window.geometry("480x250")
+        window.transient(self.root)
+        frame = ttk.Frame(window, padding=14)
+        frame.pack(fill="both", expand=True)
+
+        ttk.Label(frame, text=f"Текущий статус: {STATUS_LABELS.get(memory['status'], memory['status'])}").pack(anchor="w")
+        ttk.Label(frame, text="Новый статус").pack(anchor="w", pady=(12, 0))
+        status_var = tk.StringVar(value=str(memory["status"]))
+        ttk.Combobox(
+            frame, textvariable=status_var, state="readonly",
+            values=list(STATUS_LABELS.keys()),
+        ).pack(fill="x", pady=(3, 10))
+        ttk.Label(frame, text="Причина изменения (обязательно)").pack(anchor="w")
+        reason_var = tk.StringVar()
+        ttk.Entry(frame, textvariable=reason_var).pack(fill="x", pady=(3, 12))
+
+        def save_status() -> None:
+            if self.store is None:
+                return
+            if not reason_var.get().strip():
+                messagebox.showwarning("Нужна причина", "Укажите причину изменения статуса.", parent=window)
+                return
+            try:
+                ok = self.store.set_memory_status(
+                    str(memory["memory_id"]), status_var.get(), reason=reason_var.get()
+                )
+            except Exception as error:
+                messagebox.showerror("Ошибка статуса", str(error), parent=window)
+                return
+            if not ok:
+                messagebox.showerror("Запись не найдена", "Воспоминание не найдено.", parent=window)
+                return
+            window.destroy()
+            self.refresh()
+            self.status_var_bar.set("Статус изменён; причина добавлена в историю статусов.")
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x")
+        ttk.Button(buttons, text="Сохранить статус", command=save_status).pack(side="right")
+        ttk.Button(buttons, text="Отмена", command=window.destroy).pack(side="right", padx=(0, 8))
+        window.grab_set()
+
+    def show_content_history(self) -> None:
+        if self.store is None:
+            return
+        memory = self._selected_memory()
+        if memory is None:
+            messagebox.showinfo("Нет выбора", "Выберите воспоминание в списке.", parent=self.root)
+            return
+        memory_id = str(memory["memory_id"])
+        revisions = self.store.get_memory_content_history(memory_id)
+
+        window = tk.Toplevel(self.root)
+        window.title("История версий — " + str(memory.get("title") or memory_id))
+        window.geometry("1050x650")
+        window.minsize(820, 520)
+        window.transient(self.root)
+        frame = ttk.Frame(window, padding=10)
+        frame.pack(fill="both", expand=True)
+
+        columns = ("kind", "source", "date", "reason")
+        tree = ttk.Treeview(frame, columns=columns, show="headings", selectmode="browse", height=10)
+        for key, label, width in (
+            ("kind", "Операция", 100), ("source", "Источник", 90),
+            ("date", "Время", 160), ("reason", "Причина", 520),
+        ):
+            tree.heading(key, text=label)
+            tree.column(key, width=width, minwidth=70, stretch=(key == "reason"))
+        tree.pack(fill="x", expand=False)
+
+        preview = tk.Text(frame, height=13, wrap="word", state="disabled")
+        preview.pack(fill="both", expand=True, pady=(8, 8))
+        by_id = {int(item["revision_id"]): item for item in revisions}
+
+        def show_revision(_event=None) -> None:
+            picked = tree.selection()
+            if not picked:
+                return
+            revision = by_id.get(int(picked[0]))
+            if revision is None:
+                return
+            new_values = revision.get("new_values") or {}
+            old_values = revision.get("old_values") or {}
+            preview.configure(state="normal")
+            preview.delete("1.0", "end")
+            preview.insert(
+                "end",
+                f"Версия #{revision['revision_id']} | {revision['revision_type']} | "
+                f"{revision['changed_at']}\nИсточник: {revision['source']}\n"
+                f"Причина: {revision['reason']}\n\n"
+                f"ЗНАЧЕНИЯ ДО:\n{json_pretty(old_values)}\n\n"
+                f"ЗНАЧЕНИЯ ПОСЛЕ:\n{json_pretty(new_values)}",
+            )
+            preview.configure(state="disabled")
+
+        tree.bind("<<TreeviewSelect>>", show_revision)
+        for revision in revisions:
+            tree.insert(
+                "", "end", iid=str(revision["revision_id"]),
+                values=(
+                    revision["revision_type"], revision["source"],
+                    str(revision["changed_at"])[:19].replace("T", " "),
+                    revision["reason"],
+                ),
+            )
+        if revisions:
+            tree.selection_set(str(revisions[-1]["revision_id"]))
+            tree.focus(str(revisions[-1]["revision_id"]))
+            show_revision()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x")
+
+        def revert_selected() -> None:
+            if self.store is None:
+                return
+            picked = tree.selection()
+            if not picked:
+                return
+            revision_id = int(picked[0])
+            reason = simpledialog.askstring(
+                "Причина отката",
+                "Почему нужно вернуть выбранную версию?",
+                parent=window,
+            )
+            if reason is None:
+                return
+            if not reason.strip():
+                messagebox.showwarning("Нужна причина", "Укажите причину отката.", parent=window)
+                return
+            current = self._selected_memory()
+            expected = self._content_snapshot(current) if current is not None else None
+            try:
+                result = self.store.revert_memory_revision(
+                    memory_id, revision_id, reason=reason, expected_current=expected
+                )
+            except self._revision_conflict_type as error:
+                messagebox.showwarning(
+                    "Запись изменилась",
+                    f"{error}\n\nЗакройте историю, обновите список и повторите откат.",
+                    parent=window,
+                )
+                return
+            except Exception as error:
+                messagebox.showerror("Ошибка отката", str(error), parent=window)
+                return
+            if result is None:
+                messagebox.showerror("Запись не найдена", "Воспоминание больше не существует.", parent=window)
+                return
+            window.destroy()
+            self.refresh()
+            self.status_var_bar.set("Предыдущая версия восстановлена новой записью в истории.")
+
+        ttk.Button(buttons, text="Откатить к выбранной версии", command=revert_selected).pack(side="right")
+        ttk.Button(buttons, text="Закрыть", command=window.destroy).pack(side="right", padx=(0, 8))
+        window.grab_set()
+
+    def _append_content_revisions(self, lines: list[tuple[str, str]], memory_id: str) -> None:
+        assert self.connection is not None
+        try:
+            rows = self.connection.execute(
+                """SELECT revision_id,revision_type,source,reason,changed_at
+                   FROM memory_content_revisions WHERE memory_id=? ORDER BY revision_id""",
+                (memory_id,),
+            ).fetchall()
+        except sqlite3.Error:
+            rows = []
+        summary = [
+            f"#{row['revision_id']} {row['revision_type']} / {row['source']} — "
+            f"{row['changed_at']} ({row['reason']})"
+            for row in rows
+        ]
+        lines.append(("История содержимого\n", "section"))
+        lines.append(((chr(10).join(summary) if summary else "История версий ещё не создана.")
+                      + "\n\n", ""))
+
     def close(self) -> None:
+        self._disable_edit_mode(silent=True)
         if self.connection is not None:
             try:
                 self.connection.close()
