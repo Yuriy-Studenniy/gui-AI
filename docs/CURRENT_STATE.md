@@ -560,7 +560,7 @@ At the next implementation slice, bounded event/person graph association was add
 
 ### Explicit opt-in and data boundary
 
-No network embedding calls happen by default. In the desktop app, enable **Settings → Behaviour → Semantic memory search (NVIDIA)**. The checkbox is off by default. The runtime reuses the existing `NVIDIA_API_KEY` constant from `portable_v5_nvidia.py`, which is also used by the main NVIDIA chat API; there is no second API-key setting. If the constant is blank or still contains the placeholder `"нет"`, the provider is not created and the UI reports that a real key is required.
+No network embedding calls happen by default. In the desktop app, enable **Settings → Behaviour → Semantic memory search (NVIDIA)**. New installs default to off. The checkbox preference persists in local `semantic_memory_search.json` beside the script; the file contains only a boolean flag and is ignored by Git. The runtime reuses the existing `NVIDIA_API_KEY` constant from `portable_v5_nvidia.py`, also used by the main NVIDIA chat API; there is no second API-key setting. If the constant is blank or still contains `"нет"`, no provider is created and the UI warns that a real key is required.
 
 When enabled, the current bounded situation query and unindexed curated memory passages (title/summary/content/tags) are sent to NVIDIA NIM. This is not full anonymisation and may include personal data. Selecting the checkbox is the explicit opt-in for this transfer. The app does not copy the existing key into SQLite or log it; no real API key is stored in this repository. Do not commit a real key to Git.
 
