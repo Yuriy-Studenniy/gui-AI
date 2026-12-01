@@ -154,6 +154,8 @@ V должна иметь возможность:
 
 Personal Experience Store, ExperienceEngine, ExperienceReviewer, relationship profiles, pending identity clarification и Minecraft presence/gameplay event adapters реализованы в feature-ветке. Пользователь сообщил о живой регистрации игровых событий добычи и крафта со статусом event_recorded; это подтверждает доставку и первичную регистрацию события, но само по себе не доказывает создание curated memory, запись в SQLite и последующий retrieval.
 
+Подробный согласованный дизайн: [PERSONAL_DEVELOPMENT_DESIGN.md](PERSONAL_DEVELOPMENT_DESIGN.md).
+
 **Следующая техническая задача — Acquired Character Profile:** отдельное долговременное хранилище приобретённых взглядов, знаний, интересов и предпочтений, которое V сможет самостоятельно пополнять и пересматривать по результатам ExperienceReviewer. Оно должно быть полностью отделено от неизменяемого Seed Identity. Ни V, ни модельный reviewer не получают операции изменения исходного характера. Автоматическая запись всей переписки не включается.
 
 
