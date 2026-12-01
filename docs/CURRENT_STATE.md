@@ -549,20 +549,20 @@ At the next implementation slice, bounded event/person graph association was add
 
 ### Implementation
 
-- `memory_embeddings.py` provides `NvidiaNimEmbeddingProvider`, environment-gated `EmbeddingSettings` and `MemoryEmbeddingService`.
+- `memory_embeddings.py` provides `NvidiaNimEmbeddingProvider`, validated vector transport and `MemoryEmbeddingService`; the desktop application enables it only through the GUI preference.
 - Default model: `nvidia/nemotron-3.5-embed-1b`; default hosted base URL: `https://integrate.api.nvidia.com/v1`. The client sends `POST /v1/embeddings`, with `input_type=query` for current situation and `input_type=passage` for indexed memory text.
 - `personal_memory_store.py` creates a non-destructive `personal_memory_embeddings` table in existing databases. Embeddings are stored as float32 BLOB plus model ID, dimension and SHA-256 text hash; no new Python dependency was added (the app already uses `requests`).
 - At most 8 missing active/tentative/contested memory passages are embedded per activation. Search scans at most 500 indexed vectors. Query cache is process-local and bounded to 32 entries.
 - Similarity floor is cosine 0.35; semantic relevance contributes at most 0.44 and is combined with lexical relevance by taking the stronger signal, not summing both.
 - Query embeddings are skipped for bare alias/empty token queries. All semantic candidates still pass through existing memory type/status/ambiguous identity filters.
 - On provider failure, query and passage indexing use a 60-second cooldown. The ordinary lexical and graph association retrieval continues.
-- All runtime initialization paths use the same environment-gated activation factory.
+- All runtime initialization paths use the same setting-aware activation factory. The GUI checkbox reconfigures an already-open runtime immediately.
 
 ### Explicit opt-in and data boundary
 
-No network embedding calls happen by default. Hosted use requires both `V_MEMORY_EMBEDDINGS_ENABLED=1` and `V_MEMORY_EMBEDDINGS_API_KEY`. Optional settings: `V_MEMORY_EMBEDDINGS_BASE_URL`, `V_MEMORY_EMBEDDINGS_MODEL`, `V_MEMORY_EMBEDDINGS_TIMEOUT`. Hosted endpoint requests require HTTPS and a dedicated key; a localhost NIM-compatible service may use HTTP without a key.
+No network embedding calls happen by default. In the desktop app, enable **Settings → Behaviour → Semantic memory search (NVIDIA)**. The checkbox is off by default. The runtime reuses the existing `NVIDIA_API_KEY` constant from `portable_v5_nvidia.py`, which is also used by the main NVIDIA chat API; there is no second API-key setting. If the constant is blank or still contains the placeholder `"нет"`, the provider is not created and the UI reports that a real key is required.
 
-When enabled, the current bounded situation query and unindexed curated memory passages (title/summary/content/tags) are sent to the configured endpoint. This is not full anonymisation and may include personal data. The NVIDIA API key placeholder in `portable_v5_nvidia.py` was not changed; the embedding path uses its own explicit environment variable. No real API key is stored in this repository.
+When enabled, the current bounded situation query and unindexed curated memory passages (title/summary/content/tags) are sent to NVIDIA NIM. This is not full anonymisation and may include personal data. Selecting the checkbox is the explicit opt-in for this transfer. The app does not copy the existing key into SQLite or log it; no real API key is stored in this repository. Do not commit a real key to Git.
 
 The SQLite write is a derivative vector cache only. It does not create or alter personal memories, experience events, entity aliases, relationships, identity or Seed Identity. The user must explicitly opt in before any stored memory content is sent to a hosted provider.
 
