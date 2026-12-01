@@ -311,4 +311,4 @@ Minecraft bridge использует отдельный `MinecraftExperienceJou
 
 ### Что проверено
 
-GitHub Actions на commit \`999964b1439e35e59ec7b76105faae1291c4c2eb\`: Personal experience [#46673493262](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673493262) и Session Memory [#46673494233](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46673494233) успешны; \`py_compile\`, Node syntax, Minecraft journal **6/6**, Python \`unittest discover\` **201/201**. Тесты используют fake provider и не обращаются к NVIDIA. Живой NVIDIA endpoint, точность embedding-модели на реальной базе V и Windows runtime ещё не тестировались.
+GitHub Actions на текущей GUI-интеграции: Personal experience [#46677311009](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46677311009) и Session Memory [#46677207101](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46677207101) успешны. Python unit tests, py_compile (включая preference module), Node syntax и Minecraft journal tests пройдены. Тесты используют fake provider и не обращаются к NVIDIA. Живой NVIDIA endpoint, точность embedding-модели на реальной базе V и Windows runtime ещё не тестировались.
