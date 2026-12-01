@@ -66,6 +66,27 @@ class ExperienceReviewerTests(unittest.TestCase):
         self.assertIn("relationship_profiles", messages[1]["content"])
         self.assertIn("Не своди их к общему баллу", messages[1]["content"])
 
+    def test_user_report_guidance_limits_ordinary_conversation_capture(self):
+        observation = ExperienceObservation(
+            event_type="conversation_episode",
+            summary="Пользователь подтвердил важное решение по проекту.",
+            source_type="user_report",
+            source_ref="episode:session:1:12",
+        )
+        request = ExperienceReviewRequest(
+            observation=observation,
+            related_events=(),
+            related_memories=(),
+            signal_score=.5,
+        )
+        messages = ExperienceReviewer(lambda **kwargs: "{}").build_messages(request)
+        prompt = messages[1]["content"]
+        self.assertIn("только из его собственных слов", prompt)
+        self.assertIn("Не выводи устойчивый интерес из одного вопроса", prompt)
+        self.assertIn("Не сохраняй пароли, API-ключи, токены", prompt)
+        self.assertIn("Не сохраняй чувствительные подробности", prompt)
+        self.assertIn("ролевой игры, гипотезы, тестового примера", prompt)
+
     def test_reviewer_parses_json_fence_and_calls_configured_model(self):
         calls = []
 
