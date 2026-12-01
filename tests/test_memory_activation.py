@@ -152,11 +152,11 @@ class MemoryActivationTests(unittest.TestCase):
 
     def test_observed_unconfirmed_nickname_prompts_identity_clarification(self):
         person = self.store.register_entity(
-            "person", "Raven", namespace="minecraft:server-a",
+            "person", "UnconfirmedRaven", namespace="minecraft:server-a",
             metadata={"identity_status": "observed_unconfirmed", "first_seen_source": "minecraft"},
         )
         result = self.activation.activate(ActivationContext.from_values(
-            text="Raven вошёл в лобби", source_namespace="minecraft:server-a"
+            text="UnconfirmedRaven вошёл в лобби", source_namespace="minecraft:server-a"
         ))
         self.assertEqual(result.identity_resolutions[0]["status"], "matched")
         self.assertIn("личность человека за ним ещё не подтверждена", result.render_context())
