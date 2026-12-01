@@ -147,5 +147,37 @@ class MemoryEmbeddingTests(unittest.TestCase):
         self.assertIn("Название", memory_embedding_text(memory))
 
 
+    def test_query_provider_failure_uses_cooldown_instead_of_retrying_each_turn(self):
+        class FailingProvider:
+            model_id = "failing-model"
+            def __init__(self):
+                self.calls = 0
+            def embed(self, texts, *, input_type):
+                self.calls += 1
+                raise RuntimeError("offline")
+
+        provider = FailingProvider()
+        service = MemoryEmbeddingService(provider)
+        self.assertEqual(service.search(self.store, "first query"), ())
+        self.assertEqual(service.search(self.store, "second query"), ())
+        self.assertEqual(provider.calls, 1)
+
+    def test_runtime_uses_embeddings_only_after_environment_opt_in(self):
+        import os
+        from unittest.mock import patch
+        from personal_experience_runtime import PersonalExperienceRuntime
+
+        with patch.dict(os.environ, {}, clear=True):
+            disabled = PersonalExperienceRuntime._new_activation(self.store)
+            self.assertIsNone(disabled.embedding_service)
+        with patch.dict(os.environ, {
+            "V_MEMORY_EMBEDDINGS_ENABLED": "1",
+            "V_MEMORY_EMBEDDINGS_BASE_URL": "http://localhost:8000/v1",
+        }, clear=True):
+            enabled = PersonalExperienceRuntime._new_activation(self.store)
+            self.assertIsInstance(enabled.embedding_service, MemoryEmbeddingService)
+
+
+
 if __name__ == "__main__":
     unittest.main()

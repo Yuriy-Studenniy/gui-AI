@@ -10,6 +10,7 @@ import hashlib
 import math
 import os
 import threading
+import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional, Sequence
@@ -69,7 +70,7 @@ class EmbeddingSettings:
     base_url: str
     api_key: str
     model: str
-    timeout: float = 15.0
+    timeout: float = 8.0
 
     @classmethod
     def from_environment(cls, environ: Optional[Mapping[str, str]] = None) -> Optional["EmbeddingSettings"]:
@@ -88,10 +89,12 @@ class EmbeddingSettings:
         is_local = (parsed.hostname or "").casefold() in local_hosts
         # The hosted NVIDIA endpoint requires an explicit key. A local NIM may
         # be used without auth; arbitrary remote HTTP endpoints cannot.
+        if not is_local and parsed.scheme != "https":
+            return None
         if not api_key and not is_local:
             return None
         try:
-            timeout = max(3.0, min(60.0, float(env.get("V_MEMORY_EMBEDDINGS_TIMEOUT") or 15.0)))
+            timeout = max(3.0, min(60.0, float(env.get("V_MEMORY_EMBEDDINGS_TIMEOUT") or 8.0)))
         except (TypeError, ValueError):
             timeout = 15.0
         return cls(True, base_url, api_key, model, timeout)
@@ -102,7 +105,7 @@ class NvidiaNimEmbeddingProvider:
 
     def __init__(
         self, *, base_url: str = DEFAULT_BASE_URL, api_key: str = "",
-        model: str = DEFAULT_MODEL, timeout: float = 15.0, post=None,
+        model: str = DEFAULT_MODEL, timeout: float = 8.0, post=None,
     ) -> None:
         self.base_url = str(base_url or "").strip().rstrip("/")
         self.api_key = str(api_key or "").strip()
@@ -196,6 +199,9 @@ class MemoryEmbeddingService:
         self.query_cache_size = max(0, min(int(query_cache_size), 128))
         self._query_cache: OrderedDict[str, tuple[float, ...]] = OrderedDict()
         self._cache_lock = threading.RLock()
+        self._query_disabled_until = 0.0
+        self._index_disabled_until = 0.0
+        self._failure_cooldown_seconds = 60.0
 
     def _query_vector(self, query: str) -> tuple[float, ...]:
         key = hashlib.sha256(query.encode("utf-8")).hexdigest()
@@ -251,11 +257,19 @@ class MemoryEmbeddingService:
         query_text = " ".join(str(query or "").split())[:1800]
         if not query_text:
             return ()
-        query_vector = self._query_vector(query_text)
+        if time.monotonic() < self._query_disabled_until:
+            return ()
         try:
-            self._index_missing(store)
+            query_vector = self._query_vector(query_text)
         except Exception:
-            pass
+            self._query_disabled_until = time.monotonic() + self._failure_cooldown_seconds
+            return ()
+        if time.monotonic() >= self._index_disabled_until:
+            try:
+                self._index_missing(store)
+            except Exception:
+                # A failed passage batch is not retried on every conversational turn.
+                self._index_disabled_until = time.monotonic() + self._failure_cooldown_seconds
         records = store.list_memory_embeddings(
             self.model_id, statuses=DEFAULT_STATUSES, limit=self.corpus_limit
         )

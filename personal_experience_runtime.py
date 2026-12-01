@@ -116,7 +116,7 @@ class PersonalExperienceRuntime:
                 raise RuntimeError("Personal experience runtime is disabled after a storage error")
             if self._store is None:
                 self._store = PersonalMemoryStore(self.database_path)
-                self._activation = MemoryActivation(self._store)
+                self._activation = self._new_activation(self._store)
             store = self._store
         return store.register_entity(entity_type, canonical_name, **kwargs)
 
@@ -130,7 +130,7 @@ class PersonalExperienceRuntime:
                 if not self.database_path.is_file():
                     raise RuntimeError("Cannot queue identity clarification before a person entity exists")
                 self._store = PersonalMemoryStore(self.database_path)
-                self._activation = MemoryActivation(self._store)
+                self._activation = self._new_activation(self._store)
             store = self._store
         return store.queue_pending_identity_confirmation(entity_id, observed_alias, **kwargs)
 
@@ -142,7 +142,7 @@ class PersonalExperienceRuntime:
                 if not self.database_path.is_file():
                     return False
                 self._store = PersonalMemoryStore(self.database_path)
-                self._activation = MemoryActivation(self._store)
+                self._activation = self._new_activation(self._store)
             store = self._store
         return store.mark_identity_question_asked(entity_id, observed_alias, namespace=namespace)
 
@@ -152,7 +152,7 @@ class PersonalExperienceRuntime:
                 if not self.database_path.is_file():
                     return []
                 self._store = PersonalMemoryStore(self.database_path)
-                self._activation = MemoryActivation(self._store)
+                self._activation = self._new_activation(self._store)
             store = self._store
         return store.list_pending_identity_confirmations(limit=limit)
 
@@ -164,7 +164,7 @@ class PersonalExperienceRuntime:
                 if not self.database_path.is_file():
                     raise RuntimeError("No persistent identity records exist")
                 self._store = PersonalMemoryStore(self.database_path)
-                self._activation = MemoryActivation(self._store)
+                self._activation = self._new_activation(self._store)
             store = self._store
         return store.confirm_pending_identity(pending_id, canonical_name, **kwargs)
 
@@ -176,7 +176,7 @@ class PersonalExperienceRuntime:
                 if not self.database_path.is_file():
                     return False
                 self._store = PersonalMemoryStore(self.database_path)
-                self._activation = MemoryActivation(self._store)
+                self._activation = self._new_activation(self._store)
             store = self._store
         return store.dismiss_pending_identity_confirmation(pending_id, reason=reason)
 
@@ -189,7 +189,7 @@ class PersonalExperienceRuntime:
                 if not self.database_path.is_file():
                     raise RuntimeError("Cannot confirm identity before a person entity exists")
                 self._store = PersonalMemoryStore(self.database_path)
-                self._activation = MemoryActivation(self._store)
+                self._activation = self._new_activation(self._store)
             store = self._store
         return store.confirm_entity_identity(entity_id, canonical_name, **kwargs)
 
@@ -202,7 +202,7 @@ class PersonalExperienceRuntime:
                 if not self.database_path.is_file():
                     raise RuntimeError("Cannot add an alias before an entity/database exists")
                 self._store = PersonalMemoryStore(self.database_path)
-                self._activation = MemoryActivation(self._store)
+                self._activation = self._new_activation(self._store)
             store = self._store
         return store.add_entity_alias(entity_id, alias, **kwargs)
 
@@ -212,7 +212,7 @@ class PersonalExperienceRuntime:
                 if not self.database_path.is_file():
                     return []
                 self._store = PersonalMemoryStore(self.database_path)
-                self._activation = MemoryActivation(self._store)
+                self._activation = self._new_activation(self._store)
             store = self._store
         return store.find_memories_by_source_event(event_id, limit=limit)
 

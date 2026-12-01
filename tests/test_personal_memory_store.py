@@ -381,5 +381,22 @@ class PersonalMemoryStoreTests(unittest.TestCase):
 
 
 
+    def test_memory_embeddings_survive_database_restart(self):
+        memory = self.store.create_memory(
+            "knowledge", "Персистентный вектор", "Сводка", "Содержание",
+            source_type="manual", status="active",
+        )
+        self.store.save_memory_embedding(
+            memory["memory_id"], "restart-model", "restart-hash", [0.25, 0.75]
+        )
+        self.store.close()
+        self.store = PersonalMemoryStore(self.db_path)
+        record = self.store.list_memory_embeddings("restart-model")
+        self.assertEqual(len(record), 1)
+        self.assertEqual(record[0]["text_hash"], "restart-hash")
+        self.assertEqual(record[0]["embedding"], (0.25, 0.75))
+
+
+
 if __name__ == "__main__":
     unittest.main()
