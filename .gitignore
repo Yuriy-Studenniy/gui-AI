@@ -9,3 +9,5 @@ minecraft_experience_events.json.tmp
 # Local opt-in preference; contains no secrets or memory content
 semantic_memory_search.json
 semantic_memory_search.json.tmp
+reasoning_mode.json
+reasoning_mode.json.tmp
