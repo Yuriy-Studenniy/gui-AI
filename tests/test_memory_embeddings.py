@@ -162,20 +162,37 @@ class MemoryEmbeddingTests(unittest.TestCase):
         self.assertEqual(service.search(self.store, "second query"), ())
         self.assertEqual(provider.calls, 1)
 
-    def test_runtime_uses_embeddings_only_after_environment_opt_in(self):
-        import os
-        from unittest.mock import patch
+    def test_runtime_uses_existing_nvidia_key_only_when_setting_is_enabled(self):
         from personal_experience_runtime import PersonalExperienceRuntime
 
-        with patch.dict(os.environ, {}, clear=True):
-            disabled = PersonalExperienceRuntime._new_activation(self.store)
-            self.assertIsNone(disabled.embedding_service)
-        with patch.dict(os.environ, {
-            "V_MEMORY_EMBEDDINGS_ENABLED": "1",
-            "V_MEMORY_EMBEDDINGS_BASE_URL": "http://localhost:8000/v1",
-        }, clear=True):
-            enabled = PersonalExperienceRuntime._new_activation(self.store)
-            self.assertIsInstance(enabled.embedding_service, MemoryEmbeddingService)
+        runtime = PersonalExperienceRuntime(":memory:", embedding_api_key="test-key")
+        disabled = runtime._new_activation(self.store)
+        self.assertIsNone(disabled.embedding_service)
+
+        self.assertEqual(
+            runtime.configure_semantic_search(enabled=True, api_key="test-key"),
+            "enabled",
+        )
+        enabled = runtime._new_activation(self.store)
+        self.assertIsInstance(enabled.embedding_service, MemoryEmbeddingService)
+        self.assertEqual(enabled.embedding_service.provider.api_key, "test-key")
+
+        self.assertEqual(
+            runtime.configure_semantic_search(enabled=False, api_key="test-key"),
+            "disabled",
+        )
+        disabled_again = runtime._new_activation(self.store)
+        self.assertIsNone(disabled_again.embedding_service)
+
+    def test_semantic_search_setting_requires_a_real_existing_script_key(self):
+        from personal_experience_runtime import PersonalExperienceRuntime
+
+        runtime = PersonalExperienceRuntime(":memory:")
+        self.assertEqual(
+            runtime.configure_semantic_search(enabled=True, api_key="нет"),
+            "missing_api_key",
+        )
+        self.assertIsNone(runtime._new_activation(self.store).embedding_service)
 
 
 
