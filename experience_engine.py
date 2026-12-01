@@ -204,6 +204,12 @@ class ExperienceEngine:
                 signal
             )
         if observation.event_id and self.store.get_event(observation.event_id) is not None:
+            if source_ids:
+                self.store.mark_external_event_ids_processed(
+                    source_ids,
+                    disposition="reconciled_existing_event",
+                    source_ref=observation.source_ref,
+                )
             return ExperienceProcessResult(
                 "duplicate_event", "this observation event ID was already recorded", signal
             )
