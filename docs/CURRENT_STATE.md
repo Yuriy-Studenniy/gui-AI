@@ -464,3 +464,37 @@ PersonalMemoryStore.confirm_entity_identity() и PersonalExperienceRuntime.confi
 **CI:** GitHub Actions run [46631249632](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46631249632), commit `4e02ff0dc71c2a6287956f571ab44fdd31a19293`: Python 3.11 `py_compile` passed; `node --check mc_bot.js` и `mc_experience_journal.js` passed; Node built-in journal tests **6 passed**; общий Python `unittest discover` **164 passed**. Всего в Personal Experience workflow — **170 автоматических тестов**. Второй, существующий Session Memory workflow [46631249597](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46631249597) также завершился успешно на том же HEAD.
 
 **Не проверено вживую:** запись/rename `minecraft_experience_events.json` на Windows; запуск `mc_bot.js` в целевой версии Mineflayer/Minecraft; фактическое событие смерти, успешный крафт, завершение добычи и победа над мобом; доставка до Python/SQLite и повтор после перезапуска. Это следующий необходимый gate — Windows/Minecraft live test. `main` по-прежнему не менялся.
+
+
+## 28. Automatic situation-driven memory activation — first structured code slice
+
+**Branch:** feature/character-core  
+**Status:** source changes are present; automated CI and Windows runtime for this slice have not yet been confirmed.
+
+### Changed components
+
+- memory_activation.py — ActivationContext now supports activity, goals, observed objects, recent actions, tool results, bounded recent context fragments, explicit EntityMention records and source namespace.
+- memory_activation.py — candidate retrieval runs over bounded situation channels independently, then ranks current-request evidence higher than recent-context fragments. It can expose a possible person inferred from a retrieved person-linked episode when the current phrasing refers to a person without naming them; this is explicitly marked as a hypothesis, never as confirmed identity.
+- memory_text.py — dependency-free lexical normalization of common Russian inflections and simple English endings (e.g. «помогал» / «помог»). This is not semantic embedding retrieval or synonym understanding.
+- personal_memory_store.py — FTS/fallback search uses the shared normalized tokens.
+- portable_v5_nvidia.py — every invocation of the shared conversational context builder now calls MemoryActivation with current request, up to six recent visible messages, and structured situation inputs. Main chat additionally passes vision description, web search result and current Minecraft context. Minecraft participant arrivals pass player names and server namespace as structured entity mentions.
+- tests/test_memory_activation.py — added scenarios for name-free person descriptions, recent context fragments and structured task/activity/object facts.
+
+### Boundaries and safety
+
+- Memory activation is read-only. It does not create memories, events or entities.
+- Missing personal_experience.sqlite3 remains neutral; the runtime does not create an empty DB during read-through.
+- Ambiguous names do not merge entities and do not load candidate relationship profiles.
+- Inferred people are hypotheses from retrieved episodes, not confirmed identity links.
+- The system still retrieves a bounded subset; it does not inject the full history.
+- Seed Identity and Character Core stable profile were not modified by this code slice.
+
+### Not yet implemented / not yet confirmed
+
+- Compact always-available World State with active people/projects/tasks/ongoing commitments.
+- Embedding/semantic retrieval for synonyms and distant paraphrases.
+- Automatic activation for every non-conversational perception tick in all adapters; this slice covers conversational paths that use the shared builder and the structured Minecraft arrival handoff.
+- Full Windows live verification across regular chat, voice, autonomous reactions, GUI observations and Minecraft.
+- New GitHub Actions run status for these code changes.
+
+Next implementation remains completion of Situation Context/World State and semantic associative retrieval before Acquired Character Profile.
