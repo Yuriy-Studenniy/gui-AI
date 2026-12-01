@@ -320,26 +320,45 @@ class MemoryActivation:
 
         type_filter = {x.casefold() for x in context.memory_types}
         ambiguous_entity_ids = structured_ambiguous | text_ambiguous
-        ranked = []
-        for memory in candidates.values():
+        person_reference_words = set().union(*(
+            _tokens(word) for word in (
+                "человек", "человека", "человеком", "парень", "парня", "парнем",
+                "девушка", "девушку", "девушки", "друг", "друга", "другом",
+                "знакомый", "знакомого", "знакомая", "знакомую",
+                "тот", "того", "та", "тому", "который", "которая", "кто", "он", "она",
+                "someone", "person", "guy", "friend", "who", "that",
+            )
+        ))
+        has_person_reference = bool(_tokens(combined_text).intersection(person_reference_words))
+        primary_tokens = _tokens(primary_text)
+
+        def score_memory(
+            memory: Mapping[str, Any],
+            *,
+            association_strength: float = 0.0,
+            association_reasons: Iterable[str] = (),
+        ) -> Optional[ActivatedMemory]:
             linked_entities = {
                 str(item.get("entity_id") or "")
                 for item in memory.get("entities") or ()
             }
-            # Do not let lexical overlap bypass an ambiguous person mention:
-            # relationship/personal episodes linked to any candidate stay hidden.
+            # Neither lexical search nor graph expansion may bypass an ambiguous
+            # identity. All personal rows linked to any ambiguous candidate stay hidden.
             if linked_entities.intersection(ambiguous_entity_ids):
-                continue
-            if type_filter and memory.get("memory_type") not in type_filter:
-                continue
+                return None
+            if type_filter and str(memory.get("memory_type") or "").casefold() not in type_filter:
+                return None
             multiplier = self.STATUS_MULTIPLIERS.get(str(memory.get("status") or ""))
             if multiplier is None:
-                continue
-            full_text = " ".join((str(memory.get("title") or ""), str(memory.get("summary") or ""),
-                                  str(memory.get("content") or ""), " ".join(memory.get("tags") or ())))
+                return None
+            full_text = " ".join((
+                str(memory.get("title") or ""),
+                str(memory.get("summary") or ""),
+                str(memory.get("content") or ""),
+                " ".join(memory.get("tags") or ()),
+            ))
             memory_tokens = _tokens(full_text)
             overlap = query_tokens.intersection(memory_tokens)
-            primary_tokens = _tokens(primary_text)
             primary_overlap = primary_tokens.intersection(memory_tokens)
             lexical_primary = (
                 .52 * len(primary_overlap) / min(5, len(primary_tokens))
@@ -360,18 +379,17 @@ class MemoryActivation:
                 reasons.append("лексическое совпадение: " + ", ".join(sorted(overlap)[:6]))
             if lexical_fragment > lexical_primary:
                 reasons.append("совпадение с недавним контекстом ситуации")
-            linked = {str(x.get("entity_id")) for x in memory.get("entities") or ()}
             entity_score = 0.0
-            if linked.intersection(structured_ids):
+            if linked_entities.intersection(structured_ids):
                 entity_score = .48
                 reasons.append("связано с распознанным участником/объектом текущего события")
-            elif linked.intersection(text_ids):
+            elif linked_entities.intersection(text_ids):
                 entity_score = .34
                 reasons.append("имя упомянуто в содержательном контексте")
-            elif linked.intersection(structured_ambiguous):
+            elif linked_entities.intersection(structured_ambiguous):
                 entity_score = .22
                 reasons.append("связано с одним из неоднозначно распознанных участников")
-            elif linked.intersection(text_ambiguous):
+            elif linked_entities.intersection(text_ambiguous):
                 entity_score = .03
                 reasons.append("имя неоднозначно и лишь упомянуто в тексте")
             tag_hits = {str(x).casefold() for x in memory.get("tags") or ()}.intersection(
@@ -379,15 +397,132 @@ class MemoryActivation:
             tag_score = min(.12, .06 * len(tag_hits))
             if tag_hits:
                 reasons.append("совпали теги: " + ", ".join(sorted(tag_hits)[:5]))
-            score = (lexical + entity_score + tag_score +
-                     .06 * float(memory.get("significance", 0)) +
-                     .05 * float(memory.get("confidence", 0))) * multiplier
+            association_score = max(0.0, min(.18, float(association_strength)))
+            reasons.extend(str(item) for item in association_reasons if str(item))
+            score = (
+                lexical + entity_score + tag_score + association_score
+                + .06 * float(memory.get("significance", 0))
+                + .05 * float(memory.get("confidence", 0))
+            ) * multiplier
             score = max(0.0, min(1.0, score))
-            if score >= context.min_score:
-                ranked.append(ActivatedMemory(memory, score, tuple(reasons)))
-        ranked.sort(key=lambda x: (-x.score, -float(x.memory.get("significance", 0)),
-                                   str(x.memory.get("occurred_at") or ""),
-                                   str(x.memory.get("memory_id") or "")))
+            if score < context.min_score:
+                return None
+            return ActivatedMemory(memory, score, tuple(dict.fromkeys(reasons)))
+
+        def rank_key(item: ActivatedMemory):
+            return (
+                -item.score,
+                -float(item.memory.get("significance", 0)),
+                str(item.memory.get("occurred_at") or ""),
+                str(item.memory.get("memory_id") or ""),
+            )
+
+        # First pass: retrieve and rank only direct lexical/entity candidates.
+        base_ranked = []
+        for memory in candidates.values():
+            selected = score_memory(memory)
+            if selected is not None:
+                base_ranked.append(selected)
+        base_ranked.sort(key=rank_key)
+
+        # Bounded associative expansion:
+        # 1) sibling memories derived from the exact same immutable source event;
+        # 2) for a name-free person reference, a few memories linked to a person
+        #    in a strong seed episode. This is a hypothesis, never identity proof.
+        association_strengths: dict[str, float] = {}
+        association_reasons: dict[str, set[str]] = {}
+        association_added: set[str] = set()
+        expanded_people: set[str] = set()
+        max_associations = 12
+        seed_memories = [
+            item for item in base_ranked
+            if item.score >= max(context.min_score, .20)
+        ][:4]
+
+        for seed in seed_memories:
+            seed_memory = seed.memory
+            seed_id = str(seed_memory.get("memory_id") or "")
+            event_ids = tuple(seed_memory.get("source_event_ids") or ())[:2]
+            for event_id in event_ids:
+                if not event_id:
+                    continue
+                try:
+                    related_rows = self.store.find_memories_by_source_event(
+                        str(event_id), limit=12
+                    )
+                except Exception:
+                    related_rows = []
+                for related in related_rows:
+                    related_id = str(related.get("memory_id") or "")
+                    if not related_id or related_id == seed_id:
+                        continue
+                    if related_id not in candidates and len(association_added) >= max_associations:
+                        continue
+                    if related_id not in candidates:
+                        association_added.add(related_id)
+                        candidates[related_id] = related
+                    association_strengths[related_id] = max(
+                        association_strengths.get(related_id, 0.0),
+                        min(.18, seed.score * .28),
+                    )
+                    association_reasons.setdefault(related_id, set()).add(
+                        "связано с тем же исходным событием"
+                    )
+
+            # Only attempt name-free person recall when there is no ambiguous
+            # nickname in the current situation and no already-resolved person.
+            if not has_person_reference or ambiguous_entity_ids or (structured_ids | text_ids):
+                continue
+            for link in seed_memory.get("entities") or ():
+                entity_id = str(link.get("entity_id") or "")
+                if not entity_id or entity_id in expanded_people:
+                    continue
+                entity = self.store.get_entity(entity_id)
+                if not entity or entity.get("entity_type") != "person":
+                    continue
+                metadata = entity.get("metadata") or {}
+                if metadata.get("identity_status") == "observed_unconfirmed":
+                    continue
+                expanded_people.add(entity_id)
+                try:
+                    related_rows = self.store.list_memories(
+                        entity_ids=[entity_id],
+                        memory_types=context.memory_types or None,
+                        statuses=("active", "tentative", "contested"),
+                        limit=10,
+                    )
+                except Exception:
+                    related_rows = []
+                for related in related_rows:
+                    related_id = str(related.get("memory_id") or "")
+                    if not related_id or related_id == seed_id:
+                        continue
+                    if related_id not in candidates and len(association_added) >= max_associations:
+                        continue
+                    if related_id not in candidates:
+                        association_added.add(related_id)
+                        candidates[related_id] = related
+                    association_strengths[related_id] = max(
+                        association_strengths.get(related_id, 0.0),
+                        min(.15, seed.score * .22),
+                    )
+                    association_reasons.setdefault(related_id, set()).add(
+                        "связано с возможным участником найденного эпизода; ассоциативная гипотеза"
+                    )
+
+        # Second pass includes the bounded association results, but the original
+        # direct evidence keeps its higher lexical/entity score.
+        ranked = []
+        for memory in candidates.values():
+            memory_id = str(memory.get("memory_id") or "")
+            selected = score_memory(
+                memory,
+                association_strength=association_strengths.get(memory_id, 0.0),
+                association_reasons=sorted(association_reasons.get(memory_id, ())),
+            )
+            if selected is not None:
+                ranked.append(selected)
+        ranked.sort(key=rank_key)
         # Do not expose a relationship profile for a merely ambiguous nickname.
         known_people = structured_ids | text_ids
         known_people.difference_update(structured_ambiguous)
@@ -403,18 +538,8 @@ class MemoryActivation:
                     relationship_profiles.append(profile)
         selected_memories = tuple(ranked[:context.max_results])
         possible_people: dict[str, dict[str, Any]] = {}
-        person_reference_words = set().union(*(
-            _tokens(word) for word in (
-                "человек", "человека", "человеком", "парень", "парня", "парнем",
-                "девушка", "девушку", "девушки", "друг", "друга", "другом",
-                "знакомый", "знакомого", "знакомая", "знакомую",
-                "тот", "того", "та", "тому", "который", "которая", "кто", "он", "она",
-                "someone", "person", "guy", "friend", "who", "that",
-            )
-        ))
-        has_person_reference = bool(_tokens(combined_text).intersection(person_reference_words))
         blocked_people = known_people | structured_ambiguous | text_ambiguous
-        if has_person_reference:
+        if has_person_reference and not ambiguous_entity_ids:
             for selected in selected_memories:
                 if selected.score < max(0.16, context.min_score):
                     continue

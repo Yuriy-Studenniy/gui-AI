@@ -275,5 +275,119 @@ class MemoryActivationTests(unittest.TestCase):
         self.assertIn("environment_observation", rendered)
 
 
+    def test_associative_expansion_retrieves_sibling_memory_from_same_source_event(self):
+        event = self.store.record_event(
+            "mission_outcome",
+            "Команда победила ледяного босса и исследовала пещеру.",
+            source_type="environment_observation",
+        )
+        self.store.create_memory(
+            "knowledge", "Огненная атака против ледяного босса",
+            "Огненная атака эффективна против ледяного босса.",
+            "В миссии огонь наносил ледяному боссу повышенный урон.",
+            source_type="environment_observation", confidence=.9,
+            significance=.8, status="active",
+            source_event_ids=[event["event_id"]],
+        )
+        sibling = self.store.create_memory(
+            "episode", "Редкий минерал у шахты",
+            "V нашла редкий минерал возле входа в пещеру.",
+            "После боя V обнаружила редкий минерал и забрала его.",
+            source_type="environment_observation", confidence=.85,
+            significance=.7, status="active",
+            source_event_ids=[event["event_id"]],
+        )
+
+        result = self.activation.activate(ActivationContext.from_values(
+            text="Как победить ледяного босса?"
+        ))
+        selected = {
+            item.memory["memory_id"]: item
+            for item in result.memories
+        }
+        self.assertIn(sibling["memory_id"], selected)
+        self.assertIn(
+            "связано с тем же исходным событием",
+            selected[sibling["memory_id"]].reasons,
+        )
+
+    def test_name_free_person_reference_expands_history_from_a_relevant_episode(self):
+        alex_id = self.alex["entity_id"]
+        help_event = self.store.record_event(
+            "player_help", "Алексей помог V в первой совместной миссии.",
+            source_type="environment_observation", entities=[alex_id],
+        )
+        self.store.create_memory(
+            "episode", "Помощь в первой миссии",
+            "Алексей помог V разобраться с добычей и защититься от противников.",
+            "Во время совместной миссии Алексей объяснил механику и прикрыл V в бою.",
+            source_type="environment_observation", confidence=.92,
+            significance=.86, status="active", entities=[alex_id],
+            source_event_ids=[help_event["event_id"]],
+        )
+        build_event = self.store.record_event(
+            "base_build", "Алексей и V вместе построили базу.",
+            source_type="environment_observation", entities=[alex_id],
+        )
+        other_memory = self.store.create_memory(
+            "episode", "Совместная постройка базы",
+            "Алексей строил базу вместе с V.",
+            "На следующей игровой сессии они собрали материалы и построили базу.",
+            source_type="environment_observation", confidence=.88,
+            significance=.72, status="active", entities=[alex_id],
+            source_event_ids=[build_event["event_id"]],
+        )
+
+        result = self.activation.activate(ActivationContext.from_values(
+            text="Вспомни человека, который помог нам в первой миссии."
+        ))
+        selected = {
+            item.memory["memory_id"]: item
+            for item in result.memories
+        }
+        self.assertIn(other_memory["memory_id"], selected)
+        self.assertTrue(any(
+            "возможным участником найденного эпизода" in reason
+            for reason in selected[other_memory["memory_id"]].reasons
+        ))
+
+    def test_ambiguous_name_disables_name_free_person_association(self):
+        sergey = self.store.register_entity("person", "Сергей")
+        sergey_id = sergey["entity_id"]
+        first_event = self.store.record_event(
+            "repair_help", "Сергей помог V с ремонтом дома.",
+            source_type="environment_observation", entities=[sergey_id],
+        )
+        self.store.create_memory(
+            "episode", "Помощь Сергея с ремонтом",
+            "Сергей помог V с ремонтом старого дома.",
+            "Они вместе починили крышу и укрепили стены.",
+            source_type="environment_observation", confidence=.9,
+            significance=.85, status="active", entities=[sergey_id],
+            source_event_ids=[first_event["event_id"]],
+        )
+        other_event = self.store.record_event(
+            "trip", "Сергей путешествовал с V.",
+            source_type="environment_observation", entities=[sergey_id],
+        )
+        other_memory = self.store.create_memory(
+            "episode", "Поездка Сергея на север",
+            "Сергей ездил с V на север.",
+            "Во время поездки они исследовали новый регион.",
+            source_type="environment_observation", confidence=.9,
+            significance=.8, status="active", entities=[sergey_id],
+            source_event_ids=[other_event["event_id"]],
+        )
+
+        result = self.activation.activate(ActivationContext.from_values(
+            text="Shadow, вспомни парня, который помог с ремонтом."
+        ))
+        selected_ids = {item.memory["memory_id"] for item in result.memories}
+        self.assertIn("ambiguous", [item["status"] for item in result.identity_resolutions])
+        self.assertNotIn(other_memory["memory_id"], selected_ids)
+        self.assertEqual(result.possible_people, ())
+
+
+
 if __name__ == "__main__":
     unittest.main()
