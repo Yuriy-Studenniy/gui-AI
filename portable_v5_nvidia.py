@@ -263,7 +263,7 @@ gui_queue = SessionAwareQueue()
 def _console_log(message: str, source: str = "TOOL"):
     """Queue a durable, concise event for the GUI journal from any worker thread."""
     try:
-        cleaned = re.sub(r"\\s+", " ", str(message or "")).strip()
+        cleaned = re.sub(r"\s+", " ", str(message or "")).strip()
         if cleaned:
             gui_queue.put(("console_event", (str(source or "TOOL")[:8], cleaned[:220])))
     except Exception:
@@ -6509,9 +6509,17 @@ class App(ctk.CTk):
                 if hasattr(self, "console_set_status"):
                     self.console_set_status(status_text)
                 lowered = status_text.casefold()
-                if any(token in lowered for token in ("❌", "⚠️", "ошибка", "не удалось", "не найден")):
-                    if hasattr(self, "console_event"):
-                        self.console_event(status_text, "WARN")
+                # These repeated phase labels occupy one live row; all other
+                # meaningful status messages remain in the event history.
+                transient_phrases = (
+                    "думаю", "сама заговорила", "озвучиваю", "готов",
+                )
+                is_transient = any(phrase in lowered for phrase in transient_phrases)
+                if not is_transient and hasattr(self, "console_event"):
+                    source = "WARN" if any(
+                        token in lowered for token in ("❌", "⚠", "ошибка", "не удалось", "не найден")
+                    ) else "STATUS"
+                    self.console_event(status_text, source)
             elif cmd == "console_event":
                 if hasattr(self, "console_event"):
                     try:
