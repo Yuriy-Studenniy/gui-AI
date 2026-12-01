@@ -208,8 +208,18 @@ class ExperienceEngine:
             if observation.event_id else None
         )
         if existing_observation_event is not None and not source_ids:
+            existing_memories = self.store.find_memories_by_source_event(
+                observation.event_id, limit=1
+            )
+            if existing_memories:
+                return ExperienceProcessResult(
+                    "duplicate_memory", "this event already produced a curated memory",
+                    signal, event=existing_observation_event,
+                    memory=existing_memories[0],
+                )
             return ExperienceProcessResult(
-                "duplicate_event", "this observation event ID was already recorded", signal
+                "duplicate_event", "this observation event ID was already recorded", signal,
+                event=existing_observation_event,
             )
 
         flags = {str(flag).strip().casefold() for flag in observation.context_flags}
