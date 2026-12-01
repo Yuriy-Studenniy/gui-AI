@@ -134,7 +134,9 @@ def prepare_minecraft_activity_observation(
         source_event_id = _clean(raw.get("event_id"), 180)
         if not source_event_id:
             continue
-        details = raw.get("details") if isinstance(raw.get("details"), Mapping) else raw
+        details = dict(raw.get("details")) if isinstance(raw.get("details"), Mapping) else dict(raw)
+        details.setdefault("event_id", source_event_id)
+        details.setdefault("occurred_at", raw.get("occurred_at", ""))
         normalized = _safe_details(kind, details)
         if kind == "mining_completed" and normalized["mined"] <= 0:
             continue
