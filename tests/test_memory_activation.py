@@ -352,6 +352,7 @@ class MemoryActivationTests(unittest.TestCase):
         ))
 
     def test_ambiguous_name_disables_name_free_person_association(self):
+        self.store.add_entity_alias(self.alex["entity_id"], "Shadow")
         sergey = self.store.register_entity("person", "Сергей")
         sergey_id = sergey["entity_id"]
         first_event = self.store.record_event(
