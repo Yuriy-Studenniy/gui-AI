@@ -168,6 +168,44 @@ class MemoryActivationTests(unittest.TestCase):
         ids = {x.memory["memory_id"] for x in result.memories}
         self.assertIn(self.boss_memory["memory_id"], ids)
 
+    def test_description_without_name_can_recall_linked_person_from_episode(self):
+        result = self.activation.activate(ActivationContext.from_values(
+            text="А помнишь того парня, который нам помогал?"
+        ))
+        ids = {item.memory["memory_id"] for item in result.memories}
+        self.assertIn(self.alex_memory["memory_id"], ids)
+        self.assertTrue(any(
+            person["entity_id"] == self.alex["entity_id"]
+            for person in result.possible_people
+        ))
+        rendered = result.render_context()
+        self.assertIn("Возможная ссылка на знакомого человека", rendered)
+        self.assertIn("Это гипотеза по контексту", rendered)
+
+    def test_recent_context_fragment_can_activate_prior_person_history(self):
+        result = self.activation.activate(ActivationContext.from_values(
+            text="Продолжим разговор?",
+            context_fragments=["Raven снова появился после прошлой совместной миссии."],
+        ))
+        self.assertEqual(result.identity_resolutions[0]["status"], "matched")
+        self.assertIn(
+            self.alex_memory["memory_id"],
+            {item.memory["memory_id"] for item in result.memories},
+        )
+
+    def test_structured_activity_and_goal_can_activate_memory_without_name(self):
+        result = self.activation.activate(ActivationContext.from_values(
+            text="Что лучше сделать сейчас?",
+            activity="сражение в игре",
+            goals=["победить ледяного босса"],
+            observed_objects=["ледяной босс"],
+            recent_actions=["V уже попробовала огненную атаку"],
+        ))
+        self.assertIn(
+            self.boss_memory["memory_id"],
+            {item.memory["memory_id"] for item in result.memories},
+        )
+
     def test_unrelated_memory_is_not_loaded_for_known_person(self):
         result = self.activation.activate(ActivationContext.from_values(entity_mentions=["Raven"]))
         ids = {x.memory["memory_id"] for x in result.memories}
