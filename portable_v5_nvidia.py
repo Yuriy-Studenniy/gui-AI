@@ -6504,26 +6504,38 @@ class App(ctk.CTk):
         while not gui_queue.empty():
             cmd, data = gui_queue.get()
             if cmd == "status":
-                self.status_bar.configure(text=data)
+                status_text = str(data or "")
+                self.status_bar.configure(text=status_text)
+                if hasattr(self, "console_set_status"):
+                    self.console_set_status(status_text)
+                lowered = status_text.casefold()
+                if any(token in lowered for token in ("❌", "⚠️", "ошибка", "не удалось", "не найден")):
+                    if hasattr(self, "console_event"):
+                        self.console_event(status_text, "WARN")
+            elif cmd == "console_event":
                 if hasattr(self, "console_event"):
-                    self.console_event(data, "STATUS")
+                    try:
+                        source, message = data
+                    except Exception:
+                        source, message = "SYS", str(data)
+                    self.console_event(message, source)
             elif cmd == "state":
-                if hasattr(self, "console_event"):
-                    self.console_event(f"V STATE / {data}", "STATE")
                 if hasattr(self, "avatar_window") and self.avatar_window and self.avatar_window.window.winfo_exists():
                     self.avatar_window.set_state(data)
-                state_icons = {
-                    "idle": "✅",
-                    "thinking": "🤔",
-                    "searching": "🔍",
-                    "reading": "📄",
-                    "talking": "🗣️"
+                state_labels = {
+                    "idle": ("✅", "ГОТОВО / ОЖИДАНИЕ ЗАПРОСА"),
+                    "thinking": ("◌", "ФОРМИРУЮ ОТВЕТ"),
+                    "searching": ("⌕", "ВЫПОЛНЯЮ ПОИСК"),
+                    "reading": ("▤", "ЧИТАЮ ИСТОЧНИК"),
+                    "talking": ("▶", "ВОСПРОИЗВЕДЕНИЕ ГОЛОСА"),
                 }
-                icon = state_icons.get(data, "✅")
+                icon, label = state_labels.get(data, ("●", str(data).upper()))
                 if data != "idle":
-                    self.status_bar.configure(text=f"{icon} {data.capitalize()}...")
+                    self.status_bar.configure(text=f"{icon} {label}")
                 else:
-                    self.status_bar.configure(text="✅ Готов")
+                    self.status_bar.configure(text="✅ ГОТОВО")
+                if hasattr(self, "console_set_status"):
+                    self.console_set_status(label)
             elif cmd == "session_message":
                 session_id, role, message_text = data
                 if session_id == chat_history.session_id:
