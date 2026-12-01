@@ -118,6 +118,12 @@ class PersonalMemoryStore:
                     source_ref TEXT NOT NULL DEFAULT '', confidence REAL NOT NULL,
                     observed_at TEXT NOT NULL, recorded_at TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS idx_event_time ON experience_events(observed_at);
+                CREATE TABLE IF NOT EXISTS external_event_receipts(
+                    source_event_id TEXT PRIMARY KEY,
+                    experience_event_id TEXT REFERENCES experience_events(event_id),
+                    source_ref TEXT NOT NULL DEFAULT '',
+                    disposition TEXT NOT NULL,
+                    processed_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS event_entities(
                     event_id TEXT NOT NULL REFERENCES experience_events(event_id),
                     entity_id TEXT NOT NULL REFERENCES entities(entity_id), role TEXT NOT NULL,
@@ -378,6 +384,67 @@ class PersonalMemoryStore:
                 "confidence": float(row["confidence"]), "observed_at": row["observed_at"],
                 "recorded_at": row["recorded_at"], "entities": self._event_links(row["event_id"])}
 
+    def get_processed_external_event_ids(self, source_event_ids: Iterable[str]) -> set[str]:
+        ids = list(dict.fromkeys(
+            _clean(item, 180) for item in (source_event_ids or ()) if _clean(item, 180)
+        ))
+        if not ids:
+            return set()
+        found = set()
+        with self._lock:
+            self._ensure_open()
+            for offset in range(0, len(ids), 400):
+                batch = ids[offset:offset + 400]
+                rows = self._db.execute(
+                    "SELECT source_event_id FROM external_event_receipts WHERE source_event_id IN (" +
+                    ",".join("?" for _ in batch) + ")",
+                    batch,
+                ).fetchall()
+                found.update(str(row["source_event_id"]) for row in rows)
+        return found
+
+    def mark_external_event_ids_processed(
+        self, source_event_ids: Iterable[str], *,
+        disposition: str = "rejected", source_ref: str = "",
+    ) -> int:
+        """Record that V reviewed source events even when she chose not to retain them.
+
+        These receipts contain identifiers only, not the rejected event content.
+        They prevent the same game outcome from repeatedly invoking the reviewer.
+        """
+        ids = list(dict.fromkeys(
+            _clean(item, 180) for item in (source_event_ids or ()) if _clean(item, 180)
+        ))
+        state = _clean(disposition, 40).casefold() or "reviewed"
+        if not ids:
+            return 0
+        now, source = _utc_now(), _clean(source_ref, 240)
+        with self._lock:
+            self._ensure_open()
+            try:
+                before = self._db.total_changes
+                self._db.executemany(
+                    """INSERT OR IGNORE INTO external_event_receipts
+                       (source_event_id,experience_event_id,source_ref,disposition,processed_at)
+                       VALUES(?,NULL,?,?,?)""",
+                    [(item, source, state, now) for item in ids],
+                )
+                self._db.commit()
+                return self._db.total_changes - before
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def list_external_event_receipts(self, *, limit: int = 100) -> list[dict[str, Any]]:
+        with self._lock:
+            self._ensure_open()
+            rows = self._db.execute(
+                """SELECT source_event_id,experience_event_id,source_ref,disposition,processed_at
+                   FROM external_event_receipts ORDER BY processed_at DESC LIMIT ?""",
+                (max(1, min(int(limit), 500)),),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
     def record_event(self, event_type: str, summary: str, *, details: Optional[Mapping[str, Any]] = None,
                      source_type: str, source_ref: str = "", confidence: float = 1.0,
                      observed_at: Optional[str] = None, event_id: Optional[str] = None,
@@ -402,6 +469,18 @@ class PersonalMemoryStore:
                                   score, observed, recorded))
                 self._db.executemany("INSERT INTO event_entities VALUES(?,?,?)",
                                      [(uid, eid, role) for eid, role in links])
+                external_ids = details.get("source_event_ids", ()) if isinstance(details, Mapping) else ()
+                if isinstance(external_ids, (list, tuple, set)):
+                    normalized_external_ids = list(dict.fromkeys(
+                        _clean(item, 180) for item in external_ids if _clean(item, 180)
+                    ))
+                    self._db.executemany(
+                        """INSERT OR IGNORE INTO external_event_receipts
+                           (source_event_id,experience_event_id,source_ref,disposition,processed_at)
+                           VALUES(?,?,?,?,?)""",
+                        [(item, uid, _clean(source_ref, 240), "recorded", recorded)
+                         for item in normalized_external_ids],
+                    )
                 self._db.commit()
             except Exception:
                 self._db.rollback()
