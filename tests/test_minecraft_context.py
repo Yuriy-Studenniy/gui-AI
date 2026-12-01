@@ -30,6 +30,89 @@ class MinecraftPromptContextTests(unittest.TestCase):
         self.assertIn("Твой HP: 18, голод: 12", context)
         self.assertNotIn("Игроки онлайн", context)
 
+    def setUp(self):
+        mc_bridge.mc_reset_event_cursor()
+
+    def tearDown(self):
+        mc_bridge.mc_reset_event_cursor()
+
+    def test_first_poll_starts_at_latest_and_does_not_backfill_old_events(self):
+        response = unittest.mock.Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "session_id": "session-a", "latest_cursor": 7,
+            "next_cursor": 7, "events": [], "overflow": False,
+        }
+        with patch.object(mc_bridge.requests, "get", return_value=response) as get:
+            result = mc_bridge.mc_experience_events()
+        self.assertEqual(result["events"], [])
+        self.assertEqual(get.call_args.kwargs["params"]["after"], "latest")
+
+    def test_next_poll_uses_last_cursor_and_returns_only_new_events(self):
+        responses = []
+        first = unittest.mock.Mock()
+        first.raise_for_status.return_value = None
+        first.json.return_value = {
+            "session_id": "session-a", "latest_cursor": 7,
+            "next_cursor": 7, "events": [], "overflow": False,
+        }
+        second = unittest.mock.Mock()
+        second.raise_for_status.return_value = None
+        second.json.return_value = {
+            "session_id": "session-a", "latest_cursor": 9,
+            "next_cursor": 9,
+            "events": [{"event_id": "session-a:8"}, {"event_id": "session-a:9"}],
+            "overflow": False,
+        }
+        responses.extend([first, second])
+        with patch.object(mc_bridge.requests, "get", side_effect=responses) as get:
+            mc_bridge.mc_experience_events()
+            result = mc_bridge.mc_experience_events()
+        self.assertEqual([x["event_id"] for x in result["events"]],
+                         ["session-a:8", "session-a:9"])
+        self.assertEqual(get.call_args.kwargs["params"]["after"], "7")
+
+    def test_bridge_session_restart_resets_cursor_to_new_session(self):
+        first = unittest.mock.Mock()
+        first.raise_for_status.return_value = None
+        first.json.return_value = {
+            "session_id": "session-a", "latest_cursor": 20,
+            "next_cursor": 20, "events": [], "overflow": False,
+        }
+        restarted = unittest.mock.Mock()
+        restarted.raise_for_status.return_value = None
+        restarted.json.return_value = {
+            "session_id": "session-b", "latest_cursor": 2,
+            "next_cursor": 2, "events": [{"event_id": "session-b:1"}],
+            "overflow": False,
+        }
+        with patch.object(mc_bridge.requests, "get", side_effect=[first, restarted]) as get:
+            mc_bridge.mc_experience_events()
+            result = mc_bridge.mc_experience_events()
+        self.assertEqual(result["session_id"], "session-b")
+        self.assertEqual(result["events"][0]["event_id"], "session-b:1")
+        self.assertEqual(get.call_args.kwargs["params"]["session_id"], "session-a")
+
+    def test_event_buffer_overflow_is_reported(self):
+        response = unittest.mock.Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "session_id": "session-a", "latest_cursor": 300,
+            "next_cursor": 50, "events": [{"event_id": "session-a:50"}],
+            "overflow": True,
+        }
+        # Establish the cursor/session first.
+        seed = unittest.mock.Mock()
+        seed.raise_for_status.return_value = None
+        seed.json.return_value = {
+            "session_id": "session-a", "latest_cursor": 0,
+            "next_cursor": 0, "events": [], "overflow": False,
+        }
+        with patch.object(mc_bridge.requests, "get", side_effect=[seed, response]):
+            mc_bridge.mc_experience_events()
+            result = mc_bridge.mc_experience_events()
+        self.assertTrue(result["overflow"])
+
     def test_disconnected_bridge_returns_empty_context(self):
         with patch.object(mc_bridge, "mc_state", return_value={"connected": False}):
             self.assertEqual(mc_bridge.mc_context_for_prompt(), "")
