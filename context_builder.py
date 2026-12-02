@@ -35,11 +35,11 @@ class ContextBuilder:
         if vision:
             parts.append(f"Ты видишь экран: {vision}")
         if search:
-            parts.append(f"Ты полезла в сеть и узнала:\\n{search}")
+            parts.append(f"Ты полезла в сеть и узнала:\n{search}")
         if minecraft:
             parts.append(minecraft)
         parts.append(str(user_text or ""))
-        return "\\n\\n".join(parts)
+        return "\n\n".join(parts)
 
     @staticmethod
     def build_messages(
