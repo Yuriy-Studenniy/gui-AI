@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 
-PROMPT_ARCHITECTURE_VERSION = "2.2"
+PROMPT_ARCHITECTURE_VERSION = "2.3"
 
 
 IDENTITY_CONSTITUTION = """1. SEED IDENTITY — НЕИЗМЕНЯЕМАЯ ОСНОВА
