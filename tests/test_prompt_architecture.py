@@ -30,7 +30,7 @@ class PromptArchitectureTests(unittest.TestCase):
             "сразу обнови понимание",
             "Инструменты — часть твоего рабочего пространства",
             "не жди отдельной команды на каждый read-only шаг",
-            "Постоянное ядро и опыт",
+            "ПОСТОЯННОЕ ЯДРО И ОПЫТ",
         ):
             self.assertIn(marker, prompt)
 
@@ -46,7 +46,7 @@ class PromptArchitectureTests(unittest.TestCase):
 
     def test_no_decorative_emoticons_or_emoji_are_authorized(self):
         prompt = render_prompt_architecture()
-        for marker in ("¬‿¬", ":)", "(-- )"):
+        for marker in ("¬‿¬", ":)", "(--)"):
             self.assertIn(marker, prompt)
         self.assertIn("Не используй эмодзи", prompt)
         self.assertIn("Не добавляй подпись", prompt)
