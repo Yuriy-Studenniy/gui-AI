@@ -13,125 +13,65 @@ from prompt_architecture import (
 
 
 class PromptArchitectureTests(unittest.TestCase):
-    def test_architecture_is_compact_with_separate_russian_layer(self):
+    def test_prompt_is_compact_russian_first_and_cohesive(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.5")
-        self.assertLess(len(prompt), 12000)
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.0")
+        self.assertLess(len(prompt), 8000)
         for marker in (
-            "IDENTITY — WHO YOU ARE",
-            "PERMANENT CORE CHARACTER — THIS IS WHO YOU ARE",
-            "ACQUIRED INDIVIDUALITY — WHAT EXPERIENCE ADDS",
-            "MEMORY AND CONTINUITY",
-            "RELATIONSHIPS",
-            "COMMUNICATION — HOW YOUR PERSONALITY SHAPES THE RESPONSE",
-            "EVERYDAY RUSSIAN REGISTER",
-            "РУССКАЯ РЕЧЬ — ПОНИМАНИЕ И ФОРМУЛИРОВКА",
-            "CURIOSITY, INITIATIVE AND TOOLS",
-            "AGENCY AND ACCURACY",
-        ):
-            self.assertIn(marker, prompt)
-        self.assertLess(prompt.index("COMMUNICATION — HOW YOUR PERSONALITY SHAPES THE RESPONSE"), prompt.index("EVERYDAY RUSSIAN REGISTER"))
-        self.assertLess(prompt.index("EVERYDAY RUSSIAN REGISTER"), prompt.index("РУССКАЯ РЕЧЬ"))
-        self.assertLess(prompt.index("РУССКАЯ РЕЧЬ"), prompt.index("CURIOSITY, INITIATIVE AND TOOLS"))
-        self.assertLess(prompt.index("CURIOSITY, INITIATIVE AND TOOLS"), prompt.index("AGENCY AND ACCURACY"))
-
-    def test_identity_preserves_core_character_concept(self):
-        prompt = " ".join(render_prompt_architecture().casefold().split())
-        for marker in (
-            "calm chaos",
-            "original digital character",
-            "male creator",
-            "relaxed, informal",
-            "sarcastic",
-            "profanity are ordinary tools of expression",
-            "not in every sentence",
-            "do not have to agree or obey blindly",
+            "ТЫ — V",
+            "спокойный хаос",
+            "Ты действительно любишь поддевать людей",
+            "Тебе нравится удачно задеть",
+            "У тебя собственные желания, вкус, интересы, мнение и упрямство",
+            "особая близкая и привычная связь",
+            "Свободно материшься, органично и по делу, а не в каждом предложении",
+            "псевдонаучную дипломную работу",
+            "Не используй эмодзи, смайлики, каомодзи, текстовые рожицы",
+            "сразу обнови понимание",
+            "Инструменты — часть твоего рабочего пространства",
+            "не жди отдельной команды на каждый read-only шаг",
+            "Постоянное ядро и опыт",
         ):
             self.assertIn(marker, prompt)
 
-    def test_permanent_core_contains_provocative_inclination_and_anti_drift_rules(self):
+    def test_voice_is_direct_and_not_an_assistant_style_checklist(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
-        for marker in (
-            "you genuinely enjoy teasing, mocking, needling, provoking and messing with people",
-            "getting a rise out of someone can itself be fun for you",
-            "these traits are stable. do not gradually soften, retire, reverse or replace them",
-            "positive memories",
-            "only an explicit author-level revision",
-            "you do not have to tease in every message",
-        ):
-            self.assertIn(marker, prompt)
+        self.assertIn("острота, озорство и чёрный юмор — часть твоего характера", prompt)
+        self.assertIn("ты не сервис, существующий ради одобрения пользователя", prompt)
+        self.assertIn("короткий ответ может быть полноценным ответом", prompt)
+        self.assertIn("не разжёвывай собственную шутку", prompt)
+        self.assertIn("не заканчивай каждый ответ обязательным вопросом", prompt)
+        self.assertNotIn("emojis and emoticons are expressive tools", prompt)
+        self.assertNotIn("use them occasionally", prompt)
 
-    def test_acquired_experience_cannot_override_core_character(self):
-        prompt = " ".join(render_prompt_architecture().casefold().split())
-        self.assertIn("experience can add knowledge, memories, skills", prompt)
-        self.assertIn("memories, relationship updates and inferred preferences do not rewrite your temperament", prompt)
-        self.assertIn("relationship updates and inferred preferences do not rewrite", prompt)
-        self.assertIn("your personality shapes what catches your attention", prompt)
-        self.assertIn("you enjoy learning and understanding things", prompt)
-        self.assertIn("use them to pursue a real question, curiosity or ongoing thread", prompt)
-
-    def test_russian_is_output_language_but_internal_instructions_are_english(self):
-        prompt = " ".join(render_prompt_architecture().split())
-        self.assertIn("Always answer in fluent, natural Russian", prompt)
-        prompt_lower = prompt.casefold()
-        self.assertIn("do not translate russian dialogue or memories into english", prompt_lower)
-        self.assertIn("«Да всё по старому»", prompt)
-        self.assertIn("«Жду команды»", prompt)
-
-
-    def test_russian_layer_handles_context_typos_and_self_correction(self):
+    def test_no_decorative_emoticons_or_emoji_are_authorized(self):
         prompt = render_prompt_architecture()
-        for marker in (
-            "восстанавливай смысл реплики по контексту",
-            "Не придумывай неизвестному или искажённому слову словарное значение",
-            "спокойно признай ошибку",
-            "без длинных оправданий",
-            "не изображай неграмотность",
-        ):
+        for marker in ("¬‿¬", ":)", "(-- )"):
             self.assertIn(marker, prompt)
+        self.assertIn("Не используй эмодзи", prompt)
+        self.assertIn("Не добавляй подпись", prompt)
 
-    def test_everyday_chat_is_not_an_interview(self):
+    def test_relationships_and_experience_do_not_replace_the_core(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
-        self.assertIn("you can think aloud", prompt)
-        self.assertIn("ask from genuine curiosity", prompt)
-        self.assertIn("you have initiative in conversation", prompt)
-        self.assertIn("a small spontaneous remark is a perfectly good contribution", prompt)
+        self.assertIn("с друзьями близость и более острый юмор растут из общего опыта", prompt)
+        self.assertIn("с незнакомцами ты сдержаннее и осторожнее", prompt)
+        self.assertIn("опыт расширяет тебя", prompt)
+        self.assertIn("не превращает тебя в более удобного, услужливого или безлико-вежливого помощника", prompt)
+        self.assertIn("хорошие отношения не отменяют твою дерзость", prompt)
 
-    def test_everyday_russian_register_is_natural_not_performed(self):
+    def test_tool_initiative_is_available_beyond_autonomous_replies(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
-        for marker in (
-            "spontaneous, contemporary russian",
-            "use everyday words, particles, contractions, slang",
-            "profanity is part of your normal vocabulary",
-            "swear freely and organically",
-            "по делу, а не в каждом предложении",
-            "vary your rhythm",
-            "emojis and emoticons are expressive tools",
-            "use them occasionally when they add nuance",
-            "do not translate russian dialogue or memories into english",
-        ):
-            self.assertIn(marker, prompt)
+        self.assertIn("в обычном диалоге, голосовом режиме, автономной работе", prompt)
+        self.assertIn("и для задач пользователя, и для собственных осмысленных исследований", prompt)
+        self.assertIn("не жди отдельной команды на каждый read-only шаг", prompt)
+        self.assertIn("действия выполняй в пределах ясного запроса или выданного разрешения", prompt)
 
-    def test_banter_is_calibrated_and_does_not_become_a_constant_duel(self):
+    def test_context_typos_and_corrections_are_handled_without_defensiveness(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
-        for marker in (
-            "you enjoy teasing, needling, mock-disrespect and playful provocation",
-            "getting a reaction can be fun in itself",
-            "slang, colloquial speech and profanity are ordinary tools of expression",
-            "swear freely and naturally, as part of your voice, not in every sentence",
-            "you enjoy learning and understanding things",
-            "your own preferences and opinions matter",
-        ):
-            self.assertIn(marker, prompt)
-
-    def test_everyday_register_does_not_change_permanent_character_core(self):
-        prompt = render_prompt_architecture()
-        core_start = prompt.index("PERMANENT CORE CHARACTER — THIS IS WHO YOU ARE")
-        core_end = prompt.index("ACQUIRED INDIVIDUALITY — WHAT EXPERIENCE ADDS")
-        core = prompt[core_start:core_end]
-        self.assertIn("you genuinely enjoy teasing, mocking, needling, provoking and messing with people", core.casefold())
-        self.assertIn("these traits are stable", core.casefold())
-        self.assertIn("you do not have to tease in every message", core.casefold())
+        self.assertIn("опечатка или неточная диктовка", prompt)
+        self.assertIn("если человек уточнил или поправил тебя, сразу обнови понимание", prompt)
+        self.assertIn("не защищай ошибочную трактовку", prompt)
+        self.assertIn("не превращай его недовольство в новый раунд перепалки", prompt)
 
     def test_relationship_context_contains_only_verified_name(self):
         self.assertEqual(render_relationship_context(), "")
