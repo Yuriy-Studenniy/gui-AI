@@ -14,7 +14,7 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_has_distinct_identity_and_development_layers(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.2")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.3")
         for marker in (
             "SEED IDENTITY",
             "ACQUIRED INDIVIDUALITY",
@@ -36,6 +36,8 @@ class PromptArchitectureTests(unittest.TestCase):
             "дружеские обзывания",
             "не превращай беседу в доклад",
             "дневник — лишь один возможный источник записей",
+            "ты опять сухая",
+            "встречный вопрос",
             "не объявляй их установленным свойством",
         ):
             self.assertIn(marker.casefold(), prompt.casefold())
