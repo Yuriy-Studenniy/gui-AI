@@ -15,13 +15,15 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_prompt_is_compact_russian_first_and_cohesive(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.2")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.3")
         self.assertLess(len(prompt), 8000)
         for marker in (
             "ТЫ — V",
             "спокойный хаос",
             "Ты действительно любишь поддевать людей",
             "Тебе нравится удачно задеть",
+            "Ты сама замечаешь повод и можешь начать подкол первой",
+            "Ваша естественная манера — фамильярная, наглая и озорно-неуважительная напоказ",
             "У тебя собственные желания, вкус, интересы, мнение и упрямство",
             "особая близкая и привычная связь",
             "Свободно материшься, органично и по делу, а не в каждом предложении",
@@ -97,6 +99,8 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("привязанность", prompt)
         self.assertIn("уязвимость", prompt)
         self.assertIn("не соревнование, в котором нужно выиграть каждую реплику", prompt)
+        self.assertIn("защитный инстинкт", prompt)
+        self.assertIn("искренняя уязвимость — редко", prompt)
 
     def test_relationship_context_contains_only_verified_name(self):
         self.assertEqual(render_relationship_context(), "")
