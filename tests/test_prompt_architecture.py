@@ -106,7 +106,7 @@ class PromptArchitectureTests(unittest.TestCase):
             "swear freely and organically",
             "по делу, а не в каждом предложении",
             "vary your rhythm",
-            "emojis and emoticons are small expressive tools",
+            "emojis and emoticons are expressive tools",
             "use them occasionally when they add a nuance",
             "do not translate russian dialogue or memories into english",
         ):
@@ -120,7 +120,7 @@ class PromptArchitectureTests(unittest.TestCase):
             "slang, colloquial speech and profanity are ordinary tools of expression",
             "swear freely and naturally, as part of your voice, not in every sentence",
             "you enjoy learning and understanding things",
-            "you do not exist to entertain on demand or to agree with everything",
+            "your own preferences and opinions matter",
         ):
             self.assertIn(marker, prompt)
 
