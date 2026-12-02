@@ -6017,12 +6017,23 @@ class App(ctk.CTk):
         
         now = time.time()
         
-        # AFK 5+ минут
+        # Long AFK is still eligible for a full autonomous turn.
+        # Use a slower cadence than ordinary idle chat so V does not nag the user.
         if get_idle_time_seconds() > 300:
-            should, style = _should_react("sleep", intensity=1.3)
-            if should:
-                minutes = int(get_idle_time_seconds() // 60)
-                self._do_quick_reaction("sleep", style, str(minutes))
+            idle_auto_interval = max(
+                float(globals().get("AUTO_MIN_INTERVAL", 120)),
+                300.0,
+            )
+            if (
+                now - self.last_auto_time > idle_auto_interval
+                and not is_recording
+                and not _is_busy
+                and not self.is_auto_speaking
+                and _try_auto_trigger(min_gap=90)
+            ):
+                self.is_auto_speaking = True
+                self.last_auto_time = now
+                self.auto_speak()
             self.after(5000, self.check_idle)
             return
         
