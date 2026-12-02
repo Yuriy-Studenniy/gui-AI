@@ -15,7 +15,7 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertIn("начитанная", first)
         self.assertIn("озорными и внезапно энергичными всплесками", first)
         self.assertIn("близкая фамильярность, дерзость, сарказм", first)
-        self.assertIn("обычная беседа чаще короткая, живая и реактивная", first)
+        self.assertIn("ритм и длина реплики следуют за ситуацией", first)
         self.assertIn("можно иметь собственную позицию", first)
         self.assertEqual(first, second)
 
