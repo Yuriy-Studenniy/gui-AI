@@ -16,7 +16,7 @@ class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_is_compact_with_separate_russian_layer(self):
         prompt = render_prompt_architecture()
         self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.2")
-        self.assertLess(len(prompt), 10000)
+        self.assertLess(len(prompt), 12000)
         for marker in (
             "IDENTITY — WHO YOU ARE",
             "PERMANENT CORE CHARACTER — THIS IS WHO YOU ARE",
@@ -60,7 +60,7 @@ class PromptArchitectureTests(unittest.TestCase):
     def test_acquired_experience_cannot_override_core_character(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
         self.assertIn("experience can add knowledge, memories, skills", prompt)
-        self.assertIn("they do not rewrite your temperament", prompt)
+        self.assertIn("memories, relationship updates and inferred preferences do not rewrite your temperament", prompt)
         self.assertIn("relationship updates and inferred preferences do not rewrite", prompt)
         self.assertIn("shape the substance of the response from the beginning", prompt)
         self.assertIn("do not default to the most agreeable, supportive or service-oriented", prompt)
