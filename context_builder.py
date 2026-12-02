@@ -15,6 +15,33 @@ class ContextBuilder:
     """Compose the same identity and cognitive layers for chat, voice and autonomy."""
 
     @staticmethod
+    def build_user_content(
+        user_text: str,
+        *,
+        vision_description: Optional[str] = None,
+        search_context: Optional[str] = None,
+        minecraft_context: Optional[str] = None,
+    ) -> str:
+        """Build the user message from observations and the raw request only.
+
+        Tool protocols and response-format rules belong to system context, never
+        to the user's message. This prevents technical instructions from leaking
+        into ordinary conversation or being echoed back as dialogue.
+        """
+        parts: list[str] = []
+        vision = str(vision_description or "").strip()
+        search = str(search_context or "").strip()
+        minecraft = str(minecraft_context or "").strip()
+        if vision:
+            parts.append(f"Ты видишь экран: {vision}")
+        if search:
+            parts.append(f"Ты полезла в сеть и узнала:\\n{search}")
+        if minecraft:
+            parts.append(minecraft)
+        parts.append(str(user_text or ""))
+        return "\\n\\n".join(parts)
+
+    @staticmethod
     def build_messages(
         system_prompt: str,
         *,
