@@ -2664,7 +2664,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         mc_ctx = mc_bridge.mc_context_for_prompt()
         if mc_ctx and LOG_TOOL_RESULTS:
             print("🎮 MC-КОНТЕКСТ:")
-            for line in mc_ctx.split("\\n"):
+            for line in mc_ctx.split("\n"):
                 if line.strip():
                     print(f"   {line[:200]}")
 
