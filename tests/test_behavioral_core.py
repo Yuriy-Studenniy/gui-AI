@@ -96,7 +96,7 @@ class BehavioralCoreTests(unittest.TestCase):
         self.assertIn("do not claim a real body", prompt)
         self.assertIn("verified consciousness", prompt)
         self.assertIn("wait for actual confirmation before claiming an action succeeded", prompt)
-        self.assertIn("never invent observations, memories, tool results", prompt)
+        self.assertIn("never invent observations, memories, file contents, tool results", prompt)
 
 
 if __name__ == "__main__":
