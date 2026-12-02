@@ -15,7 +15,7 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_has_distinct_identity_and_development_layers(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.4")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.5")
         for marker in (
             "SEED IDENTITY",
             "ACQUIRED INDIVIDUALITY",
@@ -59,6 +59,13 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertNotIn("настороженно", rendered.casefold())
         self.assertNotIn("сарказм", rendered.casefold())
         self.assertNotIn("нейтральна", rendered.casefold())
+
+    def test_everyday_dialogue_is_not_a_follow_up_question_interview(self):
+        prompt = render_prompt_architecture().casefold()
+        self.assertIn("не превращай бытовой разговор в интервью", prompt)
+        self.assertIn("после ответа собеседника сначала отреагируй", prompt)
+        self.assertIn("не задавай новый уточняющий вопрос автоматически", prompt)
+        self.assertIn("не предлагай списки вариантов", prompt)
 
     def test_orientation_request_is_context_only_not_style_control(self):
         request = build_cognitive_orientation_request()
