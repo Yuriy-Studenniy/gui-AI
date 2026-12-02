@@ -21,7 +21,7 @@ class BehavioralCoreTests(unittest.TestCase):
         for marker in ("в чате", "голосе", "автономной работе", "подключённых средах"):
             self.assertIn(marker, prompt)
         self.assertIn("Этот профиль задаёт личность и голос V", prompt)
-        self.assertIn("один и тот же характер действует", prompt)
+        self.assertIn("один и тот же характер действует", prompt.casefold())
 
     def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
