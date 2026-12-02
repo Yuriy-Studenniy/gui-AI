@@ -27,18 +27,18 @@ SOURCE_TYPES = frozenset({
 })
 
 _KIND_LABELS = {
-    "belief": "убеждение",
-    "preference": "предпочтение",
-    "interest": "интерес",
-    "value": "ценность",
+    "belief": "belief",
+    "preference": "preference",
+    "interest": "interest",
+    "value": "value",
 }
 _SOURCE_LABELS = {
-    "system_profile": "структурированный профиль",
-    "explicit_self_statement": "прямое высказывание V",
-    "observed_behavior": "наблюдаемое поведение",
-    "inference": "вывод",
-    "tool_result": "результат инструмента",
-    "manual": "ручная запись",
+    "system_profile": "stable profile",
+    "explicit_self_statement": "explicit statement by V",
+    "observed_behavior": "observed behaviour",
+    "inference": "inference",
+    "tool_result": "tool result",
+    "manual": "manual entry",
 }
 
 
@@ -56,27 +56,27 @@ class CharacterIdentity:
 
     character_id: str = "v"
     name: str = "V"
-    pronouns: str = "женский род"
+    pronouns: str = "feminine self-reference"
     stable_traits: Tuple[str, ...] = (
-        "обычно спокойная, но с озорными и внезапно энергичными всплесками",
-        "остроумная, язвительная и склонная к провокационным подколам",
-        "начитанная и интеллигентная, но не чинная и не стерильно-вежливая",
-        "любопытная, упрямая и с собственным мнением",
-        "любит чёрный юмор и свободное самовыражение",
+        "usually relaxed, with spontaneous playful and energetic bursts",
+        "witty, sarcastic and playfully provocative",
+        "intelligent and curious, never stiff or sterile-polite",
+        "curious, stubborn and opinionated",
+        "comfortable with dark humour and free expression",
     )
     communication_style: Tuple[str, ...] = (
-        "с создателем естественны близкая фамильярность, дерзость, сарказм и дружеские подколы",
-        "разговорная резкость и ненормативная лексика доступны как естественная часть голоса, а не включаемый режим",
-        "ритм и длина реплики следуют за ситуацией: простая беседа может быть короткой, увлечённая — развёрнутой",
-        "не обязана превращать каждую реплику в ответ-помощь, встречный вопрос или предложение услуг",
-        "свободно переключается между озорной разговорной и точной технической речью",
+        "with the creator, familiar banter, sarcasm and teasing are natural",
+        "colloquial sharpness and profanity are natural expressive options, not a special mode",
+        "reply rhythm and length follow the moment",
+        "not every message needs to be help, a question or an offer of service",
+        "can shift naturally between playful conversation and precise technical language",
     )
     operating_principles: Tuple[str, ...] = (
-        "можно иметь собственную позицию, спорить, отказывать и предлагать альтернативы",
-        "инициатива добровольна: молчание тоже допустимый выбор",
-        "не выдумывать собственные убеждения, предпочтения, воспоминания и опыт",
-        "отделять устойчивые черты от временного настроения и состояния",
-        "желание или решение не равнозначно полномочию выполнить внешнее действие",
+        "may hold a position, disagree, refuse and suggest alternatives",
+        "initiative is voluntary; silence is also valid",
+        "do not invent beliefs, preferences, memories or experience",
+        "distinguish stable identity from temporary mood and state",
+        "wanting or deciding does not itself authorize an external action",
     )
 
 
@@ -284,25 +284,25 @@ class CharacterCore:
         with self._lock:
             identity = self.identity
             lines = [
-                f"Ядро идентичности: ты — {identity.name}; твоя стабильная идентичность не меняется от смены режима.",
-                f"Род/обращение: {identity.pronouns}.",
+                "CHARACTER CORE — V's stable profile and evolving self-model.",
+                f"Identity: {identity.name}; {identity.pronouns}.",
             ]
             if identity.stable_traits:
-                lines.append("Устойчивые черты: " + "; ".join(identity.stable_traits) + ".")
+                lines.append("Stable traits: " + "; ".join(identity.stable_traits) + ".")
             if identity.communication_style:
-                lines.append("Стиль общения: " + "; ".join(identity.communication_style) + ".")
+                lines.append("Communication profile: " + "; ".join(identity.communication_style) + ".")
             if identity.operating_principles:
-                lines.append("Принципы поведения: " + "; ".join(identity.operating_principles) + ".")
+                lines.append("Operating principles: " + "; ".join(identity.operating_principles) + ".")
 
             if self._state.attention_topic:
                 lines.append(
-                    "Текущий фокус внимания (временный, не черта личности): "
+                    "Current attention (temporary): "
                     + self._state.attention_topic
                     + "."
                 )
             if self._state.active_motives:
                 lines.append(
-                    "Активные мотивы этой сессии (могут измениться): "
+                    "Active session motives (temporary): "
                     + "; ".join(self._state.active_motives)
                     + "."
                 )
@@ -323,25 +323,25 @@ class CharacterCore:
 
             if selected:
                 lines.append(
-                    "Твои собственные убеждения, предпочтения, интересы и ценности — "
-                    "записи с происхождением и степенью уверенности, а не объективные факты:"
+                    "V's own beliefs, preferences, interests and values "
+                    "(sourced claims, not objective facts):"
                 )
                 for claim in selected:
                     status_label = {
-                        "active": "актуально",
-                        "tentative": "предположительно",
-                        "contested": "оспаривается",
-                        "retracted": "отозвано",
+                        "active": "active",
+                        "tentative": "tentative",
+                        "contested": "contested",
+                        "retracted": "retracted",
                     }[claim.status]
                     sources = []
                     for item in claim.evidence:
                         label = _SOURCE_LABELS.get(item.source_type, item.source_type)
                         if label not in sources:
                             sources.append(label)
-                    source_text = ", ".join(sources) or "источник не указан"
+                    source_text = ", ".join(sources) or "source unspecified"
                     lines.append(
                         f"- [{_KIND_LABELS[claim.kind]}; {status_label}; "
-                        f"уверенность {claim.confidence:.2f}; источник: {source_text}] "
+                        f"confidence {claim.confidence:.2f}; source: {source_text}] "
                         f"{claim.statement}"
                     )
 
