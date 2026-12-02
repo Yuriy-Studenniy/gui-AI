@@ -1,12 +1,14 @@
 """Shared context assembly for every conversational mode in V.
 
 The builder is provider-agnostic: it does not call an LLM, read files, or decide
-what V should do. Callers supply the active persona, memory layers, dialogue,
-retrieved evidence, mode-specific notes and current request.
+what V should do. It supplies the common behavioral foundation and composes
+caller-provided identity, memory, dialogue, evidence and mode-specific notes.
 """
 from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Optional
+
+from behavioral_core import render_behavioral_prompt
 
 
 class ContextBuilder:
@@ -24,13 +26,16 @@ class ContextBuilder:
         additional_system_texts: Optional[Iterable[str]] = None,
         recent_messages: Optional[Iterable[Mapping[str, Any]]] = None,
         user_prompt: Optional[str] = None,
+        behavioral_context: Optional[str] = None,
     ) -> list[dict[str, str]]:
-        """Build messages without mutating caller data or changing mode instructions.
+        """Build messages without mutating caller data or changing tool protocols.
 
-        System-layer order: persona -> structured Character Core -> relationship ->
+        System-layer order: mode/base prompt -> Character Core -> relationship ->
         explicit long-term facts -> session summary -> retrieved evidence ->
-        mode/tool-specific notes.
-        Recent visible dialogue follows, and the current request is always last.
+        mode/tool-specific notes -> shared behavioral core.
+
+        The shared behavior layer is last so it can resolve stale, conflicting
+        persona instructions while leaving concrete command schemas intact.
         """
         base = str(system_prompt or "").strip()
         if not base:
@@ -53,6 +58,14 @@ class ContextBuilder:
                 value = str(section or "").strip()
                 if value:
                     system_sections.append(value)
+
+        behavior = (
+            render_behavioral_prompt()
+            if behavioral_context is None
+            else str(behavioral_context)
+        ).strip()
+        if behavior:
+            system_sections.append(behavior)
 
         messages: list[dict[str, str]] = [{
             "role": "system",

@@ -1,5 +1,6 @@
 import unittest
 
+from behavioral_core import render_behavioral_prompt
 from context_builder import ContextBuilder
 
 
@@ -18,11 +19,19 @@ class ContextBuilderTests(unittest.TestCase):
             ],
             user_prompt="Current request",
         )
-        self.assertEqual(messages[0]["role"], "system")
-        self.assertEqual(
-            messages[0]["content"].split("\n\n"),
-            ["PERSONA", "RELATIONSHIP", "FACTS", "SESSION", "RETRIEVED", "TOOLS", "MODE"],
-        )
+        system = messages[0]["content"]
+        expected = [
+            "PERSONA",
+            "RELATIONSHIP",
+            "FACTS",
+            "SESSION",
+            "RETRIEVED",
+            "TOOLS",
+            "MODE",
+        ]
+        positions = [system.index(item) for item in expected]
+        self.assertEqual(positions, sorted(positions))
+        self.assertTrue(system.endswith(render_behavioral_prompt()))
         self.assertEqual([x["role"] for x in messages[1:]], ["user", "assistant", "user"])
         self.assertEqual(messages[-1]["content"], "Current request")
 
@@ -34,6 +43,7 @@ class ContextBuilderTests(unittest.TestCase):
             session_summary="  ",
             additional_system_texts=["", None],
             user_prompt="Hi",
+            behavioral_context="",
         )
         self.assertEqual(messages, [
             {"role": "system", "content": "PERSONA"},
@@ -56,17 +66,19 @@ class ContextBuilderTests(unittest.TestCase):
             {"role": "assistant", "content": "Visible answer"},
         ])
 
-    def test_character_core_layer_is_between_persona_and_relationship(self):
+    def test_character_and_behavior_layers_are_distinct(self):
+        behavior = render_behavioral_prompt()
         messages = ContextBuilder.build_messages(
             "PERSONA",
             character_context="CHARACTER",
             relationship_text="RELATIONSHIP",
             persistent_memory_text="FACTS",
         )
-        self.assertEqual(
-            messages[0]["content"].split("\n\n"),
-            ["PERSONA", "CHARACTER", "RELATIONSHIP", "FACTS"],
-        )
+        system = messages[0]["content"]
+        self.assertLess(system.index("PERSONA"), system.index("CHARACTER"))
+        self.assertLess(system.index("CHARACTER"), system.index("RELATIONSHIP"))
+        self.assertLess(system.index("RELATIONSHIP"), system.index("FACTS"))
+        self.assertTrue(system.endswith(behavior))
 
     def test_current_request_is_last(self):
         messages = ContextBuilder.build_messages(
@@ -77,10 +89,11 @@ class ContextBuilderTests(unittest.TestCase):
         self.assertEqual(messages[-1], {"role": "user", "content": "Now"})
 
     def test_request_can_be_omitted(self):
-        self.assertEqual(
-            ContextBuilder.build_messages("PERSONA"),
-            [{"role": "system", "content": "PERSONA"}],
-        )
+        messages = ContextBuilder.build_messages("PERSONA")
+        self.assertEqual(messages[0]["role"], "system")
+        self.assertTrue(messages[0]["content"].startswith("PERSONA\n\n"))
+        self.assertTrue(messages[0]["content"].endswith(render_behavioral_prompt()))
+        self.assertEqual(len(messages), 1)
 
     def test_mode_specific_prompt_is_preserved(self):
         messages = ContextBuilder.build_messages(
@@ -88,8 +101,10 @@ class ContextBuilderTests(unittest.TestCase):
             additional_system_texts=["MC ACTION POLICY"],
             user_prompt="Current game state and action choice",
         )
-        self.assertIn("MINECRAFT PERSONA", messages[0]["content"])
-        self.assertIn("MC ACTION POLICY", messages[0]["content"])
+        system = messages[0]["content"]
+        self.assertIn("MINECRAFT PERSONA", system)
+        self.assertIn("MC ACTION POLICY", system)
+        self.assertTrue(system.endswith(render_behavioral_prompt()))
         self.assertEqual(messages[-1]["content"], "Current game state and action choice")
 
     def test_input_messages_are_not_mutated(self):
