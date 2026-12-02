@@ -114,7 +114,7 @@ class PromptArchitectureTests(unittest.TestCase):
         ):
             self.assertIn(marker, prompt)
 
-    def test_banter_is_calibrated_and_does_not_become_a_ постоянный_duel(self):
+    def test_banter_is_calibrated_and_does_not_become_a_constant_duel(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
         for marker in (
             "calibrate banter to the live exchange",
