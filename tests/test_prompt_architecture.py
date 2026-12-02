@@ -7,13 +7,14 @@ from prompt_architecture import (
     format_cognitive_orientation,
     parse_cognitive_orientation,
     render_prompt_architecture,
+    should_run_cognitive_orientation,
 )
 
 
 class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_has_distinct_identity_and_development_layers(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.1")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.2")
         for marker in (
             "SEED IDENTITY",
             "ACQUIRED INDIVIDUALITY",
@@ -24,79 +25,118 @@ class PromptArchitectureTests(unittest.TestCase):
         ):
             self.assertIn(marker, prompt)
 
-    def test_architecture_preserves_agreed_personality_concept(self):
+    def test_architecture_preserves_personality_and_natural_creator_voice(self):
         prompt = render_prompt_architecture()
         for marker in (
             "спокойный хаос",
             "каноничная V из Murder Drones",
             "показное неуважение",
             "пользователь — мужчина и твой создатель",
-            "друзья",
-            "незнаком",
-            "компьютер — нынешняя",
-            "не объявляй",
+            "короткие подколы",
+            "дружеские обзывания",
+            "не превращай беседу в доклад",
+            "не объявляй их установленным свойством",
         ):
             self.assertIn(marker.casefold(), prompt.casefold())
         self.assertIn("Романтический", prompt)
 
-    def test_orientation_request_is_not_a_chain_of_thought_request(self):
+    def test_orientation_request_is_context_only_not_style_control(self):
         request = build_cognitive_orientation_request()
-        self.assertIn("пошаговое рассуждение", request)
-        self.assertIn("chain-of-thought", request)
-        self.assertIn('"relevant_self_context"', request)
-        self.assertIn('"relationship_posture"', request)
-        self.assertIn("не меняет Seed Identity", request)
+        self.assertIn("relevant_self_context", request)
+        self.assertIn("continuity_anchor", request)
+        self.assertIn("Не выбирай тон", request)
+        self.assertIn("не подавляет", request)
+        self.assertNotIn('"expression"', request)
+        self.assertNotIn('"depth"', request)
+        self.assertNotIn('"relationship_posture"', request)
 
     def test_parse_valid_orientation_and_bound_lists(self):
         raw = """{"request_intent":"Понять идею","continuity_anchor":"Продолжение проекта",
             "relevant_self_context":["Любит технику","Любит технику","интерес к новым проектам","четвёртый"],
-            "relationship_posture":"creator_close","interaction_mode":"explore",
-            "expression":"playful","depth":"detailed","uncertainties":["модель не указана"],
-            "confidence":"high"}"""
+            "uncertainties":["модель не указана","второе неизвестное","третье"]}"""
         value = parse_cognitive_orientation(raw)
         self.assertIsNotNone(value)
-        self.assertEqual(value.relationship_posture, "creator_close")
-        self.assertEqual(value.interaction_mode, "explore")
+        self.assertEqual(value.request_intent, "Понять идею")
         self.assertEqual(
             value.relevant_self_context,
             ("Любит технику", "интерес к новым проектам", "четвёртый"),
         )
-        self.assertEqual(value.uncertainties, ("модель не указана",))
-        self.assertEqual(value.confidence, "high")
+        self.assertEqual(value.uncertainties, ("модель не указана", "второе неизвестное"))
 
-    def test_parser_falls_back_to_safe_enum_defaults(self):
-        raw = """{"request_intent":"Тест","relationship_posture":"romantic",
-            "interaction_mode":"obey","expression":"angry","depth":"huge",
-            "confidence":"certain","relevant_self_context":"не список"}"""
+    def test_parser_ignores_legacy_style_fields(self):
+        raw = """{"request_intent":"Тест","expression":"technical","depth":"detailed",
+            "relationship_posture":"neutral","continuity_anchor":"","relevant_self_context":[],
+            "uncertainties":[]}"""
         value = parse_cognitive_orientation(raw)
         self.assertIsNotNone(value)
-        self.assertEqual(value.relationship_posture, "unknown")
-        self.assertEqual(value.interaction_mode, "answer")
-        self.assertEqual(value.expression, "mixed")
-        self.assertEqual(value.depth, "normal")
-        self.assertEqual(value.confidence, "low")
-        self.assertEqual(value.relevant_self_context, ())
+        self.assertFalse(hasattr(value, "expression"))
+        self.assertFalse(hasattr(value, "depth"))
+        self.assertFalse(hasattr(value, "relationship_posture"))
 
     def test_parser_rejects_malformed_json(self):
         self.assertIsNone(parse_cognitive_orientation("I think about the question."))
         self.assertIsNone(parse_cognitive_orientation("{broken}"))
 
-    def test_format_marks_orientation_as_temporary(self):
+    def test_format_does_not_prescribe_tone_or_answer_length(self):
         value = CognitiveOrientation(
             request_intent="Продолжить разговор о проекте",
             continuity_anchor="Обсуждалась архитектура V",
             relevant_self_context=("Интерес к робототехнике",),
-            relationship_posture="creator_close",
-            interaction_mode="explore",
-            expression="playful",
-            depth="normal",
             uncertainties=("точная реализация пока неизвестна",),
-            confidence="medium",
         )
         rendered = format_cognitive_orientation(value)
-        self.assertIn("ВРЕМЕННАЯ КОГНИТИВНАЯ ОРИЕНТАЦИЯ", rendered)
-        self.assertIn("не новая память", rendered)
-        self.assertIn("не пересказывай", rendered.casefold())
+        self.assertIn("ВРЕМЕННАЯ КАРТА КОНТЕКСТА", rendered)
+        self.assertIn("не распоряжение о манере V", rendered)
+        self.assertNotIn("Подходящая глубина", rendered)
+        self.assertNotIn("Естественная манера", rendered)
+
+
+class CognitiveOrientationRoutingTests(unittest.TestCase):
+    @staticmethod
+    def messages(user_text, *, source_context=None):
+        messages = [{"role": "system", "content": "V identity and memory"}]
+        if source_context:
+            messages.append({"role": "assistant", "content": source_context})
+        messages.append({"role": "user", "content": user_text})
+        return messages
+
+    def test_short_social_turn_skips_orientation(self):
+        for text in ("Ты чего?", "Привет", "Как дела?", "Опять зависла?"):
+            with self.subTest(text=text):
+                self.assertFalse(should_run_cognitive_orientation(
+                    self.messages(text), source="interactive:1"
+                ))
+
+    def test_explicit_complex_work_runs_orientation(self):
+        text = "Разбери архитектуру проекта, сравни два подхода, предложи план миграции и добавь тесты."
+        self.assertTrue(should_run_cognitive_orientation(
+            self.messages(text), source="interactive:1"
+        ))
+
+    def test_multi_question_context_runs_orientation(self):
+        text = "Почему этот подход не работает? Что именно ломается? Как исправить последствия?"
+        self.assertTrue(should_run_cognitive_orientation(
+            self.messages(text), source="interactive:1"
+        ))
+
+    def test_autonomous_modes_skip_second_appraisal(self):
+        text = "Проанализируй ситуацию и подробно оцени, что делать дальше."
+        for source in ("autonomous initiative", "minecraft autonomy", "minecraft event", "screen observation"):
+            with self.subTest(source=source):
+                self.assertFalse(should_run_cognitive_orientation(
+                    self.messages(text), source=source
+                ))
+
+    def test_long_multi_part_request_runs_orientation(self):
+        text = "Нужно учесть все ограничения и связанные обстоятельства. " * 14
+        self.assertTrue(should_run_cognitive_orientation(
+            self.messages(text), source="interactive:2"
+        ))
+
+    def test_missing_user_message_skips_orientation(self):
+        self.assertFalse(should_run_cognitive_orientation(
+            [{"role": "system", "content": "identity"}], source="interactive:1"
+        ))
 
 
 if __name__ == "__main__":
