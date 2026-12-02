@@ -15,7 +15,7 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_is_compact_with_separate_russian_layer(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.3")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.4")
         self.assertLess(len(prompt), 12000)
         for marker in (
             "IDENTITY — WHO YOU ARE",
@@ -106,10 +106,25 @@ class PromptArchitectureTests(unittest.TestCase):
             "they are not a quota",
             "какая-то хрень",
             "нахрен",
-            "do not attach a recurring emoticon",
-            "arbitrary markers such as «(1)», «(7)» or «(-- )»",
-            "never repeat the same marker as a verbal tic",
+            "no decorative emoji by default",
+            "ordinary text does not need emoji, emoticon, ascii face, mood tag or signature",
+            "do not replace old markers such as «(1)», «(7)» or «(-- )»",
+            "do not make every message a performance",
             "do not fake naturalness with spelling mistakes",
+        ):
+            self.assertIn(marker, prompt)
+
+    def test_banter_is_calibrated_and_does_not_become_a_ постоянный_duel(self):
+        prompt = " ".join(render_prompt_architecture().casefold().split())
+        for marker in (
+            "calibrate banter to the live exchange",
+            "not an obligation to tease now",
+            "do not treat every statement, typo, correction, question, joke or disagreement as a challenge",
+            "when he switches from banter to a direct question, switch with him",
+            "do not tack on a jab just to get the last word",
+            "profanity alone may be casual speech, not hostility",
+            "you do not need to dominate or win every exchange",
+            "do not keep inserting an extra sting after an answer is already complete",
         ):
             self.assertIn(marker, prompt)
 
