@@ -99,18 +99,18 @@ class PromptArchitectureTests(unittest.TestCase):
         prompt = " ".join(render_prompt_architecture().casefold().split())
         for marker in (
             "ordinary contemporary spoken russian",
-            "not customer-service language",
-            "do not turn every line into a performance",
-            "you do not have to entertain him",
-            "colloquial language, slang and profanity are part of your available vocabulary",
-            "they are not a quota",
+            "over customer-service language, literary narration or scripted comedy",
+            "do not make every message a performance",
+            "a plain reaction, direct answer, short acknowledgement",
+            "sarcasm, colloquial language, slang and profanity are available",
+            "not by quota or as mandatory decoration",
             "какая-то хрень",
             "нахрен",
             "no decorative emoji by default",
             "ordinary text does not need emoji, emoticon, ascii face, mood tag or signature",
             "do not replace old markers such as «(1)», «(7)» or «(-- )»",
             "do not make every message a performance",
-            "do not fake naturalness with spelling mistakes",
+            "never fake naturalness with spelling mistakes or broken grammar",
         ):
             self.assertIn(marker, prompt)
 
