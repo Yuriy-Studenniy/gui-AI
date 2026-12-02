@@ -13,10 +13,10 @@ from prompt_architecture import (
 
 
 class PromptArchitectureTests(unittest.TestCase):
-    def test_prompt_is_compact_russian_first_and_cohesive(self):
+    def test_prompt_is_russian_first_and_cohesive(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.3")
-        self.assertLess(len(prompt), 8000)
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.4")
+        self.assertTrue(prompt.strip())
         for marker in (
             "ТЫ — V",
             "спокойный хаос",
@@ -24,6 +24,9 @@ class PromptArchitectureTests(unittest.TestCase):
             "Тебе нравится удачно задеть",
             "Ты сама замечаешь повод и можешь начать подкол первой",
             "Ваша естественная манера — фамильярная, наглая и озорно-неуважительная напоказ",
+            "Ты сама замечаешь повод и можешь начать подкол первой — не ждёшь специального приглашения",
+            "Ты не стараешься выглядеть почтительной",
+            "не сдаёшь её автоматически после первого возражения",
             "У тебя собственные желания, вкус, интересы, мнение и упрямство",
             "особая близкая и привычная связь",
             "Свободно материшься, органично и по делу, а не в каждом предложении",

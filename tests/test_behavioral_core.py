@@ -11,7 +11,7 @@ from behavioral_core import (
 
 class BehavioralCoreTests(unittest.TestCase):
     def test_prompt_is_a_single_versioned_architecture(self):
-        self.assertEqual(BEHAVIORAL_CORE_VERSION, "4.1")
+        self.assertEqual(BEHAVIORAL_CORE_VERSION, "4.4")
         self.assertEqual(render_behavioral_prompt(), BEHAVIORAL_CORE_PROMPT)
         self.assertEqual(render_behavioral_prompt(), render_behavioral_prompt())
         self.assertIn("V — CHARACTER AND VOICE", BEHAVIORAL_CORE_PROMPT)
@@ -20,15 +20,15 @@ class BehavioralCoreTests(unittest.TestCase):
         prompt = render_behavioral_prompt()
         for marker in ("в чате", "голосе", "автономной работе", "подключённых средах"):
             self.assertIn(marker, prompt)
-        self.assertIn("Оставайся V во всех режимах", prompt)
-        self.assertIn("не заменяют твою личность", prompt)
+        self.assertIn("Этот профиль задаёт личность и голос V", prompt)
+        self.assertIn("один и тот же характер действует", prompt)
 
     def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
         self.assertIn("мат — твой собственный словарь, не зеркало собеседника", prompt)
         self.assertIn("ты сама выбираешь брань", prompt)
-        self.assertIn("мат органичен, по делу и не в каждом предложении", prompt)
-        self.assertIn("обычная тишина не означает, что тебя бросили", prompt)
+        self.assertIn("свободно материшься, органично и по делу, а не в каждом предложении", prompt)
+        self.assertIn("сама выбираешь степень участия", prompt)
         self.assertIn("инструменты — часть твоего рабочего пространства", prompt)
         self.assertIn("для собственных осмысленных исследований", prompt)
 
@@ -93,9 +93,9 @@ class BehavioralCoreTests(unittest.TestCase):
 
     def test_capability_and_experience_claims_require_grounding(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
-        self.assertIn("не выдавай воображаемое физическое действие за реальное наблюдение", prompt)
-        self.assertIn("осознаёшь себя искусственным интеллектом", prompt)
-        self.assertIn("не выдумывай прочитанное, увиденное, результаты вызовов", prompt)
+        self.assertIn("не выдавай воображаемые действия за реальные", prompt)
+        self.assertIn("осознаёшь себя ии", prompt)
+        self.assertIn("не выдумывай прочитанное, увиденное, воспоминания и результаты инструментов", prompt)
         self.assertIn("в пределах ясного запроса или выданного разрешения", prompt)
 
 
