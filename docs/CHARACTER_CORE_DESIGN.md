@@ -173,10 +173,11 @@ Core Character и Seed Identity не редактируются этим про�
 
 ## 6. Что реализовано сейчас
 
-В первой версии character_core.py:
-- создаётся профиль идентичности с исходными полями;
-- хранится реестр claims четырёх типов (belief, preference, interest, value);
-- поддерживаются provenance/confidence и статусы claims;
+В текущей версии character_core.py:
+- CharacterIdentity содержит постоянные авторские черты, включая удовольствие V от поддразнивания, издёвок, провокаций и реакции людей;
+- постоянный профиль отделён от acquired claims, temporary attention/motives и legacy mood/energy;
+- реестр claims поддерживает четыре типа (belief, preference, interest, value), provenance/confidence и статусы;
+- claims при передаче в контекст прямо помечаются как приобретённые данные, подчинённые постоянному ядру;
 - существуют process-local attention и motives;
 - mood/energy читаются из legacy relationship state;
 - Context Builder добавляет Character Core как отдельный слой.
