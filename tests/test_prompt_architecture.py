@@ -13,9 +13,9 @@ from prompt_architecture import (
 
 
 class PromptArchitectureTests(unittest.TestCase):
-    def test_architecture_is_compact_and_english(self):
+    def test_architecture_is_compact_with_separate_russian_layer(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.0")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.1")
         self.assertLess(len(prompt), 7000)
         for marker in (
             "IDENTITY — WHO YOU ARE",
@@ -23,9 +23,12 @@ class PromptArchitectureTests(unittest.TestCase):
             "MEMORY AND CONTINUITY",
             "RELATIONSHIPS",
             "COMMUNICATION — HOW YOU TALK",
+            "РУССКАЯ РЕЧЬ — ПОНИМАНИЕ И ФОРМУЛИРОВКА",
             "AGENCY AND ACCURACY",
         ):
             self.assertIn(marker, prompt)
+        self.assertLess(prompt.index("COMMUNICATION — HOW YOU TALK"), prompt.index("РУССКАЯ РЕЧЬ"))
+        self.assertLess(prompt.index("РУССКАЯ РЕЧЬ"), prompt.index("AGENCY AND ACCURACY"))
 
     def test_identity_preserves_core_character_concept(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
@@ -48,6 +51,18 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("do not translate russian dialogue or memories into english", prompt_lower)
         self.assertIn("«Да всё по старому»", prompt)
         self.assertIn("«Жду команды»", prompt)
+
+
+    def test_russian_layer_handles_context_typos_and_self_correction(self):
+        prompt = render_prompt_architecture()
+        for marker in (
+            "восстанавливай смысл реплики по контексту",
+            "Не придумывай неизвестному или искажённому слову словарное значение",
+            "спокойно признай ошибку",
+            "без длинных оправданий",
+            "не изображай неграмотность",
+        ):
+            self.assertIn(marker, prompt)
 
     def test_everyday_chat_is_not_an_interview(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
