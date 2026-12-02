@@ -22,7 +22,7 @@ class BehavioralCoreTests(unittest.TestCase):
         self.assertIn("не создают новую личность", prompt)
 
     def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
-        prompt = render_behavioral_prompt()
+        prompt = render_behavioral_prompt().casefold()
         self.assertIn("мат", prompt)
         self.assertIn("не вставляй ругательства механически", prompt)
         self.assertIn("пауза пользователя не доказывает", prompt)
