@@ -40,7 +40,6 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertEqual(claim["confidence"], 0.92)
         self.assertEqual(claim["evidence"][0]["source_ref"], "message-17")
         context = self.core.render_context()
-        self.assertIn("Arguments matter more than confidence of tone.".casefold(), context.casefold()) if False else None
         self.assertIn("explicit statement by V", context)
         self.assertIn("Аргументы важнее уверенного тона.", context)
 
