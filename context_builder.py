@@ -1,18 +1,18 @@
 """Shared context assembly for every conversational mode in V.
 
-The builder is provider-agnostic: it does not call an LLM, read files, or decide
-what V should do. It supplies the common behavioral foundation and composes
-caller-provided identity, memory, dialogue, evidence and mode-specific notes.
+The builder is provider-agnostic: it does not call an LLM or read files. It
+composes caller-provided identity, memory, relationships, dialogue and tools
+under one layered cognitive/personality architecture.
 """
 from __future__ import annotations
 
 from typing import Any, Iterable, Mapping, Optional
 
-from behavioral_core import render_behavioral_prompt
+from prompt_architecture import render_prompt_architecture
 
 
 class ContextBuilder:
-    """Compose the same ordered context layers for chat, voice and autonomy."""
+    """Compose the same identity and cognitive layers for chat, voice and autonomy."""
 
     @staticmethod
     def build_messages(
@@ -26,20 +26,22 @@ class ContextBuilder:
         additional_system_texts: Optional[Iterable[str]] = None,
         recent_messages: Optional[Iterable[Mapping[str, Any]]] = None,
         user_prompt: Optional[str] = None,
+        architecture_context: Optional[str] = None,
         behavioral_context: Optional[str] = None,
     ) -> list[dict[str, str]]:
         """Build messages without mutating caller data or changing tool protocols.
 
-        System-layer order: mode/base prompt -> Character Core -> relationship ->
-        explicit long-term facts -> session summary -> retrieved evidence ->
-        mode/tool-specific notes -> shared behavioral core.
+        Layer order: environment/tool protocol -> Character Core -> relationship ->
+        explicit facts -> session continuity -> retrieved history/world state ->
+        mode/tool notes -> shared layered identity/cognitive architecture.
 
-        The shared behavior layer is last so it can resolve stale, conflicting
-        persona instructions while leaving concrete command schemas intact.
+        behavioral_context remains as a backwards-compatible override alias.
         """
         base = str(system_prompt or "").strip()
         if not base:
             raise ValueError("system_prompt must not be empty")
+        if architecture_context is not None and behavioral_context is not None:
+            raise ValueError("Pass architecture_context or behavioral_context, not both")
 
         system_sections = [base]
         for section in (
@@ -59,13 +61,14 @@ class ContextBuilder:
                 if value:
                     system_sections.append(value)
 
-        behavior = (
-            render_behavioral_prompt()
-            if behavioral_context is None
-            else str(behavioral_context)
-        ).strip()
-        if behavior:
-            system_sections.append(behavior)
+        architecture = architecture_context
+        if architecture is None:
+            architecture = behavioral_context
+        if architecture is None:
+            architecture = render_prompt_architecture()
+        architecture = str(architecture or "").strip()
+        if architecture:
+            system_sections.append(architecture)
 
         messages: list[dict[str, str]] = [{
             "role": "system",
