@@ -11,7 +11,7 @@ from behavioral_core import (
 
 class BehavioralCoreTests(unittest.TestCase):
     def test_prompt_is_a_single_versioned_architecture(self):
-        self.assertEqual(BEHAVIORAL_CORE_VERSION, "4.0")
+        self.assertEqual(BEHAVIORAL_CORE_VERSION, "4.1")
         self.assertEqual(render_behavioral_prompt(), BEHAVIORAL_CORE_PROMPT)
         self.assertEqual(render_behavioral_prompt(), render_behavioral_prompt())
         self.assertIn("V — IDENTITY CORE", BEHAVIORAL_CORE_PROMPT)

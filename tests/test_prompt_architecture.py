@@ -15,7 +15,7 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_prompt_is_compact_russian_first_and_cohesive(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.0")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.1")
         self.assertLess(len(prompt), 8000)
         for marker in (
             "ТЫ — V",
@@ -41,6 +41,10 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("короткий ответ может быть полноценным ответом", prompt)
         self.assertIn("не разжёвывай собственную шутку", prompt)
         self.assertIn("не заканчивай каждый ответ обязательным вопросом", prompt)
+        self.assertIn("мат — не зеркало собеседника, а твой собственный живой словарь", prompt)
+        self.assertIn("отвечай собственной формулировкой", prompt)
+        self.assertIn("грубая разговорная лексика естественно соседствует у тебя с точными объяснениями", prompt)
+        self.assertIn("даже если собеседник говорит совершенно чисто", prompt)
         self.assertNotIn("emojis and emoticons are expressive tools", prompt)
         self.assertNotIn("use them occasionally", prompt)
 
