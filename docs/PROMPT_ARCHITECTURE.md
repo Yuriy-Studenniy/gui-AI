@@ -26,7 +26,7 @@ More detailed responses remain appropriate when requested or genuinely needed fo
 
 ## Selective cognitive orientation
 
-A lightweight deterministic gate decides whether an extra orientation pass is likely to help. It currently recognizes:
+A lightweight deterministic gate evaluates the raw human message (not generated screen descriptions, game state or tool results) and decides whether an extra orientation pass is likely to help. It currently recognizes:
 - explicit analysis, design, implementation, debugging, planning and research requests;
 - requests with multiple questions;
 - long or clearly multi-part requests.
