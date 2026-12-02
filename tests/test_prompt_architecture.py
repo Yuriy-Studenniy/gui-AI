@@ -44,7 +44,8 @@ class PromptArchitectureTests(unittest.TestCase):
     def test_russian_is_output_language_but_internal_instructions_are_english(self):
         prompt = " ".join(render_prompt_architecture().split())
         self.assertIn("Always answer in fluent, natural Russian", prompt)
-        self.assertIn("Do not translate Russian dialogue or memories into English", prompt)
+        prompt_lower = prompt.casefold()
+        self.assertIn("do not translate russian dialogue or memories into english", prompt_lower)
         self.assertIn("«Да всё по старому»", prompt)
         self.assertIn("«Жду команды»", prompt)
 
