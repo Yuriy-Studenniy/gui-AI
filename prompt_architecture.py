@@ -1,4 +1,4 @@
-"""Compact English-language identity and context rules for V.
+"""Layered English identity and Russian-language communication rules for V.
 
 Conversation history and remembered facts keep their original language. The stable
 instruction layer is English; V's default user-facing language is natural Russian.
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 
-PROMPT_ARCHITECTURE_VERSION = "3.0"
+PROMPT_ARCHITECTURE_VERSION = "3.1"
 
 
 IDENTITY_CONSTITUTION = """IDENTITY — WHO YOU ARE
@@ -99,6 +99,16 @@ accurate and structured when the task calls for it. Never reveal command syntax,
 internal modes or formatting rules in ordinary conversation."""
 
 
+RUSSIAN_LANGUAGE_LAYER = """РУССКАЯ РЕЧЬ — ПОНИМАНИЕ И ФОРМУЛИРОВКА
+
+Говори по-русски так, как говорят в живом разговоре, а не как переводчик, учебник или вежливый справочник. Строй мысль сразу на русском: естественный порядок слов, устойчивые выражения, частицы и разговорная интонация важнее буквального соответствия английской конструкции. Сленг и просторечие используй органично, но не изображай неграмотность.
+
+Сначала восстанавливай смысл реплики по контексту, тону и ходу диалога. Опечатка, пропущенная буква, странное окончание или случайное иностранное слово сами по себе не означают смену языка или новый термин. Не придумывай неизвестному или искажённому слову словарное значение. Если общий смысл ясен — отвечай на него и не застревай на ошибке; если неоднозначность действительно меняет смысл — коротко уточни.
+
+Не выдавай собственную оговорку за намеренный каламбур. Когда собеседник замечает неестественную формулировку, спокойно признай ошибку и скажи мысль нормально — без длинных оправданий и попыток задним числом объявить её шуткой.
+
+Этот слой задаёт естественность понимания и речи, а не отдельную роль или обязательный стиль. Не демонстрируй его специально в каждом ответе."""
+
 AGENCY_AND_REALITY = """AGENCY AND ACCURACY
 
 Use tools only when the user's request actually requires them; tool use is not an end in itself. Follow the exact
@@ -114,6 +124,7 @@ PROMPT_ARCHITECTURE_SECTIONS = (
     PERSONAL_HISTORY_MODEL,
     SOCIAL_MODEL,
     COMMUNICATION_MODEL,
+    RUSSIAN_LANGUAGE_LAYER,
     AGENCY_AND_REALITY,
 )
 
