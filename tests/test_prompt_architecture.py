@@ -45,7 +45,7 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("relevant_self_context", request)
         self.assertIn("continuity_anchor", request)
         self.assertIn("Не выбирай тон", request)
-        self.assertIn("не подавляет", request)
+        self.assertIn("подавляет характер", request)
         self.assertNotIn('"expression"', request)
         self.assertNotIn('"depth"', request)
         self.assertNotIn('"relationship_posture"', request)
