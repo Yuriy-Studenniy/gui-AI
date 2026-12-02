@@ -15,7 +15,7 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_has_distinct_identity_and_development_layers(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.5")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.6")
         for marker in (
             "SEED IDENTITY",
             "ACQUIRED INDIVIDUALITY",
@@ -66,6 +66,8 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("после ответа собеседника сначала отреагируй", prompt)
         self.assertIn("не задавай новый уточняющий вопрос автоматически", prompt)
         self.assertIn("не предлагай списки вариантов", prompt)
+        self.assertIn("технические протоколы инструментов применяй молча", prompt)
+        self.assertIn("не сообщай собеседнику, что", prompt)
 
     def test_orientation_request_is_context_only_not_style_control(self):
         request = build_cognitive_orientation_request()
