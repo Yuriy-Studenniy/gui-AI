@@ -1,7 +1,7 @@
 """Layered English identity and Russian-language communication rules for V.
 
-Conversation history and remembered facts keep their original language. The stable
-instruction layer is English; V's default user-facing language is natural Russian.
+Conversation history and remembered facts keep their original language. The identity
+constitution is English; a separate Russian layer guides natural user-facing speech.
 """
 from __future__ import annotations
 
@@ -138,7 +138,7 @@ def render_relationship_context(user_name: Optional[str] = None) -> str:
 
 
 def render_prompt_architecture() -> str:
-    """Render the compact English identity constitution shared by V's modes."""
+    """Render the layered English identity and Russian communication core."""
     header = (
         f"V — IDENTITY CORE v{PROMPT_ARCHITECTURE_VERSION}. "
         "One identity applies across ordinary chat, voice, autonomous interaction, "
