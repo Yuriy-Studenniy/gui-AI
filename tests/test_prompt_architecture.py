@@ -133,6 +133,17 @@ class CognitiveOrientationRoutingTests(unittest.TestCase):
             self.messages(text), source="interactive:2"
         ))
 
+    def test_numbered_multi_part_request_runs_orientation(self):
+        text = (
+            "Нужно выбрать вариант для проекта с учётом сроков и ограничений.\\n"
+            "1. Сравнить производительность.\\n"
+            "2. Оценить сложность поддержки.\\n"
+            "3. Предложить безопасный переход."
+        )
+        self.assertTrue(should_run_cognitive_orientation(
+            self.messages(text), source="interactive:1"
+        ))
+
     def test_missing_user_message_skips_orientation(self):
         self.assertFalse(should_run_cognitive_orientation(
             [{"role": "system", "content": "identity"}], source="interactive:1"
