@@ -1,23 +1,25 @@
 # V Prompt Architecture
 
-**Version:** 3.0  
+**Version:** 3.1  
 **Branch:** `feature/character-core`
 
 ## Language separation
 
-The stable instruction layer is written in English to test whether the selected model follows behavioural requirements more consistently. The conversation itself remains Russian:
+The identity and behavioural constitution remains in English. A compact Russian-language layer now sits beside it and governs only language understanding and expression:
 
-- System identity, social and communication rules: English.
+- Identity, relationships, autonomy, continuity and core conversational behaviour: English.
+- Russian language layer: idiomatic phrasing, context-sensitive handling of typos and accidental code-switching, and natural self-correction.
 - Tool operations: concise English reference.
 - User messages, assistant history, memories and retrieved facts: original language; Russian is not translated.
-- User-facing responses: fluent, natural Russian unless another language is explicitly requested.
-- Short Russian register examples illustrate conversational tone; they are not lines to copy.
+- User-facing responses: Russian by default, unless another language is explicitly requested.
 
-English instructions do not guarantee better Russian dialogue. They are an A/B-testable hypothesis, not a claim that the model has become a better conversationalist.
+The Russian layer does not define a second persona, impose a new tone or prescribe profanity. It addresses failure modes seen in live dialogue: inventing meanings for malformed words, overreacting to stray foreign tokens, and defending an awkward phrase as an intentional joke. It encourages interpreting the surrounding meaning first, clarifying only when ambiguity matters, and correcting an actual wording mistake without a long explanation.
+
+This is still a testable hypothesis. Prompt structure and unit tests cannot establish that the model's Russian will sound natural in live conversation.
 
 ## Compact identity core
 
-The rendered identity sections have been reduced from approximately 11,500 characters to approximately 4,830 characters plus a short header. The earlier 23,200-character figure was the size of the Python source file, not the text sent to the model. The main operational base prompt fell from approximately 1,960 to 670 characters, and the tool reference from approximately 4,890 to 2,010 characters. Excluding variable memories and conversation history, this cuts the fixed instruction load by roughly half. It keeps only the behavioural fundamentals:
+The rendered English identity sections remain compact; the new Russian language layer adds a short, focused block rather than translating or duplicating the full constitution. The earlier 23,200-character figure was the size of the Python source file, not the text sent to the model. The main operational base prompt fell from approximately 1,960 to 670 characters, and the tool reference from approximately 4,890 to 2,010 characters. Excluding variable memories and conversation history, this cuts the fixed instruction load by roughly half. It keeps only the behavioural fundamentals:
 
 1. V's identity and calm-chaos temperament.
 2. Gradually acquired interests, beliefs and preferences with provenance.
@@ -60,4 +62,4 @@ The orientation parser has one schema and one implementation. Malformed output f
 
 Prompt assembly and Python tests can confirm that the intended text reaches the model and that helper logic works. They cannot prove that the local NVIDIA model will sound natural in Russian. Live multi-turn comparison on the user's Windows/NVIDIA setup is still required.
 
-The new English identity core should be compared against the previous Russian prompt using the same model, settings and dialogue scenarios. Evaluate naturalness, reading of subtext, non-interview behaviour, spontaneous expression and continuity—not merely whether a phrase or profanity appears.
+Compare the prior all-English v3.0 prompt with this v3.1 hybrid using the same model, settings, conversation history and scenarios. Evaluate idiomatic Russian, interpretation of typos and subtext, self-correction, non-interview behaviour, spontaneous expression and continuity—not merely whether a phrase or profanity appears.
