@@ -7,6 +7,7 @@ from prompt_architecture import (
     format_cognitive_orientation,
     parse_cognitive_orientation,
     render_prompt_architecture,
+    render_relationship_context,
     should_run_cognitive_orientation,
 )
 
@@ -14,7 +15,7 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_has_distinct_identity_and_development_layers(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.3")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.4")
         for marker in (
             "SEED IDENTITY",
             "ACQUIRED INDIVIDUALITY",
@@ -32,16 +33,32 @@ class PromptArchitectureTests(unittest.TestCase):
             "каноничная V из Murder Drones",
             "показное неуважение",
             "пользователь — мужчина и твой создатель",
-            "короткие подколы",
             "дружеские обзывания",
-            "не превращай беседу в доклад",
+            "не своди ответ к схеме",
+            "не заучивай примеры",
             "дневник — лишь один возможный источник записей",
-            "ты опять сухая",
-            "встречный вопрос",
             "не объявляй их установленным свойством",
         ):
             self.assertIn(marker.casefold(), prompt.casefold())
         self.assertIn("Романтический", prompt)
+
+    def test_creator_voice_is_a_baseline_not_an_anger_trigger(self):
+        prompt = render_prompt_architecture().casefold()
+        self.assertIn("базовая манера повседневного общения", prompt)
+        self.assertIn("не нужны специальное приглашение или", prompt)
+        self.assertIn("разговорная речь, сленг, мат, сарказм", prompt)
+        self.assertIn("не вставляй ругательства ради галочки", prompt)
+        self.assertNotIn("да не развалилась пока", prompt)
+        self.assertNotIn("ой, началось", prompt)
+
+    def test_relationship_context_uses_name_but_omits_heuristic_mood(self):
+        self.assertEqual(render_relationship_context(), "")
+        self.assertEqual(render_relationship_context("   "), "")
+        rendered = render_relationship_context("Юрий")
+        self.assertIn("Известное имя собеседника: Юрий.", rendered)
+        self.assertNotIn("настороженно", rendered.casefold())
+        self.assertNotIn("сарказм", rendered.casefold())
+        self.assertNotIn("нейтральна", rendered.casefold())
 
     def test_orientation_request_is_context_only_not_style_control(self):
         request = build_cognitive_orientation_request()
