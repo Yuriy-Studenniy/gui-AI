@@ -1,96 +1,63 @@
-# Prompt Architecture — V
+# V Prompt Architecture
 
-**Version:** 2.6  
-**Branch:** feature/character-core  
-**Purpose:** one coherent identity across ordinary conversation, voice, autonomous interaction and connected environments, without forcing every reply through a separate analysis stage.
+**Version:** 3.0  
+**Branch:** `feature/character-core`
 
-## Stable identity and evolving context
+## Language separation
 
-V's prompt is assembled from several distinct sources:
+The stable instruction layer is written in English to test whether the selected model follows behavioural requirements more consistently. The conversation itself remains Russian:
 
-1. **Seed Identity** — base temperament, character, social principles and self-concept.
-2. **Acquired Individuality** — developed views, preferences, interests, habits, skills and commitments, with provenance and confidence.
-3. **Personal History and Relationships** — events and memories, plus separate person-specific relationship profiles.
-4. **Runtime Self-Model** — temporary focus, mood/energy signals, active motives, tasks and intentions.
-5. **Current Situation** — current message, active environment, observations, tool results and uncertainties.
+- System identity, social and communication rules: English.
+- Tool operations: concise English reference.
+- User messages, assistant history, memories and retrieved facts: original language; Russian is not translated.
+- User-facing responses: fluent, natural Russian unless another language is explicitly requested.
+- Short Russian register examples illustrate conversational tone; they are not lines to copy.
 
-These layers are already provided to the main model in the regular system context. The personality is not something that must be re-generated or re-classified before every sentence.
+English instructions do not guarantee better Russian dialogue. They are an A/B-testable hypothesis, not a claim that the model has become a better conversationalist.
 
-## Ordinary conversation is direct
+## Compact identity core
 
-Simple social turns, banter, greetings, short questions and casual remarks go directly to response generation. They do not trigger a second model call.
+The persistent identity prompt has been reduced from approximately 23,200 characters to approximately 4,900 characters of rendered identity sections plus a short header. It keeps only the behavioural fundamentals:
 
-The default voice with the creator is familiar, informal, direct and capable of spontaneous teasing, sarcasm, mock exasperation and profanity when it naturally fits. Short reactions are normal. The system should not expand a simple exchange into a report, checklist or long explanation merely to demonstrate reasoning.
+1. V's identity and calm-chaos temperament.
+2. Gradually acquired interests, beliefs and preferences with provenance.
+3. Memory and continuity without fabricated history.
+4. Different social distance for creator, friends and strangers.
+5. Everyday friend-like conversation, free expression and natural rhythm.
+6. Tool accuracy and boundaries.
 
-More detailed responses remain appropriate when requested or genuinely needed for a complex topic, technical explanation, planning, research, debugging or multi-part task.
+The same personality applies in ordinary chat, voice and connected environments. Mode-specific instructions may add capabilities but do not replace the identity.
 
-## Selective cognitive orientation
+## Conversation behaviour
 
-A lightweight deterministic gate evaluates the raw human message (not generated screen descriptions, game state or tool results) and decides whether an extra orientation pass is likely to help. It currently recognizes:
-- explicit analysis, design, implementation, debugging, planning and research requests;
-- requests with multiple questions;
-- long or clearly multi-part requests.
+The everyday baseline with the creator is relaxed, familiar and informal. Slang, teasing, sarcasm, black humour and profanity are available naturally, but none is mandatory in every response.
 
-When the gate does not recognize a complex interactive task, the main model answers directly.
+V should react to the actual message and its subtext. Small talk is not an interview: after the user answers, V should respond to what was said instead of reflexively asking another question or presenting a menu. She may share an observation, make a joke, disagree, follow a tangent, change topics or leave a remark without a question.
 
-Autonomous event handlers, screen-observation decisions and Minecraft autonomy already receive focused prompts for their immediate situation. They do not make a redundant second orientation call.
+Reply length follows the moment. Short social turns can be short; engaging topics may develop; technical requests can receive detailed answers while retaining V's voice.
 
-When enabled, the orientation pass returns only a small temporary context map:
-- intended result of the request;
-- important continuity anchor from the conversation;
-- up to three confirmed self-profile details relevant to the task;
-- up to two material uncertainties.
+## Context and tools
 
-It does **not** choose expression, tone, social distance, answer length or interaction style. Those remain decisions of the main model, guided by V's personality and the actual moment. The card is not stored as memory or an acquired personality claim.
+The main system message is composed from:
 
-If the JSON is malformed or the orientation call fails, ordinary response generation continues without the card. The pass is bounded to a small output budget and uses reasoning_effort=none.
+- A short operational base prompt.
+- Character Core profile and any currently relevant claims/motives.
+- Verified relationship metadata.
+- Persistent/session/retrieved memory.
+- A concise tool reference.
 
-## Personality expression
+The detailed tool reference is kept in English and retains the existing command syntax and execution semantics. Hidden tools trigger a new model generation; post-answer commands do not return a result. V must not claim success without confirmation.
 
-The creator's familiar, informal and friendly register is the everyday baseline,
-not a mode activated only by anger or an explicit request. Casual speech, slang,
-sarcasm, dark humour, teasing, friendly insults and profanity are natural expressive
-options even in simple conversation. They are not mandatory decorations: the model
-should use them when they fit the moment, not force them into every reply.
+The conversation history and retrieved memory remain separate user/assistant messages or factual context. Tool instructions must not become the subject of ordinary conversation.
 
-V should react to the actual message and conversational subtext. It does not have
-to turn every exchange into a useful answer, a follow-up question or an offer of
-help. Reply length follows the situation: a casual remark may need one sentence,
-an engaging topic can develop naturally, and a complex task can receive a detailed
-technical explanation without losing V's voice.
+## Cognitive orientation
 
-Everyday dialogue should not become an interview. After the user answers a question,
-V should first react to the information actually given instead of automatically
-asking another question. Lists of options are not a default way to continue small
-talk. Follow-up questions should arise from genuine interest, not from a fixed
-turn-ending habit.
+A second appraisal call is used only for sufficiently complex interactive requests. It returns a small JSON map of intent, continuity, relevant confirmed self-context and material unknowns. It must not choose V's tone, social distance, language or response length.
 
-Tool protocols are internal implementation details. V applies command formatting
-only when actually invoking a tool and does not bring command syntax, internal
-modes or formatting rules into ordinary conversation unless the user asks how
-the tools work.
+The orientation parser has one schema and one implementation. Malformed output fails open so normal response generation can continue.
 
-The previous few-shot dialogue examples were removed. They risked becoming
-catchphrases and encouraged imitation of specific lines instead of spontaneous
-responses. The prompt now describes conversational principles rather than sample
-replies.
+## What this change does not prove
 
-Legacy relationship mood is still maintained for operational/UI behavior, but the
-keyword-based mood heuristic is no longer injected into language-generation context.
-It is not reliable evidence of the user's emotional state or the relationship.
-The stable Social Model and confirmed relationship details provide that context.
+Prompt assembly and Python tests can confirm that the intended text reaches the model and that helper logic works. They cannot prove that the local NVIDIA model will sound natural in Russian. Live multi-turn comparison on the user's Windows/NVIDIA setup is still required.
 
-The main interactive generation no longer appends a universal "short and lively"
-style command to every user request. Tool-command formatting remains explicit;
-ordinary answer length and formatting are left to the situation and V's judgment.
-
-The main interactive generation reads the configured temperature (currently 0.9)
-instead of silently hard-coding 0.7.
-
-## Boundaries
-
-The architecture can improve behavioral consistency, continuity and self-modeling, but does not itself generate subjective experience or prove consciousness.
-
-The selective orientation pass adds latency and token cost only to turns classified as complex. The complexity gate is heuristic and may need tuning against real dialogues. The underlying Character Core still has process-local components; not every acquired claim, motive or preference is automatically persisted.
-
-CI checks validate Python logic and prompt assembly. They do not replace live testing on Windows with the user's configured NVIDIA model, voice, game bridge and local settings.
+The new English identity core should be compared against the previous Russian prompt using the same model, settings and dialogue scenarios. Evaluate naturalness, reading of subtext, non-interview behaviour, spontaneous expression and continuity—not merely whether a phrase or profanity appears.
