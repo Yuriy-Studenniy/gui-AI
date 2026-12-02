@@ -14,9 +14,26 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertIn("CHARACTER CORE", first)
         self.assertIn("you are V".casefold(), first.casefold())
         self.assertIn("usually relaxed", first)
-        self.assertIn("familiar banter", first)
+        self.assertIn("familiar teasing", first)
+        self.assertIn("genuinely enjoys teasing, mocking, needling and provoking people", first)
+        self.assertIn("permanent author-defined character core", first)
+        self.assertIn("cannot rewrite it", first)
         self.assertIn("not every message needs to be help", first)
         self.assertEqual(first, second)
+
+    def test_acquired_claims_are_marked_subordinate_to_permanent_core(self):
+        claim_text = "V prefers being polite at all times."
+        self.core.record_claim(
+            "preference",
+            claim_text,
+            source_type="inference",
+            confidence=0.9,
+        )
+        rendered = self.core.render_context()
+        self.assertIn("permanent author-defined character core", rendered)
+        self.assertIn("genuinely enjoys teasing, mocking, needling and provoking people", rendered)
+        self.assertIn("subordinate to the permanent core", rendered)
+        self.assertIn(claim_text, rendered)
 
     def test_legacy_relationship_state_is_mirrored_without_mutating_source(self):
         relationship = {"mood": "curious", "energy": 140, "trust": 99}

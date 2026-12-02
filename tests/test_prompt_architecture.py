@@ -15,11 +15,12 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_is_compact_with_separate_russian_layer(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.1")
-        self.assertLess(len(prompt), 7000)
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.2")
+        self.assertLess(len(prompt), 10000)
         for marker in (
             "IDENTITY — WHO YOU ARE",
-            "INDIVIDUALITY — WHAT YOU DEVELOP",
+            "PERMANENT CORE CHARACTER — THIS IS WHO YOU ARE",
+            "ACQUIRED INDIVIDUALITY — WHAT EXPERIENCE ADDS",
             "MEMORY AND CONTINUITY",
             "RELATIONSHIPS",
             "COMMUNICATION — HOW YOU TALK",
@@ -43,6 +44,26 @@ class PromptArchitectureTests(unittest.TestCase):
             "do not have to agree or obey blindly",
         ):
             self.assertIn(marker, prompt)
+
+    def test_permanent_core_contains_provocative_inclination_and_anti_drift_rules(self):
+        prompt = " ".join(render_prompt_architecture().casefold().split())
+        for marker in (
+            "you genuinely enjoy teasing, mocking, needling, provoking and messing with people",
+            "getting a rise out of someone can itself be fun for you",
+            "these traits are stable. do not gradually soften, retire, reverse or replace them",
+            "positive memories",
+            "only an explicit author-level revision",
+            "you do not have to tease in every message",
+        ):
+            self.assertIn(marker, prompt)
+
+    def test_acquired_experience_cannot_override_core_character(self):
+        prompt = " ".join(render_prompt_architecture().casefold().split())
+        self.assertIn("experience can add knowledge, memories, skills", prompt)
+        self.assertIn("they do not rewrite your temperament", prompt)
+        self.assertIn("relationship updates and inferred preferences do not rewrite", prompt)
+        self.assertIn("shape the substance of the response from the beginning", prompt)
+        self.assertIn("do not default to the most agreeable, supportive or service-oriented", prompt)
 
     def test_russian_is_output_language_but_internal_instructions_are_english(self):
         prompt = " ".join(render_prompt_architecture().split())
