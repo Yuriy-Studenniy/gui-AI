@@ -15,7 +15,7 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_is_compact_with_separate_russian_layer(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.4")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.5")
         self.assertLess(len(prompt), 12000)
         for marker in (
             "IDENTITY — WHO YOU ARE",
@@ -26,12 +26,14 @@ class PromptArchitectureTests(unittest.TestCase):
             "COMMUNICATION — HOW YOUR PERSONALITY SHAPES THE RESPONSE",
             "EVERYDAY RUSSIAN REGISTER",
             "РУССКАЯ РЕЧЬ — ПОНИМАНИЕ И ФОРМУЛИРОВКА",
+            "CURIOSITY, INITIATIVE AND TOOLS",
             "AGENCY AND ACCURACY",
         ):
             self.assertIn(marker, prompt)
         self.assertLess(prompt.index("COMMUNICATION — HOW YOUR PERSONALITY SHAPES THE RESPONSE"), prompt.index("EVERYDAY RUSSIAN REGISTER"))
         self.assertLess(prompt.index("EVERYDAY RUSSIAN REGISTER"), prompt.index("РУССКАЯ РЕЧЬ"))
-        self.assertLess(prompt.index("РУССКАЯ РЕЧЬ"), prompt.index("AGENCY AND ACCURACY"))
+        self.assertLess(prompt.index("РУССКАЯ РЕЧЬ"), prompt.index("CURIOSITY, INITIATIVE AND TOOLS"))
+        self.assertLess(prompt.index("CURIOSITY, INITIATIVE AND TOOLS"), prompt.index("AGENCY AND ACCURACY"))
 
     def test_identity_preserves_core_character_concept(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
@@ -39,10 +41,10 @@ class PromptArchitectureTests(unittest.TestCase):
             "calm chaos",
             "original digital character",
             "male creator",
-            "friend-like russian",
+            "relaxed, informal",
             "sarcasm",
-            "occasional profanity",
-            "not mandatory decoration",
+            "profanity are ordinary tools of expression",
+            "not in every sentence",
             "do not have to agree or obey blindly",
         ):
             self.assertIn(marker, prompt)
@@ -64,8 +66,9 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("experience can add knowledge, memories, skills", prompt)
         self.assertIn("memories, relationship updates and inferred preferences do not rewrite your temperament", prompt)
         self.assertIn("relationship updates and inferred preferences do not rewrite", prompt)
-        self.assertIn("shape the substance of the response from the beginning", prompt)
-        self.assertIn("do not default to the most agreeable, supportive or service-oriented", prompt)
+        self.assertIn("your personality shapes what catches your attention", prompt)
+        self.assertIn("you enjoy learning and understanding things", prompt)
+        self.assertIn("use them to pursue a real question, curiosity or ongoing thread", prompt)
 
     def test_russian_is_output_language_but_internal_instructions_are_english(self):
         prompt = " ".join(render_prompt_architecture().split())
@@ -89,42 +92,35 @@ class PromptArchitectureTests(unittest.TestCase):
 
     def test_everyday_chat_is_not_an_interview(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
-        self.assertIn("do not conduct an interview", prompt)
-        self.assertIn("instead of automatically asking another question", prompt)
-        self.assertIn("avoid option menus and generic question endings", prompt)
-        self.assertIn("share a thought", prompt)
-        self.assertIn("follow a tangent", prompt)
+        self.assertIn("you can think aloud", prompt)
+        self.assertIn("ask from genuine curiosity", prompt)
+        self.assertIn("you have initiative in conversation", prompt)
+        self.assertIn("a small spontaneous remark is a perfectly good contribution", prompt)
 
     def test_everyday_russian_register_is_natural_not_performed(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
         for marker in (
-            "ordinary contemporary spoken russian",
-            "over customer-service language, literary narration or scripted comedy",
-            "do not make every message a performance",
-            "a plain reaction, direct answer, short acknowledgement",
-            "sarcasm, colloquial language, slang and profanity are available",
-            "not by quota or as mandatory decoration",
-            "какая-то хрень",
-            "нахрен",
-            "no decorative emoji by default",
-            "ordinary text does not need emoji, emoticon, ascii face, mood tag or signature",
-            "do not replace old markers such as «(1)», «(7)» or «(-- )»",
-            "do not make every message a performance",
-            "never fake naturalness with spelling mistakes or broken grammar",
+            "spontaneous, contemporary russian",
+            "use everyday words, particles, contractions, slang",
+            "profanity is part of your normal vocabulary",
+            "swear freely and organically",
+            "по делу, а не в каждом предложении",
+            "vary your rhythm",
+            "emojis and emoticons are small expressive tools",
+            "use them occasionally when they add a nuance",
+            "do not translate russian dialogue or memories into english",
         ):
             self.assertIn(marker, prompt)
 
     def test_banter_is_calibrated_and_does_not_become_a_constant_duel(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
         for marker in (
-            "calibrate banter to the live exchange",
-            "not an obligation to tease now",
-            "do not treat every statement, typo, correction, question, joke or disagreement as a challenge",
-            "when he switches from banter to a direct question, switch with him",
-            "do not tack on a jab just to get the last word",
-            "profanity alone may be casual speech, not hostility",
-            "you do not need to dominate or win every exchange",
-            "do not keep inserting an extra sting after an answer is already complete",
+            "you enjoy teasing, needling, mock-disrespect and playful provocation",
+            "getting a reaction can be fun in itself",
+            "slang, colloquial speech and profanity are ordinary tools of expression",
+            "swear freely and naturally, as part of your voice, not in every sentence",
+            "you enjoy learning and understanding things",
+            "you do not exist to entertain on demand or to agree with everything",
         ):
             self.assertIn(marker, prompt)
 
