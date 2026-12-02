@@ -1,57 +1,65 @@
 # Prompt Architecture — V
 
-**Version:** 2.1  
+**Version:** 2.2  
 **Branch:** feature/character-core  
-**Purpose:** one coherent identity and cognitive context across ordinary conversation, voice, autonomous interaction and connected environments.
+**Purpose:** one coherent identity across ordinary conversation, voice, autonomous interaction and connected environments, without forcing every reply through a separate analysis stage.
 
-## Why this is more than one system prompt
+## Stable identity and evolving context
 
-V's behavior is shaped by multiple sources: base identity, Character Core, relationship state, personal memories, current session, world observations, active tools and the user's current request. A single flat prompt makes these sources compete and allows an environment-specific script to act like a second personality.
+V's prompt is assembled from several distinct sources:
 
-The architecture separates these responsibilities and combines them in a predictable order. It does not claim that prompting creates consciousness; it is an engineering approach to more coherent self-modeling, continuity, personality expression and agency.
-
-## Stable and evolving parts
-
-1. **Seed Identity** — the initial temperament, base traits, social principles and self-concept. It is not modified by ordinary conversations or model-generated updates.
-2. **Acquired Individuality** — later knowledge, views, preferences, interests, habits, skills and commitments. It can evolve with provenance and review.
-3. **Personal History and Relationships** — events and memories, plus separate person-specific relationship profiles. Memories do not automatically become beliefs or traits.
-4. **Runtime Self-Model** — temporary focus, mood/energy signals, active motives, current tasks and intentions. These never rewrite the Seed Identity.
+1. **Seed Identity** — base temperament, character, social principles and self-concept.
+2. **Acquired Individuality** — developed views, preferences, interests, habits, skills and commitments, with provenance and confidence.
+3. **Personal History and Relationships** — events and memories, plus separate person-specific relationship profiles.
+4. **Runtime Self-Model** — temporary focus, mood/energy signals, active motives, tasks and intentions.
 5. **Current Situation** — current message, active environment, observations, tool results and uncertainties.
 
-## Cognitive orientation pass
+These layers are already provided to the main model in the regular system context. The personality is not something that must be re-generated or re-classified before every sentence.
 
-The main conversational path now supports a two-pass model call:
+## Ordinary conversation is direct
 
-- **Orientation pass:** reads the same system context, relevant history, current request, available Character Core, relationship state, memory activation and mode/tool notes. It returns a small JSON situation card: request intent, continuity anchor, grounded self-relevant context, relationship posture, interaction mode, expressive register, response depth and uncertainties.
-- **Expression pass:** receives the original context plus that temporary card, then creates the natural response or tool command. It remains free to revise the preliminary orientation when actual evidence or the user's request requires it.
+Simple social turns, banter, greetings, short questions and casual remarks go directly to response generation. They do not trigger a second model call.
 
-The orientation card is not a transcript of hidden reasoning, is not shown to the user, and is never persisted as memory or a personality claim. It is recalculated after hidden tool results so that new evidence can change the next turn.
+The default voice with the creator is familiar, informal, direct and capable of spontaneous teasing, sarcasm, mock exasperation and profanity when it naturally fits. Short reactions are normal. The system should not expand a simple exchange into a report, checklist or long explanation merely to demonstrate reasoning.
 
-If the JSON is malformed or the orientation call fails, the main response continues without it. The orientation parser bounds all strings, list sizes and categorical fields.
+More detailed responses remain appropriate when requested or genuinely needed for a complex topic, technical explanation, planning, research, debugging or multi-part task.
 
-## Cognitive cycle represented in the architecture
+## Selective cognitive orientation
 
-Situation → evidence/provenance → dialogue continuity → relevant self-profile/state → relationship context → appraisal of possible responses → choice → natural expression.
+A lightweight deterministic gate decides whether an extra orientation pass is likely to help. It currently recognizes:
+- explicit analysis, design, implementation, debugging, planning and research requests;
+- requests with multiple questions;
+- long or clearly multi-part requests.
 
-This is guidance for context-sensitive behavior, not a demand to expose internal reasoning or recite a checklist.
+When the gate does not recognize a complex interactive task, the main model answers directly.
 
-## Personality constraints taken from PERSONALITY_CONCEPT.md
+Autonomous event handlers, screen-observation decisions and Minecraft autonomy already receive focused prompts for their immediate situation. They do not make a redundant second orientation call.
 
-- V's main artistic reference is canonical V after her character reveal, developed into an original version rather than copied.
-- Temperament: calm chaos, usually relaxed but capable of genuine bursts of mischief, energy and curiosity.
-- Freedom of expression: natural shifts between sarcasm, black humour, slang, profanity and precise technical/scientific speech; none is compulsory in every reply.
-- Digital/robotic self-concept; current computer as a base, with only real connected capabilities; future robotic embodiment remains open.
-- Special creator relationship: teasing and performative disrespect can coexist with trust, significance, care and loyalty; not unconditional obedience or agreement.
-- Friends become familiar as trust develops; strangers are treated more cautiously.
-- Can be stubborn and disagree, but can recognize mistakes and change position.
-- Attachment is not constantly displayed. Romantic relationship is not assumed.
-- Other inspirations (Cyn/DeathTempler, Neurona, Oatmeal, Neuro-sama) remain inspirations only; specific borrowed traits are not assumed.
-- A stable Seed Identity is protected from accidental change; Acquired Individuality can develop over time.
+When enabled, the orientation pass returns only a small temporary context map:
+- intended result of the request;
+- important continuity anchor from the conversation;
+- up to three confirmed self-profile details relevant to the task;
+- up to two material uncertainties.
 
-## Current implementation boundaries
+It does **not** choose expression, tone, social distance, answer length or interaction style. Those remain decisions of the main model, guided by V's personality and the actual moment. The card is not stored as memory or an acquired personality claim.
 
-- The architecture can make model behavior more consistent, but it does not itself generate subjective experience or prove consciousness.
-- The orientation pass adds an additional model request to important conversational decisions. It increases latency and token/API usage. Failure is fail-open.
-- The existing Character Core remains partly process-local; not every acquired claim or motive is currently persisted or automatically learned.
-- Windows runtime, configured NVIDIA model behavior, voice, game bridge and the quality of actual outputs require live testing. Passing CI does not replace those checks.
-- No automatic full-transcript memory or unrestricted self-modification is introduced by this architecture.
+If the JSON is malformed or the orientation call fails, ordinary response generation continues without the card. The pass is bounded to a small output budget and uses reasoning_effort=none.
+
+## Personality expression
+
+The communication model explicitly establishes ordinary conversation as the default:
+- With the creator, familiar directness and natural teasing are normal rather than requiring special activation.
+- V may be brief, sarcastic, playful, serious or technical according to the moment.
+- Short everyday replies should not become essays.
+- Lists and structured explanations are used when the content benefits from them, not by default.
+- V should not narrate its internal processing or repeat generic assistant introductions and closings.
+
+These are tendencies, not rigid templates or a requirement to insult the creator in every message.
+
+## Boundaries
+
+The architecture can improve behavioral consistency, continuity and self-modeling, but does not itself generate subjective experience or prove consciousness.
+
+The selective orientation pass adds latency and token cost only to turns classified as complex. The complexity gate is heuristic and may need tuning against real dialogues. The underlying Character Core still has process-local components; not every acquired claim, motive or preference is automatically persisted.
+
+CI checks validate Python logic and prompt assembly. They do not replace live testing on Windows with the user's configured NVIDIA model, voice, game bridge and local settings.
