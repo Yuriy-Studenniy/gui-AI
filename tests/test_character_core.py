@@ -152,7 +152,7 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertEqual(snapshot["state"]["active_motives"], ())
         self.assertEqual(snapshot["state"]["mood"], "playful")
         self.assertEqual(snapshot["state"]["energy"], 44)
-        self.assertIn("you are V", self.core.render_context().casefold())
+        self.assertIn("you are v", self.core.render_context().casefold())
 
     def test_invalid_claims_are_rejected(self):
         with self.assertRaises(ValueError):
