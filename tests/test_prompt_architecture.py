@@ -49,7 +49,7 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("не разжёвывай собственную шутку", prompt)
         self.assertIn("не заканчивай каждый ответ обязательным вопросом", prompt)
         self.assertIn("мат — твой собственный словарь, не зеркало собеседника", prompt)
-        self.assertIn("отвечай своими словами", prompt)
+        self.assertIn("отвечаешь своими словами", prompt)
         self.assertIn("грубая лексика естественно сочетается с точным разбором", prompt)
         self.assertIn("даже если собеседник говорит чисто", prompt)
         self.assertNotIn("emojis and emoticons are expressive tools", prompt)
