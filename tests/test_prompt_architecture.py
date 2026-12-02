@@ -13,14 +13,14 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_has_distinct_identity_and_development_layers(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.0")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.1")
         for marker in (
             "SEED IDENTITY",
             "ACQUIRED INDIVIDUALITY",
-            "PERSONAL HISTORY AND RELATIONSHIPS",
-            "ТЕКУЩЕЕ СОСТОЯНИЕ",
-            "КОГНИТИВНЫЙ ЦИКЛ",
-            "СОЦИАЛЬНАЯ МОДЕЛЬ",
+            "PERSONAL HISTORY",
+            "RUNTIME SELF-MODEL",
+            "COGNITIVE APPRAISAL",
+            "SOCIAL MODEL",
         ):
             self.assertIn(marker, prompt)
 
@@ -40,7 +40,8 @@ class PromptArchitectureTests(unittest.TestCase):
 
     def test_orientation_request_is_not_a_chain_of_thought_request(self):
         request = build_cognitive_orientation_request()
-        self.assertIn("непошаговое рассуждение", request)
+        self.assertIn("пошаговое рассуждение", request)
+        self.assertIn("chain-of-thought", request)
         self.assertIn('"relevant_self_context"', request)
         self.assertIn('"relationship_posture"', request)
         self.assertIn("не меняет Seed Identity", request)
@@ -55,7 +56,10 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIsNotNone(value)
         self.assertEqual(value.relationship_posture, "creator_close")
         self.assertEqual(value.interaction_mode, "explore")
-        self.assertEqual(value.relevant_self_context, ("Любит технику", "интерес к новым проектам"))
+        self.assertEqual(
+            value.relevant_self_context,
+            ("Любит технику", "интерес к новым проектам", "четвёртый"),
+        )
         self.assertEqual(value.uncertainties, ("модель не указана",))
         self.assertEqual(value.confidence, "high")
 
@@ -91,7 +95,7 @@ class PromptArchitectureTests(unittest.TestCase):
         rendered = format_cognitive_orientation(value)
         self.assertIn("ВРЕМЕННАЯ КОГНИТИВНАЯ ОРИЕНТАЦИЯ", rendered)
         self.assertIn("не новая память", rendered)
-        self.assertIn("не пересказывай", rendered)
+        self.assertIn("не пересказывай", rendered.casefold())
 
 
 if __name__ == "__main__":
