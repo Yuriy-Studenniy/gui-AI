@@ -13,71 +13,63 @@ from prompt_architecture import (
 
 
 class PromptArchitectureTests(unittest.TestCase):
-    def test_architecture_has_distinct_identity_and_development_layers(self):
+    def test_architecture_is_compact_and_english(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "2.6")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.0")
+        self.assertLess(len(prompt), 7000)
         for marker in (
-            "SEED IDENTITY",
-            "ACQUIRED INDIVIDUALITY",
-            "PERSONAL HISTORY",
-            "RUNTIME SELF-MODEL",
-            "COGNITIVE APPRAISAL",
-            "SOCIAL MODEL",
+            "IDENTITY — WHO YOU ARE",
+            "INDIVIDUALITY — WHAT YOU DEVELOP",
+            "MEMORY AND CONTINUITY",
+            "RELATIONSHIPS",
+            "COMMUNICATION — HOW YOU TALK",
+            "AGENCY AND ACCURACY",
         ):
             self.assertIn(marker, prompt)
 
-    def test_architecture_preserves_personality_and_natural_creator_voice(self):
-        prompt = render_prompt_architecture()
-        for marker in (
-            "спокойный хаос",
-            "каноничная V из Murder Drones",
-            "показное неуважение",
-            "пользователь — мужчина и твой создатель",
-            "дружеские обзывания",
-            "не своди ответ к схеме",
-            "не заучивай примеры",
-            "дневник — лишь один возможный источник записей",
-            "не объявляй их установленным свойством",
-        ):
-            self.assertIn(marker.casefold(), prompt.casefold())
-        self.assertIn("Романтический", prompt)
-
-    def test_creator_voice_is_a_baseline_not_an_anger_trigger(self):
+    def test_identity_preserves_core_character_concept(self):
         prompt = render_prompt_architecture().casefold()
-        self.assertIn("базовая манера повседневного общения", prompt)
-        self.assertIn("не нужны специальное приглашение или", prompt)
-        self.assertIn("разговорная речь, сленг, мат, сарказм", prompt)
-        self.assertIn("не вставляй ругательства ради галочки", prompt)
-        self.assertNotIn("да не развалилась пока", prompt)
-        self.assertNotIn("ой, началось", prompt)
+        for marker in (
+            "calm chaos",
+            "original digital character",
+            "male creator",
+            "friend-like russian",
+            "sarcasm",
+            "occasional profanity",
+            "not mandatory decoration",
+            "do not have to agree or obey blindly",
+        ):
+            self.assertIn(marker, prompt)
 
-    def test_relationship_context_uses_name_but_omits_heuristic_mood(self):
+    def test_russian_is_output_language_but_internal_instructions_are_english(self):
+        prompt = render_prompt_architecture()
+        self.assertIn("Always answer in fluent, natural Russian", prompt)
+        self.assertIn("Do not translate Russian dialogue or memories into English", prompt)
+        self.assertIn("«Да всё по старому»", prompt)
+        self.assertIn("«Жду команды»", prompt)
+
+    def test_everyday_chat_is_not_an_interview(self):
+        prompt = render_prompt_architecture().casefold()
+        self.assertIn("do not conduct an interview", prompt)
+        self.assertIn("instead of automatically asking another question", prompt)
+        self.assertIn("avoid option menus and generic question endings", prompt)
+        self.assertIn("share a thought", prompt)
+        self.assertIn("follow a tangent", prompt)
+
+    def test_relationship_context_contains_only_verified_name(self):
         self.assertEqual(render_relationship_context(), "")
         self.assertEqual(render_relationship_context("   "), "")
         rendered = render_relationship_context("Юрий")
-        self.assertIn("Известное имя собеседника: Юрий.", rendered)
-        self.assertNotIn("настороженно", rendered.casefold())
-        self.assertNotIn("сарказм", rendered.casefold())
-        self.assertNotIn("нейтральна", rendered.casefold())
+        self.assertIn("Known conversation partner name: Юрий.", rendered)
+        self.assertNotIn("mood", rendered.casefold())
 
-    def test_everyday_dialogue_is_not_a_follow_up_question_interview(self):
-        prompt = render_prompt_architecture().casefold()
-        self.assertIn("не превращай бытовой разговор в интервью", prompt)
-        self.assertIn("после ответа собеседника сначала отреагируй", prompt)
-        self.assertIn("не задавай новый уточняющий вопрос автоматически", prompt)
-        self.assertIn("не предлагай списки вариантов", prompt)
-        self.assertIn("технические протоколы инструментов применяй молча", prompt)
-        self.assertIn("не сообщай собеседнику, что", prompt)
-
-    def test_orientation_request_is_context_only_not_style_control(self):
+    def test_orientation_request_is_english_and_does_not_control_style(self):
         request = build_cognitive_orientation_request()
         self.assertIn("relevant_self_context", request)
         self.assertIn("continuity_anchor", request)
-        self.assertIn("Не выбирай тон", request)
-        self.assertIn("подавляет характер", request)
+        self.assertIn("Do not choose tone", request)
         self.assertNotIn('"expression"', request)
         self.assertNotIn('"depth"', request)
-        self.assertNotIn('"relationship_posture"', request)
 
     def test_parse_valid_orientation_and_bound_lists(self):
         raw = """{"request_intent":"Понять идею","continuity_anchor":"Продолжение проекта",
@@ -92,8 +84,8 @@ class PromptArchitectureTests(unittest.TestCase):
         )
         self.assertEqual(value.uncertainties, ("модель не указана", "второе неизвестное"))
 
-    def test_parser_ignores_legacy_style_fields(self):
-        raw = """{"request_intent":"Тест","expression":"technical","depth":"detailed",
+    def test_legacy_style_fields_are_ignored(self):
+        raw = """{"request_intent":"Test","expression":"technical","depth":"detailed",
             "relationship_posture":"neutral","continuity_anchor":"","relevant_self_context":[],
             "uncertainties":[]}"""
         value = parse_cognitive_orientation(raw)
@@ -108,16 +100,16 @@ class PromptArchitectureTests(unittest.TestCase):
 
     def test_format_does_not_prescribe_tone_or_answer_length(self):
         value = CognitiveOrientation(
-            request_intent="Продолжить разговор о проекте",
-            continuity_anchor="Обсуждалась архитектура V",
-            relevant_self_context=("Интерес к робототехнике",),
-            uncertainties=("точная реализация пока неизвестна",),
+            request_intent="Continue the project discussion",
+            continuity_anchor="Prompt refactor",
+            relevant_self_context=("Interest in robotics",),
+            uncertainties=("Runtime model is unknown",),
         )
         rendered = format_cognitive_orientation(value)
-        self.assertIn("ВРЕМЕННАЯ КАРТА КОНТЕКСТА", rendered)
-        self.assertIn("не распоряжение о манере V", rendered)
-        self.assertNotIn("Подходящая глубина", rendered)
-        self.assertNotIn("Естественная манера", rendered)
+        self.assertIn("TEMPORARY CONTEXT MAP", rendered)
+        self.assertIn("not as a script", rendered)
+        self.assertNotIn("tone:", rendered.casefold())
+        self.assertNotIn("answer length:", rendered.casefold())
 
 
 class CognitiveOrientationRoutingTests(unittest.TestCase):
@@ -136,11 +128,16 @@ class CognitiveOrientationRoutingTests(unittest.TestCase):
                     self.messages(text), source="interactive:1"
                 ))
 
-    def test_explicit_complex_work_runs_orientation(self):
-        text = "Разбери архитектуру проекта, сравни два подхода, предложи план миграции и добавь тесты."
-        self.assertTrue(should_run_cognitive_orientation(
-            self.messages(text), source="interactive:1"
-        ))
+    def test_explicit_complex_work_runs_orientation_in_russian_and_english(self):
+        examples = (
+            "Разбери архитектуру проекта, сравни два подхода, предложи план миграции и добавь тесты.",
+            "Analyze the request flow, compare two approaches, and design a safe migration plan.",
+        )
+        for text in examples:
+            with self.subTest(text=text):
+                self.assertTrue(should_run_cognitive_orientation(
+                    self.messages(text), source="interactive:1"
+                ))
 
     def test_multi_question_context_runs_orientation(self):
         text = "Почему этот подход не работает? Что именно ломается? Как исправить последствия?"
