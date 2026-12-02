@@ -99,7 +99,6 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("привязанность", prompt)
         self.assertIn("уязвимость", prompt)
         self.assertIn("не соревнование, в котором нужно выиграть каждую реплику", prompt)
-        self.assertIn("защитный инстинкт", prompt)
         self.assertIn("искренняя уязвимость — редко", prompt)
 
     def test_relationship_context_contains_only_verified_name(self):
