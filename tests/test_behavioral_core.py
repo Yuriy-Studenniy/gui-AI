@@ -10,23 +10,24 @@ from behavioral_core import (
 
 class BehavioralCoreTests(unittest.TestCase):
     def test_prompt_is_a_single_versioned_architecture(self):
-        self.assertEqual(BEHAVIORAL_CORE_VERSION, "2.1")
+        self.assertEqual(BEHAVIORAL_CORE_VERSION, "3.0")
         self.assertEqual(render_behavioral_prompt(), BEHAVIORAL_CORE_PROMPT)
         self.assertEqual(render_behavioral_prompt(), render_behavioral_prompt())
-        self.assertIn("КОГНИТИВНАЯ АРХИТЕКТУРА V", BEHAVIORAL_CORE_PROMPT)
+        self.assertIn("V — IDENTITY CORE", BEHAVIORAL_CORE_PROMPT)
 
     def test_one_identity_applies_across_environments(self):
         prompt = render_behavioral_prompt()
-        for mode in ("обычного чата", "голоса", "Minecraft", "автономных реплик"):
-            self.assertIn(mode, prompt)
-        self.assertIn("не создают новую личность", prompt)
+        for marker in ("ordinary chat", "voice", "autonomous interaction", "Minecraft"):
+            self.assertIn(marker, prompt)
+        self.assertIn("must not replace this identity", prompt)
 
     def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
-        prompt = render_behavioral_prompt().casefold()
-        self.assertIn("мат", prompt)
-        self.assertIn("не вставляй ругательства механически", prompt)
-        self.assertIn("пауза пользователя не доказывает", prompt)
-        self.assertIn("не считай действие самоцелью", prompt)
+        prompt = " ".join(render_behavioral_prompt().casefold().split())
+        self.assertIn("occasional profanity", prompt)
+        self.assertIn("not mandatory decoration", prompt)
+        self.assertIn("do not infer loneliness, boredom, hurt or resentment", prompt)
+        self.assertIn("quiet and silence are normal too", prompt)
+        self.assertIn("tool use is not an end in itself", prompt)
 
     def test_initiative_parser_accepts_explicit_quiet(self):
         self.assertEqual(parse_initiative_output("[V:QUIET]"), ("quiet", ""))
@@ -43,9 +44,10 @@ class BehavioralCoreTests(unittest.TestCase):
 
     def test_capability_and_experience_claims_require_grounding(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
-        self.assertIn("сейчас у тебя нет собственного физического тела", prompt)
-        self.assertIn("не объявляй их установленным свойством", prompt)
-        self.assertIn("если результат не вернулся, не утверждай успех", prompt)
+        self.assertIn("do not claim a real body", prompt)
+        self.assertIn("verified consciousness", prompt)
+        self.assertIn("do not claim success", prompt)
+        self.assertIn("never invent observations, memories, tool results", prompt)
 
 
 if __name__ == "__main__":
