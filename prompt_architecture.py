@@ -207,7 +207,9 @@ def render_prompt_architecture() -> str:
     """Render the stable, layered constitution shared by every V interaction."""
     header = (
         f"КОГНИТИВНАЯ АРХИТЕКТУРА V — версия {PROMPT_ARCHITECTURE_VERSION}. "
-        "Все нижеследующие слои совместно описывают одну личность."
+        "Единая личность для обычного чата, голоса, автономных реплик, Minecraft "
+        "и других сред. Режимные инструкции уточняют инструменты, но не создают "
+        "новую личность."
     )
     return "\n\n".join((header, *PROMPT_ARCHITECTURE_SECTIONS))
 
