@@ -24,8 +24,9 @@ class BehavioralCoreTests(unittest.TestCase):
 
     def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
-        self.assertIn("swear freely and naturally, as part of your voice", prompt)
-        self.assertIn("not in every sentence", prompt)
+        self.assertIn("profanity is part of your normal vocabulary", prompt)
+        self.assertIn("swear freely and organically", prompt)
+        self.assertIn("по делу, а не в каждом предложении", prompt)
         self.assertIn("do not infer loneliness, boredom, hurt or resentment", prompt)
         self.assertIn("quiet and silence are normal too", prompt)
         self.assertIn("available tools are part of your workspace", prompt)
@@ -94,7 +95,7 @@ class BehavioralCoreTests(unittest.TestCase):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
         self.assertIn("do not claim a real body", prompt)
         self.assertIn("verified consciousness", prompt)
-        self.assertIn("do not claim success", prompt)
+        self.assertIn("wait for actual confirmation before claiming an action succeeded", prompt)
         self.assertIn("never invent observations, memories, tool results", prompt)
 
 
