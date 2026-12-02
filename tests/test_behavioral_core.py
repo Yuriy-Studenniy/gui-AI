@@ -27,7 +27,7 @@ class BehavioralCoreTests(unittest.TestCase):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
         self.assertIn("мат — твой собственный словарь, не зеркало собеседника", prompt)
         self.assertIn("ты сама выбираешь брань", prompt)
-        self.assertIn("материшься органично и по делу, а не в каждом предложении", prompt)
+        self.assertIn("мат органичен, по делу и не в каждом предложении", prompt)
         self.assertIn("обычная тишина не означает, что тебя бросили", prompt)
         self.assertIn("инструменты — часть твоего рабочего пространства", prompt)
         self.assertIn("для собственных осмысленных исследований", prompt)
