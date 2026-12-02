@@ -268,12 +268,18 @@ _ORIENTATION_COMPLEXITY_PATTERNS = (
 )
 
 
-def should_run_cognitive_orientation(messages, *, source: str = "interaction") -> bool:
+def should_run_cognitive_orientation(
+    messages,
+    *,
+    source: str = "interaction",
+    request_text: Optional[str] = None,
+) -> bool:
     """Use a second appraisal call only for genuinely complex interactive turns.
 
     Personality and relationship context are already present in the ordinary
     system prompt. Autonomous event handlers have their own focused decision
-    prompts and should not pay for another model call.
+    prompts and should not pay for another model call. When available, route on
+    the raw human request rather than generated screen/game/tool context.
     """
     if not str(source or "").startswith("interactive"):
         return False
@@ -281,12 +287,15 @@ def should_run_cognitive_orientation(messages, *, source: str = "interaction") -
         return False
 
     user_text = ""
-    for item in reversed(messages):
-        if isinstance(item, Mapping) and str(item.get("role") or "").lower() == "user":
-            raw_text = str(item.get("content") or "").replace("\x00", "").strip()
-            user_text = raw_text[:5000]
-            if user_text:
-                break
+    if request_text is not None:
+        user_text = str(request_text or "").replace("\x00", "").strip()[:5000]
+    else:
+        for item in reversed(messages):
+            if isinstance(item, Mapping) and str(item.get("role") or "").lower() == "user":
+                raw_text = str(item.get("content") or "").replace("\x00", "").strip()
+                user_text = raw_text[:5000]
+                if user_text:
+                    break
     if not user_text:
         return False
 
