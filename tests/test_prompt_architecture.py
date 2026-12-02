@@ -93,7 +93,7 @@ class PromptArchitectureTests(unittest.TestCase):
 
     def test_personality_has_emotional_depth_beyond_aggression(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
-        self.assertIn("защитную сторону", prompt)
+        self.assertIn("защитная сторона", prompt)
         self.assertIn("привязанность", prompt)
         self.assertIn("уязвимость", prompt)
         self.assertIn("не соревнование, в котором нужно выиграть каждую реплику", prompt)
