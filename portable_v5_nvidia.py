@@ -31,6 +31,11 @@ from episode_consolidation import SessionEpisodeConsolidator
 from conversation_experience_adapter import observation_from_session_episode
 from context_builder import ContextBuilder
 from behavioral_core import parse_initiative_output
+from prompt_architecture import (
+    build_cognitive_orientation_request,
+    format_cognitive_orientation,
+    parse_cognitive_orientation,
+)
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
 from nvidia_chat_compat import build_nvidia_chat_payload
@@ -825,6 +830,7 @@ def generate_reaction(event_type: str, style: str, context_data: str = "") -> st
         max_memory_facts=4,
     )
     try:
+        _apply_cognitive_orientation(messages, source=f"event:{event_type}")
         answer = call_groq(
             messages=messages,
             options={"temperature": 0.82, "num_predict": 240, "top_p": 0.92},
@@ -2228,6 +2234,47 @@ def _build_shared_context_messages(
     )
 
 
+def _apply_cognitive_orientation(messages, *, source: str = "interaction"):
+    """Run a bounded situation-appraisal pass and attach only its compact result.
+
+    The appraisal is temporary, never persisted, and deliberately contains no
+    chain-of-thought. Failure is fail-open: normal response generation continues.
+    """
+    if not messages or not isinstance(messages[0], dict):
+        return None
+    base_system = str(messages[0].get("content") or "")
+    if not base_system.strip():
+        return None
+
+    appraisal_messages = [
+        dict(item) for item in messages
+        if isinstance(item, dict) and item.get("role") in ("system", "user", "assistant")
+    ]
+    appraisal_messages.append({
+        "role": "user",
+        "content": build_cognitive_orientation_request(),
+    })
+    try:
+        raw = call_groq(
+            messages=appraisal_messages,
+            options={"temperature": 0.12, "top_p": 0.8, "num_predict": 320},
+            timeout=45,
+        )
+        orientation = parse_cognitive_orientation(raw)
+        if orientation is None:
+            if globals().get("LOG_PROMPT_SUMMARY", False):
+                print(f"[COGNITION] {source}: orientation unavailable; continuing without it.")
+            return None
+        messages[0]["content"] = base_system + "\n\n" + format_cognitive_orientation(orientation)
+        if globals().get("LOG_PROMPT_SUMMARY", False):
+            print(f"[COGNITION] {source}: mode={orientation.interaction_mode}; tone={orientation.expression}; depth={orientation.depth}; confidence={orientation.confidence}.")
+        return orientation
+    except Exception as error:
+        if globals().get("LOG_PROMPT_SUMMARY", False):
+            print(f"[COGNITION] {source}: appraisal failed ({type(error).__name__}); continuing without it.")
+        return None
+
+
 def _mark_mc_identity_questions_asked(identity_resolutions, response_text: str, namespace: str):
     """Mark only clarification questions detected in V's actual spoken response."""
     marked = 0
@@ -2694,6 +2741,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
     max_iterations = 5
     iteration = 0
     pending_post_answer_commands = []
+    base_system_content = messages[0]["content"]
 
     while iteration < max_iterations:
         iteration += 1
@@ -2701,6 +2749,10 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         if not _thread_session_is_current() or chat_history.session_id != request_session_id:
             print("ℹ️ Скрытый цикл запроса остановлен: сессия была очищена")
             return ""
+
+        # Rebuild a fresh orientation after every hidden tool round-trip.
+        messages[0]["content"] = base_system_content
+        _apply_cognitive_orientation(messages, source=f"interactive:{iteration}")
 
         # --- Отправляем запрос к модели ---
         try:
@@ -5474,6 +5526,7 @@ class App(ctk.CTk):
                         retrieval_namespace=mc_bridge.mc_server_namespace(),
                         max_memory_facts=2,
                     )
+                    _apply_cognitive_orientation(messages, source="minecraft autonomy")
                     text = call_groq(
                         messages=messages,
                         options={"temperature": 0.95, "num_predict": 400},
@@ -5524,6 +5577,7 @@ class App(ctk.CTk):
                     retrieval_namespace=mc_bridge.mc_server_namespace(),
                     max_memory_facts=2,
                 )
+                _apply_cognitive_orientation(messages, source="minecraft event")
                 text = call_groq(
                     messages=messages,
                     options={"temperature": 0.9, "num_predict": 300},
@@ -6175,8 +6229,10 @@ class App(ctk.CTk):
 Формат результата: ровно один маркер [V:QUIET] / [V:OBSERVE_SCREEN] либо
 готовая естественная реплика на 1–3 предложения. Без пояснений и заголовков."""
 
+                decision_messages = build_messages(decision_prompt)
+                _apply_cognitive_orientation(decision_messages, source="autonomous initiative")
                 raw = call_groq(
-                    messages=build_messages(decision_prompt),
+                    messages=decision_messages,
                     options={"temperature": 0.78, "num_predict": 180, "top_p": 0.92},
                     timeout=60,
                 )
@@ -6217,8 +6273,10 @@ class App(ctk.CTk):
 которые не следуют из видимого. Если ничего значимого нет, выведи ровно [V:QUIET].
 Иначе произнеси естественную реплику своим голосом, обычно 1–2 предложения.
 Не упоминай, что это автономный вызов или что ты выполняла проверку."""
+                    observation_messages = build_messages(observation_prompt)
+                    _apply_cognitive_orientation(observation_messages, source="screen observation")
                     raw = call_groq(
-                        messages=build_messages(observation_prompt),
+                        messages=observation_messages,
                         options={"temperature": 0.78, "num_predict": 260, "top_p": 0.92},
                         timeout=60,
                     )

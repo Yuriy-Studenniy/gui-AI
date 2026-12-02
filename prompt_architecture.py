@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional
 
 
 PROMPT_ARCHITECTURE_VERSION = "2.0"
@@ -266,18 +266,6 @@ def render_prompt_architecture() -> str:
     )
     return "\n\n".join((header, *PROMPT_ARCHITECTURE_SECTIONS))
 
-
-@dataclass(frozen=True)
-class CognitiveOrientation:
-    request_intent: str
-    continuity_anchor: str
-    relevant_self_context: tuple[str, ...]
-    relationship_posture: str
-    interaction_mode: str
-    expression: str
-    depth: str
-    uncertainties: tuple[str, ...]
-    confidence: str
 
 
 _RELATIONSHIP_LABELS = {
