@@ -74,6 +74,7 @@ class BehavioralCoreTests(unittest.TestCase):
             parse_autonomous_output("Слушай, я тут кое о чём подумала."),
             ("speak", "Слушай, я тут кое о чём подумала."),
         )
+        self.assertEqual(parse_autonomous_output("Ага"), ("speak", "Ага"))
 
     def test_initiative_parser_accepts_explicit_quiet(self):
         self.assertEqual(parse_initiative_output("[V:QUIET]"), ("quiet", ""))
@@ -87,6 +88,7 @@ class BehavioralCoreTests(unittest.TestCase):
             parse_initiative_output("Слушай, я тут кое о чём подумала."),
             ("speak", "Слушай, я тут кое о чём подумала."),
         )
+        self.assertEqual(parse_initiative_output("Ага"), ("speak", "Ага"))
 
     def test_capability_and_experience_claims_require_grounding(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
