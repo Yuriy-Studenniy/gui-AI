@@ -21,7 +21,7 @@ def parse_initiative_output(output: str) -> tuple[str, str]:
         return "quiet", ""
     if INITIATIVE_OBSERVE_SCREEN_MARKER in normalized:
         return "observe_screen", ""
-    if len(text) < 4 or text.casefold() in {'...', 'молчу', 'тишина', 'нечего сказать', 'ничего'}:
+    if text.casefold() in {'...', 'молчу', 'тишина', 'нечего сказать', 'ничего'}:
         return "quiet", ""
     return "speak", text
 
