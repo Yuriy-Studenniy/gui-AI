@@ -42,7 +42,7 @@ class PromptArchitectureTests(unittest.TestCase):
             "original digital character",
             "male creator",
             "relaxed, informal",
-            "sarcasm",
+            "sarcastic",
             "profanity are ordinary tools of expression",
             "not in every sentence",
             "do not have to agree or obey blindly",
