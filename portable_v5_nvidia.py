@@ -2276,7 +2276,7 @@ def _apply_cognitive_orientation(messages, *, source: str = "interaction"):
             return None
         messages[0]["content"] = base_system + "\n\n" + format_cognitive_orientation(orientation)
         if globals().get("LOG_PROMPT_SUMMARY", False):
-            print(f"[COGNITION] {source}: mode={orientation.interaction_mode}; tone={orientation.expression}; depth={orientation.depth}; confidence={orientation.confidence}.")
+            print(f"[COGNITION] {source}: context map attached; style remains with V.")
         return orientation
     except Exception as error:
         if globals().get("LOG_PROMPT_SUMMARY", False):
