@@ -35,6 +35,7 @@ from prompt_architecture import (
     build_cognitive_orientation_request,
     format_cognitive_orientation,
     parse_cognitive_orientation,
+    should_run_cognitive_orientation,
 )
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
@@ -2248,6 +2249,10 @@ def _apply_cognitive_orientation(messages, *, source: str = "interaction"):
     base_system = str(messages[0].get("content") or "")
     if not base_system.strip():
         return None
+    if not should_run_cognitive_orientation(messages, source=source):
+        if globals().get("LOG_PROMPT_SUMMARY", False):
+            print(f"[COGNITION] {source}: simple/direct turn; appraisal skipped.")
+        return None
 
     appraisal_messages = [
         dict(item) for item in messages
@@ -2260,8 +2265,8 @@ def _apply_cognitive_orientation(messages, *, source: str = "interaction"):
     try:
         raw = call_groq(
             messages=appraisal_messages,
-            options={"temperature": 0.12, "top_p": 0.8, "num_predict": 320},
-            timeout=45,
+            options={"temperature": 0.1, "top_p": 0.8, "num_predict": 180},
+            timeout=30,
             reasoning_effort_override="none",
         )
         orientation = parse_cognitive_orientation(raw)
