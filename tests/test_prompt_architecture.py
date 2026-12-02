@@ -145,6 +145,14 @@ class CognitiveOrientationRoutingTests(unittest.TestCase):
             self.messages(text), source="interactive:1"
         ))
 
+    def test_generated_context_does_not_turn_smalltalk_into_complex_request(self):
+        messages = self.messages("Описание экрана и игрового контекста. " * 120)
+        self.assertFalse(should_run_cognitive_orientation(
+            messages,
+            source="interactive:1",
+            request_text="Ты чего?",
+        ))
+
     def test_missing_user_message_skips_orientation(self):
         self.assertFalse(should_run_cognitive_orientation(
             [{"role": "system", "content": "identity"}], source="interactive:1"
