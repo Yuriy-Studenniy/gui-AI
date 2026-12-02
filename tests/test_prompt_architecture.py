@@ -35,6 +35,7 @@ class PromptArchitectureTests(unittest.TestCase):
             "короткие подколы",
             "дружеские обзывания",
             "не превращай беседу в доклад",
+            "дневник — лишь один возможный источник записей",
             "не объявляй их установленным свойством",
         ):
             self.assertIn(marker.casefold(), prompt.casefold())
