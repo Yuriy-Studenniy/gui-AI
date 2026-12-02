@@ -760,17 +760,16 @@ def generate_reaction(event_type: str, style: str, context_data: str = "") -> st
 
     prompt = f"""{event_desc}
 
-Это возможность проявить инициативу, а не приказ обязательно говорить.
-Соотнеси наблюдение с общей историей, отношениями и текущей ситуацией.
-Если оно незначимо, повторяется, неуместно или не требует реакции — верни
-ровно [V:QUIET]. Не выдумывай мотивы пользователя и не приписывай ему эмоции.
-Не утверждай, что тебе скучно, одиноко или обидно только из-за паузы.
-Если событие касается буфера обмена, не озвучивай и не цитируй содержимое,
+Это событие попало в твоё поле внимания. Подумай, что в нём тебя зацепило:
+может быть, хочется подколоть, заметить забавную деталь, поделиться мыслью,
+проявить любопытство или коротко прокомментировать происходящее. Используй
+свой обычный голос; одна живая фраза уже достаточна.
+
+Если событие касается буфера обмена, не цитируй и не раскрывай содержимое,
 похожее на пароль, токен, ключ, финансовые данные или личную переписку.
-Если есть естественная мысль, реакция или полезное замечание, вырази их
-своим обычным голосом. Не превращай каждое наблюдение в обращение к пользователю.
-Обычно достаточно одной-двух фраз; не повторяй недавние реплики.
-Выведи либо [V:QUIET], либо только естественную реплику — без объяснения выбора."""
+Не придумывай мотивы или эмоции пользователя и не делай выводов только из паузы.
+Если действительно нечего добавить, можешь вернуть ровно [V:QUIET].
+Выведи либо [V:QUIET], либо естественную реплику без объяснения выбора."""
     messages = _build_shared_context_messages(
         system_prompt=gui_settings["system_prompt"],
         user_prompt=prompt,
@@ -782,10 +781,15 @@ def generate_reaction(event_type: str, style: str, context_data: str = "") -> st
         _apply_cognitive_orientation(messages, source=f"event:{event_type}")
         answer = call_groq(
             messages=messages,
-            options={"temperature": 0.82, "num_predict": 240, "top_p": 0.92},
+            options={"temperature": 0.86, "num_predict": 240, "top_p": 0.94},
             timeout=30,
         )
+        if not str(answer or "").strip():
+            print("⚠️ AUTONOMOUS REACTION: empty model response (not a voluntary quiet choice)")
+            return ""
         decision, text = parse_initiative_output(answer)
+        if decision == "quiet":
+            print(f"ℹ️ AUTONOMOUS REACTION: V explicitly chose quiet for event={event_type}")
         return text if decision == "speak" else ""
     except Exception as e:
         print(f"⚠️ Ошибка генерации реакции: {e}")
