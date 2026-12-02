@@ -283,7 +283,7 @@ def should_run_cognitive_orientation(messages, *, source: str = "interaction") -
     # Long, multi-part requests usually need cross-context synthesis.
     if len(user_text) >= 700:
         return True
-    if user_text.count("?") >= 2 and len(user_text) >= 120:
+    if user_text.count("?") >= 2 and len(user_text) >= 80:
         return True
     if len(user_text) >= 260 and len(re.findall(r"\n\s*(?:[-*•]|\d+[.)])\s+", user_text)) >= 2:
         return True
