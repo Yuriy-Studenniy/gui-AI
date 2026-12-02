@@ -6327,8 +6327,8 @@ Use one tool command on its own line. The application executes it and gives you 
                     return
 
                 answer = strip_emotion_tags(answer)
-                if len(answer.strip()) < 4:
-                    gui_queue.put(("status", "⚠️ Автономный ответ слишком короткий"))
+                if not answer.strip():
+                    gui_queue.put(("status", "⚠️ Автономный ответ оказался пустым после очистки"))
                     return
 
                 _record_autonomous_reply(answer)
