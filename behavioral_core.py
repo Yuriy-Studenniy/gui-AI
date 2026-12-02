@@ -16,6 +16,8 @@ INITIATIVE_OBSERVE_SCREEN_MARKER = "[V:OBSERVE_SCREEN]"
 def parse_initiative_output(output: str) -> tuple[str, str]:
     """Parse the autonomous control protocol: quiet, observe_screen, or speak."""
     text = str(output or '').strip()
+    if not text:
+        return "quiet", ""
     normalized = text.upper()
     if INITIATIVE_QUIET_MARKER in normalized:
         return "quiet", ""
