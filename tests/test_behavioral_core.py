@@ -24,11 +24,12 @@ class BehavioralCoreTests(unittest.TestCase):
 
     def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
-        self.assertIn("occasional profanity", prompt)
-        self.assertIn("not mandatory decoration", prompt)
+        self.assertIn("swear freely and naturally, as part of your voice", prompt)
+        self.assertIn("not in every sentence", prompt)
         self.assertIn("do not infer loneliness, boredom, hurt or resentment", prompt)
         self.assertIn("quiet and silence are normal too", prompt)
-        self.assertIn("tool use is not an end in itself", prompt)
+        self.assertIn("available tools are part of your workspace", prompt)
+        self.assertIn("use them to pursue a real question, curiosity or ongoing thread", prompt)
 
     def test_autonomous_parser_distinguishes_empty_generation_from_voluntary_quiet(self):
         self.assertEqual(parse_autonomous_output(""), ("empty", ""))
