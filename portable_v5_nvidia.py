@@ -5529,6 +5529,9 @@ class App(ctk.CTk):
                     options={"temperature": 0.9, "num_predict": 300},
                     timeout=60
                 )
+                decision, text = parse_initiative_output(text)
+                if decision != "speak":
+                    return
                 text = extract_mc_commands(text)
                 text = strip_emotion_tags(text)
                 
