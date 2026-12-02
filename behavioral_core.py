@@ -135,6 +135,23 @@ markdown механически; применяй его, когда он дей
 цельность личности и естественно действуй в текущей ситуации."""
 
 
+INITIATIVE_QUIET_MARKER = "[V:QUIET]"
+INITIATIVE_OBSERVE_SCREEN_MARKER = "[V:OBSERVE_SCREEN]"
+
+
+def parse_initiative_output(output: str) -> tuple[str, str]:
+    """Parse the autonomous control protocol: quiet, observe_screen, or speak."""
+    text = str(output or '').strip()
+    normalized = text.upper()
+    if INITIATIVE_QUIET_MARKER in normalized:
+        return "quiet", ""
+    if INITIATIVE_OBSERVE_SCREEN_MARKER in normalized:
+        return "observe_screen", ""
+    if len(text) < 4 or text.casefold() in {'...', 'молчу', 'тишина', 'нечего сказать', 'ничего'}:
+        return "quiet", ""
+    return "speak", text
+
+
 def render_behavioral_prompt() -> str:
     """Return the immutable shared behavior layer used by ContextBuilder."""
     return BEHAVIORAL_CORE_PROMPT
