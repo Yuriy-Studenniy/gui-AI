@@ -678,7 +678,7 @@ _last_reaction_time = 0.0
 
 _REACTION_PHRASES = {
     ("clipboard", "teasing"): [
-        "О, копируешь? Не стесняйся, я всё вижу. (¬‿¬)",
+        "О, копируешь? Не стесняйся, я всё вижу.",
         "Ctrl+C. Классика. Что там, пароль от банка? Хех.",
         "Копипаста — высший пилотаж. Для мешка с костями.",
     ],
@@ -797,7 +797,7 @@ def get_fallback_phrase(event_type: str, style: str) -> str:
     if key in _REACTION_PHRASES:
         return random.choice(_REACTION_PHRASES[key])
     fallbacks = {
-        "clipboard": "О, копируешь? Я всё вижу. (¬‿¬)",
+        "clipboard": "О, копируешь? Я всё вижу.",
         "sleep": "Эй, ты там оживёшь?",
         "cpu_hot": "Твой комп сейчас взлетит.",
         "boredom": "Мне скучно...",
@@ -5539,7 +5539,7 @@ class App(ctk.CTk):
         
         ctk.CTkButton(btn_frame, text="Да, забудь", fg_color="#D32F2F", hover_color="#B71C1C",
                      command=lambda: (clear_memory(), dialog.destroy(), 
-                                     self.add_message("bot", "Всё стёрто. Начинаем с чистого листа. (¬‿¬)"))).pack(side="left", padx=5)
+                                     self.add_message("bot", "Всё стёрто. Начинаем с чистого листа."))).pack(side="left", padx=5)
         
         ctk.CTkButton(btn_frame, text="Отмена", command=dialog.destroy).pack(side="left", padx=5)
 

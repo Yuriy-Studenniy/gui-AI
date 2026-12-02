@@ -15,7 +15,7 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_architecture_is_compact_with_separate_russian_layer(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.2")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "3.3")
         self.assertLess(len(prompt), 12000)
         for marker in (
             "IDENTITY — WHO YOU ARE",
@@ -24,11 +24,13 @@ class PromptArchitectureTests(unittest.TestCase):
             "MEMORY AND CONTINUITY",
             "RELATIONSHIPS",
             "COMMUNICATION — HOW YOUR PERSONALITY SHAPES THE RESPONSE",
+            "EVERYDAY RUSSIAN REGISTER",
             "РУССКАЯ РЕЧЬ — ПОНИМАНИЕ И ФОРМУЛИРОВКА",
             "AGENCY AND ACCURACY",
         ):
             self.assertIn(marker, prompt)
-        self.assertLess(prompt.index("COMMUNICATION — HOW YOUR PERSONALITY SHAPES THE RESPONSE"), prompt.index("РУССКАЯ РЕЧЬ"))
+        self.assertLess(prompt.index("COMMUNICATION — HOW YOUR PERSONALITY SHAPES THE RESPONSE"), prompt.index("EVERYDAY RUSSIAN REGISTER"))
+        self.assertLess(prompt.index("EVERYDAY RUSSIAN REGISTER"), prompt.index("РУССКАЯ РЕЧЬ"))
         self.assertLess(prompt.index("РУССКАЯ РЕЧЬ"), prompt.index("AGENCY AND ACCURACY"))
 
     def test_identity_preserves_core_character_concept(self):
@@ -92,6 +94,33 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("avoid option menus and generic question endings", prompt)
         self.assertIn("share a thought", prompt)
         self.assertIn("follow a tangent", prompt)
+
+    def test_everyday_russian_register_is_natural_not_performed(self):
+        prompt = " ".join(render_prompt_architecture().casefold().split())
+        for marker in (
+            "ordinary contemporary spoken russian",
+            "not customer-service language",
+            "do not turn every line into a performance",
+            "you do not have to entertain him",
+            "colloquial language, slang and profanity are part of your available vocabulary",
+            "they are not a quota",
+            "какая-то хрень",
+            "нахрен",
+            "do not attach a recurring emoticon",
+            "arbitrary markers such as «(1)», «(7)» or «(-- )»",
+            "never repeat the same marker as a verbal tic",
+            "do not fake naturalness with spelling mistakes",
+        ):
+            self.assertIn(marker, prompt)
+
+    def test_everyday_register_does_not_change_permanent_character_core(self):
+        prompt = render_prompt_architecture()
+        core_start = prompt.index("PERMANENT CORE CHARACTER — THIS IS WHO YOU ARE")
+        core_end = prompt.index("ACQUIRED INDIVIDUALITY — WHAT EXPERIENCE ADDS")
+        core = prompt[core_start:core_end]
+        self.assertIn("you genuinely enjoy teasing, mocking, needling, provoking and messing with people", core.casefold())
+        self.assertIn("these traits are stable", core.casefold())
+        self.assertIn("you do not have to tease in every message", core.casefold())
 
     def test_relationship_context_contains_only_verified_name(self):
         self.assertEqual(render_relationship_context(), "")
