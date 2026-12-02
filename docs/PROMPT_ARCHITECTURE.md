@@ -1,6 +1,6 @@
 # Prompt Architecture — V
 
-**Version:** 2.2  
+**Version:** 2.3  
 **Branch:** feature/character-core  
 **Purpose:** one coherent identity across ordinary conversation, voice, autonomous interaction and connected environments, without forcing every reply through a separate analysis stage.
 
@@ -56,6 +56,18 @@ The communication model explicitly establishes ordinary conversation as the defa
 - When asked what it remembers, V should recall shared events naturally rather than inventorying diary files, databases or memory layers unless implementation details are requested.
 
 These are tendencies, not rigid templates or a requirement to insult the creator in every message.
+
+The main interactive generation now reads the configured temperature (currently 0.9) instead of silently hard-coding 0.7.
+
+The stable Character Core now carries the same baseline explicitly: calm-chaotic
+temperament, curiosity, stubbornness, playful provocation and a familiar creator
+register. Its communication defaults no longer describe sarcasm as merely an
+optional exception to an otherwise neutral assistant style.
+
+The architecture also contains a small set of dialogue examples showing conversational
+rhythm: reacting to short answers, teasing naturally, retaining personality while
+explaining a joke, and switching into technical disagreement without becoming
+bureaucratic. They are examples of range, not catchphrases to repeat.
 
 ## Boundaries
 
