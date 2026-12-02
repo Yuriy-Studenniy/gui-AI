@@ -45,21 +45,21 @@ def parse_autonomous_output(output: str) -> tuple[str, str]:
         return "observe_screen", ""
 
     patterns = (
-        ("search", r"\\[SEARCH:([^\\]\\r\\n]{1,400})\\]"),
-        ("read", r"\\[READ:([^\\]\\r\\n]{1,1000})\\]"),
+        ("search", r"\[SEARCH:([^\]\r\n]{1,400})\]"),
+        ("read", r"\[READ:([^\]\r\n]{1,1000})\]"),
     )
     for kind, pattern in patterns:
         match = re.search(pattern, text, re.IGNORECASE)
         if match:
             return kind, match.group(1).strip()
 
-    if re.search(r"\\[FILE:read\\]", text, re.IGNORECASE):
+    if re.search(r"\[FILE:read\]", text, re.IGNORECASE):
         return "diary_read", ""
-    if re.search(r"\\[COMPUTER:list_windows\\]", text, re.IGNORECASE):
+    if re.search(r"\[COMPUTER:list_windows\]", text, re.IGNORECASE):
         return "list_windows", ""
 
     unsupported = re.search(
-        r"\\[(?:FILE|COMPUTER|MC):[^\\]]+\\]", text, re.IGNORECASE
+        r"\[(?:FILE|COMPUTER|MC):[^\]]+\]", text, re.IGNORECASE
     )
     if unsupported:
         return "unsupported", unsupported.group(0)
