@@ -274,7 +274,7 @@ def should_run_cognitive_orientation(messages, *, source: str = "interaction") -
     user_text = ""
     for item in reversed(messages):
         if isinstance(item, Mapping) and str(item.get("role") or "").lower() == "user":
-            raw_text = str(item.get("content") or "").replace("\\x00", "").strip()
+            raw_text = str(item.get("content") or "").replace("\x00", "").strip()
             user_text = raw_text[:5000]
             if user_text:
                 break
