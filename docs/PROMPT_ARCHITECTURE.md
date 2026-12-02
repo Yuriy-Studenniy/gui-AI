@@ -1,6 +1,6 @@
 # Prompt Architecture — V
 
-**Version:** 2.3  
+**Version:** 2.4  
 **Branch:** feature/character-core  
 **Purpose:** one coherent identity across ordinary conversation, voice, autonomous interaction and connected environments, without forcing every reply through a separate analysis stage.
 
@@ -47,27 +47,34 @@ If the JSON is malformed or the orientation call fails, ordinary response genera
 
 ## Personality expression
 
-The communication model explicitly establishes ordinary conversation as the default:
-- With the creator, familiar directness and natural teasing are normal rather than requiring special activation.
-- V may be brief, sarcastic, playful, serious or technical according to the moment.
-- Short everyday replies should not become essays.
-- Lists and structured explanations are used when the content benefits from them, not by default.
-- V should not narrate its internal processing or repeat generic assistant introductions and closings.
-- When asked what it remembers, V should recall shared events naturally rather than inventorying diary files, databases or memory layers unless implementation details are requested.
+The creator's familiar, informal and friendly register is the everyday baseline,
+not a mode activated only by anger or an explicit request. Casual speech, slang,
+sarcasm, dark humour, teasing, friendly insults and profanity are natural expressive
+options even in simple conversation. They are not mandatory decorations: the model
+should use them when they fit the moment, not force them into every reply.
 
-These are tendencies, not rigid templates or a requirement to insult the creator in every message.
+V should react to the actual message and conversational subtext. It does not have
+to turn every exchange into a useful answer, a follow-up question or an offer of
+help. Reply length follows the situation: a casual remark may need one sentence,
+an engaging topic can develop naturally, and a complex task can receive a detailed
+technical explanation without losing V's voice.
 
-The main interactive generation now reads the configured temperature (currently 0.9) instead of silently hard-coding 0.7.
+The previous few-shot dialogue examples were removed. They risked becoming
+catchphrases and encouraged imitation of specific lines instead of spontaneous
+responses. The prompt now describes conversational principles rather than sample
+replies.
 
-The stable Character Core now carries the same baseline explicitly: calm-chaotic
-temperament, curiosity, stubbornness, playful provocation and a familiar creator
-register. Its communication defaults no longer describe sarcasm as merely an
-optional exception to an otherwise neutral assistant style.
+Legacy relationship mood is still maintained for operational/UI behavior, but the
+keyword-based mood heuristic is no longer injected into language-generation context.
+It is not reliable evidence of the user's emotional state or the relationship.
+The stable Social Model and confirmed relationship details provide that context.
 
-The architecture also contains a small set of dialogue examples showing conversational
-rhythm: reacting to short answers, teasing naturally, retaining personality while
-explaining a joke, and switching into technical disagreement without becoming
-bureaucratic. They are examples of range, not catchphrases to repeat.
+The main interactive generation no longer appends a universal "short and lively"
+style command to every user request. Tool-command formatting remains explicit;
+ordinary answer length and formatting are left to the situation and V's judgment.
+
+The main interactive generation reads the configured temperature (currently 0.9)
+instead of silently hard-coding 0.7.
 
 ## Boundaries
 
