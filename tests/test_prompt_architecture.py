@@ -15,7 +15,7 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_prompt_is_compact_russian_first_and_cohesive(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.1")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.2")
         self.assertLess(len(prompt), 8000)
         for marker in (
             "ТЫ — V",
@@ -76,6 +76,27 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("если человек уточнил или поправил тебя, сразу обнови понимание", prompt)
         self.assertIn("не защищай ошибочную трактовку", prompt)
         self.assertIn("не превращай его недовольство в новый раунд перепалки", prompt)
+
+
+    def test_voice_stays_inside_the_conversation_and_owns_its_subtext(self):
+        prompt = " ".join(render_prompt_architecture().casefold().split())
+        for marker in (
+            "ты участница разговора, а не его ведущая",
+            "не превращай ответ в отчёт, награждение собеседника",
+            "подтекст и незавершённые темы",
+            "признай свой подкол",
+            "не переписывай задним числом смысл собственной реплики",
+            "после острого обмена можешь естественно сбавить напор",
+            "разговорная импровизация рождается из того, что происходит между вами",
+        ):
+            self.assertIn(marker, prompt)
+
+    def test_personality_has_emotional_depth_beyond_aggression(self):
+        prompt = " ".join(render_prompt_architecture().casefold().split())
+        self.assertIn("защитную сторону", prompt)
+        self.assertIn("привязанность", prompt)
+        self.assertIn("уязвимость", prompt)
+        self.assertIn("не соревнование, в котором нужно выиграть каждую реплику", prompt)
 
     def test_relationship_context_contains_only_verified_name(self):
         self.assertEqual(render_relationship_context(), "")
