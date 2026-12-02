@@ -231,7 +231,7 @@ def render_relationship_context(user_name: Optional[str] = None) -> str:
     mood guesses are deliberately excluded from language-generation context.
     Stable social posture is defined by SOCIAL_MODEL instead.
     """
-    name = re.sub(r"\\s+", " ", str(user_name or "")).strip()
+    name = " ".join(str(user_name or "").split())
     if not name:
         return ""
     return f"Известное имя собеседника: {name[:80]}."
