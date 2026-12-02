@@ -2238,7 +2238,7 @@ def _build_shared_context_messages(
     )
 
 
-def _apply_cognitive_orientation(messages, *, source: str = "interaction"):
+def _apply_cognitive_orientation(messages, *, source: str = "interaction", request_text=None):
     """Run a bounded situation-appraisal pass and attach only its compact result.
 
     The appraisal is temporary, never persisted, and deliberately contains no
@@ -2249,7 +2249,7 @@ def _apply_cognitive_orientation(messages, *, source: str = "interaction"):
     base_system = str(messages[0].get("content") or "")
     if not base_system.strip():
         return None
-    if not should_run_cognitive_orientation(messages, source=source):
+    if not should_run_cognitive_orientation(messages, source=source, request_text=request_text):
         if globals().get("LOG_PROMPT_SUMMARY", False):
             print(f"[COGNITION] {source}: simple/direct turn; appraisal skipped.")
         return None
@@ -2761,7 +2761,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 
         # Rebuild a fresh orientation after every hidden tool round-trip.
         messages[0]["content"] = base_system_content
-        _apply_cognitive_orientation(messages, source=f"interactive:{iteration}")
+        _apply_cognitive_orientation(messages, source=f"interactive:{iteration}", request_text=text)
 
         # --- Отправляем запрос к модели ---
         try:
