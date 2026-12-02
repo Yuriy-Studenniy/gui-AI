@@ -47,7 +47,7 @@ class ContextBuilderTests(unittest.TestCase):
             "RETRIEVED",
             "TOOLS",
             "MODE",
-            "КОГНИТИВНАЯ АРХИТЕКТУРА V",
+            "V — IDENTITY CORE",
         ]
         positions = [system.index(item) for item in expected]
         self.assertEqual(positions, sorted(positions))
