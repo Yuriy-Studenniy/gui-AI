@@ -109,7 +109,7 @@ NVIDIA_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
 _request_timestamps = deque(maxlen=35)
 _call_lock = threading.Lock()
 
-def call_groq(messages, options=None, timeout=120):
+def call_groq(messages, options=None, timeout=120, reasoning_effort_override=None):
     """NVIDIA NIM обёртка. Принимает Ollama-стиль options, отдаёт видимый текст ответа."""
     global _request_timestamps, _call_lock
 
@@ -123,8 +123,11 @@ def call_groq(messages, options=None, timeout=120):
             time.sleep(max(1.0, wait))
         _request_timestamps.append(time.time())
 
-    reasoning_effort = str(
+    configured_effort = (
         globals().get("gui_settings", {}).get("reasoning_effort", "none")
+    )
+    reasoning_effort = str(
+        configured_effort if reasoning_effort_override is None else reasoning_effort_override
     )
     payload = build_nvidia_chat_payload(
         NVIDIA_MODEL,
@@ -2259,6 +2262,7 @@ def _apply_cognitive_orientation(messages, *, source: str = "interaction"):
             messages=appraisal_messages,
             options={"temperature": 0.12, "top_p": 0.8, "num_predict": 320},
             timeout=45,
+            reasoning_effort_override="none",
         )
         orientation = parse_cognitive_orientation(raw)
         if orientation is None:
