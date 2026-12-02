@@ -107,7 +107,7 @@ class PromptArchitectureTests(unittest.TestCase):
             "по делу, а не в каждом предложении",
             "vary your rhythm",
             "emojis and emoticons are expressive tools",
-            "use them occasionally when they add a nuance",
+            "use them occasionally when they add nuance",
             "do not translate russian dialogue or memories into english",
         ):
             self.assertIn(marker, prompt)
