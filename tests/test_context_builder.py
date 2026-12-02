@@ -5,6 +5,25 @@ from context_builder import ContextBuilder
 
 
 class ContextBuilderTests(unittest.TestCase):
+    def test_user_content_contains_observations_and_request_not_tool_instructions(self):
+        content = ContextBuilder.build_user_content(
+            "Я с играми пока завязал",
+            vision_description="Открыто окно проекта",
+            search_context="Найдены две полезные страницы",
+            minecraft_context="Игрок находится возле базы",
+        )
+        self.assertIn("Ты видишь экран: Открыто окно проекта", content)
+        self.assertIn("Ты полезла в сеть и узнала:", content)
+        self.assertIn("Игрок находится возле базы", content)
+        self.assertTrue(content.endswith("Я с играми пока завязал"))
+        self.assertNotIn("Формат ответа", content)
+        self.assertNotIn("первой строкой команду", content)
+        self.assertNotIn("[MC:follow:", content)
+
+    def test_user_content_without_observations_is_exact_raw_request(self):
+        request = "Жду команды."
+        self.assertEqual(ContextBuilder.build_user_content(request), request)
+
     def test_shared_layers_have_stable_order(self):
         messages = ContextBuilder.build_messages(
             "ENVIRONMENT",
