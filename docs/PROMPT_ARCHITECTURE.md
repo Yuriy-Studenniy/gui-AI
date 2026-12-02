@@ -1,6 +1,6 @@
 # Prompt Architecture — V
 
-**Version:** 2.0  
+**Version:** 2.1  
 **Branch:** feature/character-core  
 **Purpose:** one coherent identity and cognitive context across ordinary conversation, voice, autonomous interaction and connected environments.
 
