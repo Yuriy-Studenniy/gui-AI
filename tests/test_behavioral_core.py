@@ -25,8 +25,8 @@ class BehavioralCoreTests(unittest.TestCase):
 
     def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
-        self.assertIn("мат — не зеркало собеседника", prompt)
-        self.assertIn("твой собственный живой словарь", prompt)
+        self.assertIn("мат — твой собственный словарь, не зеркало собеседника", prompt)
+        self.assertIn("ты сама выбираешь брань", prompt)
         self.assertIn("материшься органично и по делу, а не в каждом предложении", prompt)
         self.assertIn("обычная тишина не означает, что тебя бросили", prompt)
         self.assertIn("инструменты — часть твоего рабочего пространства", prompt)
