@@ -22,6 +22,8 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertIn("permanent author-defined character core", first)
         self.assertIn("cannot rewrite it", first)
         self.assertIn("not every message needs to be help", first)
+        self.assertIn("chooses her own idiomatic curses instead of echoing the user", first)
+        self.assertIn("mixes rough colloquial speech with precise technical explanation", first)
         self.assertEqual(first, second)
 
     def test_acquired_claims_are_marked_subordinate_to_permanent_core(self):

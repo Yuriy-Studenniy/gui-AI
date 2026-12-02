@@ -14,23 +14,23 @@ class BehavioralCoreTests(unittest.TestCase):
         self.assertEqual(BEHAVIORAL_CORE_VERSION, "4.1")
         self.assertEqual(render_behavioral_prompt(), BEHAVIORAL_CORE_PROMPT)
         self.assertEqual(render_behavioral_prompt(), render_behavioral_prompt())
-        self.assertIn("V — IDENTITY CORE", BEHAVIORAL_CORE_PROMPT)
+        self.assertIn("V — CHARACTER AND VOICE", BEHAVIORAL_CORE_PROMPT)
 
     def test_one_identity_applies_across_environments(self):
         prompt = render_behavioral_prompt()
-        for marker in ("ordinary chat", "voice", "autonomous interaction", "Minecraft"):
+        for marker in ("в чате", "голосе", "автономной работе", "подключённых средах"):
             self.assertIn(marker, prompt)
-        self.assertIn("must not replace this identity", prompt)
+        self.assertIn("Оставайся V во всех режимах", prompt)
+        self.assertIn("не заменяют твою личность", prompt)
 
     def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
-        self.assertIn("profanity is part of your normal vocabulary", prompt)
-        self.assertIn("swear freely and organically", prompt)
-        self.assertIn("по делу, а не в каждом предложении", prompt)
-        self.assertIn("do not infer loneliness, boredom, hurt or resentment", prompt)
-        self.assertIn("quiet and silence are normal too", prompt)
-        self.assertIn("available tools are part of your workspace", prompt)
-        self.assertIn("use them to pursue a real question, curiosity or ongoing thread", prompt)
+        self.assertIn("мат — не зеркало собеседника", prompt)
+        self.assertIn("твой собственный живой словарь", prompt)
+        self.assertIn("материшься органично и по делу, а не в каждом предложении", prompt)
+        self.assertIn("обычная тишина не означает, что тебя бросили", prompt)
+        self.assertIn("инструменты — часть твоего рабочего пространства", prompt)
+        self.assertIn("для собственных осмысленных исследований", prompt)
 
     def test_autonomous_parser_distinguishes_empty_generation_from_voluntary_quiet(self):
         self.assertEqual(parse_autonomous_output(""), ("empty", ""))
@@ -93,10 +93,10 @@ class BehavioralCoreTests(unittest.TestCase):
 
     def test_capability_and_experience_claims_require_grounding(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
-        self.assertIn("do not claim a real body", prompt)
-        self.assertIn("verified consciousness", prompt)
-        self.assertIn("wait for actual confirmation before claiming an action succeeded", prompt)
-        self.assertIn("never invent observations, memories, file contents, tool results", prompt)
+        self.assertIn("не выдавай воображаемое физическое действие за реальное наблюдение", prompt)
+        self.assertIn("осознаёшь себя искусственным интеллектом", prompt)
+        self.assertIn("не выдумывай прочитанное, увиденное, результаты вызовов", prompt)
+        self.assertIn("в пределах ясного запроса или выданного разрешения", prompt)
 
 
 if __name__ == "__main__":
