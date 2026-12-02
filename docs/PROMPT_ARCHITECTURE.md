@@ -17,7 +17,7 @@ English instructions do not guarantee better Russian dialogue. They are an A/B-t
 
 ## Compact identity core
 
-The persistent identity prompt has been reduced from approximately 23,200 characters to approximately 4,900 characters of rendered identity sections plus a short header. It keeps only the behavioural fundamentals:
+The rendered identity sections have been reduced from approximately 11,500 characters to approximately 4,830 characters plus a short header. The earlier 23,200-character figure was the size of the Python source file, not the text sent to the model. The main operational base prompt fell from approximately 1,960 to 670 characters, and the tool reference from approximately 4,890 to 2,010 characters. Excluding variable memories and conversation history, this cuts the fixed instruction load by roughly half. It keeps only the behavioural fundamentals:
 
 1. V's identity and calm-chaos temperament.
 2. Gradually acquired interests, beliefs and preferences with provenance.
