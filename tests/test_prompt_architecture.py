@@ -135,9 +135,9 @@ class CognitiveOrientationRoutingTests(unittest.TestCase):
 
     def test_numbered_multi_part_request_runs_orientation(self):
         text = (
-            "Нужно выбрать вариант для проекта с учётом сроков и ограничений.\\n"
-            "1. Сравнить производительность.\\n"
-            "2. Оценить сложность поддержки.\\n"
+            "Нужно выбрать вариант для проекта с учётом сроков и ограничений.\n"
+            "1. Сравнить производительность.\n"
+            "2. Оценить сложность поддержки.\n"
             "3. Предложить безопасный переход."
         )
         self.assertTrue(should_run_cognitive_orientation(
