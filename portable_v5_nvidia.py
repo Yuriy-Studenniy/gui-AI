@@ -2733,7 +2733,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         print("══════════════════════════════")
 
     options = {
-        "temperature": 0.7,
+        "temperature": float(gui_settings.get("temperature", 0.9)),
         "top_p": 0.92,
         "top_k": 40,
         "repeat_penalty": 1.1,
