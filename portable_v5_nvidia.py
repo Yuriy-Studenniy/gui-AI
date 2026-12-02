@@ -2239,10 +2239,11 @@ def _build_shared_context_messages(
 
 
 def _apply_cognitive_orientation(messages, *, source: str = "interaction", request_text=None):
-    """Run a bounded situation-appraisal pass and attach only its compact result.
+    """Run the extra context pass only when the raw interactive request is complex.
 
-    The appraisal is temporary, never persisted, and deliberately contains no
-    chain-of-thought. Failure is fail-open: normal response generation continues.
+    Ordinary dialogue and autonomous event prompts go straight to generation.
+    The temporary map is never persisted and contains no chain-of-thought.
+    Failure is fail-open: normal response generation continues.
     """
     if not messages or not isinstance(messages[0], dict):
         return None
