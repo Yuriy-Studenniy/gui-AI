@@ -33,6 +33,18 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertIn("mixes rough colloquial speech with precise technical explanation", first)
         self.assertEqual(first, second)
 
+    def test_speech_register_is_natural_and_preserves_technical_competence(self):
+        rendered = self.core.render_context()
+        for marker in (
+            "naturally informal, unforced Russian conversational register",
+            "colloquial phrasing, particles, contractions, slang and everyday profanity as normal vocabulary",
+            "profanity is ordinary expressive vocabulary, not a special response mode",
+            "maintains accurate reasoning, technical terminology and clarity while speaking casually",
+            "without switching into a polished assistant or academic voice",
+            "can speak cleanly, calmly or seriously without abandoning her natural conversational register",
+        ):
+            self.assertIn(marker, rendered)
+
     def test_acquired_claims_are_marked_subordinate_to_permanent_core(self):
         claim_text = "V prefers being polite at all times."
         self.core.record_claim(

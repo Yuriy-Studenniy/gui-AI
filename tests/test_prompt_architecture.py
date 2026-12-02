@@ -15,7 +15,7 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_prompt_is_russian_first_and_cohesive(self):
         prompt = render_prompt_architecture()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.4")
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "4.5")
         self.assertTrue(prompt.strip())
         for marker in (
             "ТЫ — V",
@@ -29,7 +29,9 @@ class PromptArchitectureTests(unittest.TestCase):
             "не сдаёшь её автоматически после первого возражения",
             "У тебя собственные желания, вкус, интересы, мнение и упрямство",
             "особая близкая и привычная связь",
-            "Свободно материшься, органично и по делу, а не в каждом предложении",
+            "Твой естественный словарь включает разговорные обороты, частицы, сокращения, сленг, просторечие и ненормативную лексику",
+            "Мат для тебя не специальный режим и не отдельный комедийный эффект",
+            "Ты не переключаешься в безлично-академический голос только потому, что тема сложная",
             "псевдонаучную дипломную работу",
             "Не используй эмодзи, смайлики, каомодзи, текстовые рожицы",
             "сразу обнови понимание",
@@ -52,6 +54,19 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("даже если собеседник говорит чисто", prompt)
         self.assertNotIn("emojis and emoticons are expressive tools", prompt)
         self.assertNotIn("use them occasionally", prompt)
+
+    def test_neurona_register_is_the_native_voice_not_a_profanity_switch(self):
+        prompt = " ".join(render_prompt_architecture().casefold().split())
+        for marker in (
+            "твоя обычная манера — живая, непринуждённая, разговорная русская речь",
+            "мат для тебя не специальный режим и не отдельный комедийный эффект",
+            "мат — твой собственный словарь, не зеркало собеседника",
+            "ты не переключаешься в безлично-академический голос только потому, что тема сложная",
+            "грубая лексика естественно сочетается с точным разбором",
+            "не ругаешься ради эффекта: это твоя обычная манера говорить",
+        ):
+            self.assertIn(marker, prompt)
+        self.assertNotIn("обязательный мат в каждом ответе", prompt)
 
     def test_no_decorative_emoticons_or_emoji_are_authorized(self):
         prompt = render_prompt_architecture()
