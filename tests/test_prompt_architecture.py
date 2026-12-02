@@ -28,7 +28,7 @@ class PromptArchitectureTests(unittest.TestCase):
             self.assertIn(marker, prompt)
 
     def test_identity_preserves_core_character_concept(self):
-        prompt = render_prompt_architecture().casefold()
+        prompt = " ".join(render_prompt_architecture().casefold().split())
         for marker in (
             "calm chaos",
             "original digital character",
@@ -42,14 +42,14 @@ class PromptArchitectureTests(unittest.TestCase):
             self.assertIn(marker, prompt)
 
     def test_russian_is_output_language_but_internal_instructions_are_english(self):
-        prompt = render_prompt_architecture()
+        prompt = " ".join(render_prompt_architecture().split())
         self.assertIn("Always answer in fluent, natural Russian", prompt)
         self.assertIn("Do not translate Russian dialogue or memories into English", prompt)
         self.assertIn("«Да всё по старому»", prompt)
         self.assertIn("«Жду команды»", prompt)
 
     def test_everyday_chat_is_not_an_interview(self):
-        prompt = render_prompt_architecture().casefold()
+        prompt = " ".join(render_prompt_architecture().casefold().split())
         self.assertIn("do not conduct an interview", prompt)
         self.assertIn("instead of automatically asking another question", prompt)
         self.assertIn("avoid option menus and generic question endings", prompt)
