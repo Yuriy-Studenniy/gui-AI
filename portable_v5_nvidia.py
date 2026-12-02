@@ -35,6 +35,7 @@ from prompt_architecture import (
     build_cognitive_orientation_request,
     format_cognitive_orientation,
     parse_cognitive_orientation,
+    render_relationship_context,
     should_run_cognitive_orientation,
 )
 from character_core import CharacterCore
@@ -947,16 +948,8 @@ def get_mood_description(mood: str) -> str:
     return descriptions.get(mood, descriptions["neutral"])
 
 def format_relationship_for_prompt() -> str:
-    """Только настроение, без цифр. Модель не должна цитировать проценты."""
-    if not _relationship:
-        return ""
-    r = _relationship
-    mood_desc = get_mood_description(r["mood"])
-    # Добавляем имя, если знаем — это естественная деталь
-    name_hint = ""
-    if r.get("user_name"):
-        name_hint = f" Ты знаешь, что его зовут {r['user_name']}."
-    return f"Сейчас ты чувствуешь себя так: {mood_desc}{name_hint}"
+    """Передаёт модели подтверждённые сведения, не навязывая эвристическое настроение."""
+    return render_relationship_context(_relationship.get("user_name"))
 
 def update_relationship_from_text(text: str, is_user: bool = True):
     """
@@ -2692,7 +2685,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
 Если просто болтаю без игровых просьб — команда не нужна.""")
 
     user_parts.append(text)
-    user_parts.append("Ответь своим голосом. Коротко, живо. Если нужна команда — первой строкой команду, второй — реплику. Без markdown.")
+    user_parts.append("Если нужна команда — первой строкой команду, второй — реплику.")
 
     user_content = "\n\n".join(user_parts)
 
@@ -2721,7 +2714,7 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         if search_context: parts.append(f"поиск {len(search_context)}")
         if memory_text: parts.append(f"память {len(memory_text)}")
         if session_ctx: parts.append(f"сессия {len(session_ctx)}")
-        if rel_text: parts.append(f"настроение")
+        if rel_text: parts.append(f"сведения об отношениях")
         parts.append(f"история {len(recent)}")
         parts.append(f"запрос {len(text)}")
         print(f"🧠 В LLM: {', '.join(parts)}")
