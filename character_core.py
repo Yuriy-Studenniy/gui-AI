@@ -284,7 +284,7 @@ class CharacterCore:
         with self._lock:
             identity = self.identity
             lines = [
-                "CHARACTER CORE — V's stable profile and evolving self-model.",
+                "CHARACTER CORE — you are V; this snapshot contains your stable profile and evolving self-model.",
                 f"Identity: {identity.name}; {identity.pronouns}.",
             ]
             if identity.stable_traits:
