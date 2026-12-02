@@ -4,13 +4,14 @@ from behavioral_core import (
     BEHAVIORAL_CORE_PROMPT,
     BEHAVIORAL_CORE_VERSION,
     parse_initiative_output,
+    parse_autonomous_output,
     render_behavioral_prompt,
 )
 
 
 class BehavioralCoreTests(unittest.TestCase):
     def test_prompt_is_a_single_versioned_architecture(self):
-        self.assertEqual(BEHAVIORAL_CORE_VERSION, "3.4")
+        self.assertEqual(BEHAVIORAL_CORE_VERSION, "3.5")
         self.assertEqual(render_behavioral_prompt(), BEHAVIORAL_CORE_PROMPT)
         self.assertEqual(render_behavioral_prompt(), render_behavioral_prompt())
         self.assertIn("V — IDENTITY CORE", BEHAVIORAL_CORE_PROMPT)
@@ -28,6 +29,50 @@ class BehavioralCoreTests(unittest.TestCase):
         self.assertIn("do not infer loneliness, boredom, hurt or resentment", prompt)
         self.assertIn("quiet and silence are normal too", prompt)
         self.assertIn("tool use is not an end in itself", prompt)
+
+    def test_autonomous_parser_distinguishes_empty_generation_from_voluntary_quiet(self):
+        self.assertEqual(parse_autonomous_output(""), ("empty", ""))
+        self.assertEqual(parse_autonomous_output("[V:QUIET]"), ("quiet", ""))
+        self.assertEqual(parse_autonomous_output("..."), ("quiet", ""))
+
+    def test_autonomous_parser_accepts_read_only_tools(self):
+        self.assertEqual(
+            parse_autonomous_output("[SEARCH:latest Nemotron release notes]"),
+            ("search", "latest Nemotron release notes"),
+        )
+        self.assertEqual(
+            parse_autonomous_output("[READ:https://example.com/article]"),
+            ("read", "https://example.com/article"),
+        )
+        self.assertEqual(parse_autonomous_output("[FILE:read]"), ("diary_read", ""))
+        self.assertEqual(
+            parse_autonomous_output("[COMPUTER:list_windows]"),
+            ("list_windows", ""),
+        )
+        self.assertEqual(
+            parse_autonomous_output("[V:OBSERVE_SCREEN]"),
+            ("observe_screen", ""),
+        )
+
+    def test_autonomous_parser_rejects_mutating_commands(self):
+        self.assertEqual(
+            parse_autonomous_output("[FILE:clear]"),
+            ("unsupported", "[FILE:clear]"),
+        )
+        self.assertEqual(
+            parse_autonomous_output("[COMPUTER:open:browser]"),
+            ("unsupported", "[COMPUTER:open:browser]"),
+        )
+        self.assertEqual(
+            parse_autonomous_output("[MC:attack:zombie]"),
+            ("unsupported", "[MC:attack:zombie]"),
+        )
+
+    def test_autonomous_parser_preserves_spontaneous_speech(self):
+        self.assertEqual(
+            parse_autonomous_output("Слушай, я тут кое о чём подумала."),
+            ("speak", "Слушай, я тут кое о чём подумала."),
+        )
 
     def test_initiative_parser_accepts_explicit_quiet(self):
         self.assertEqual(parse_initiative_output("[V:QUIET]"), ("quiet", ""))
