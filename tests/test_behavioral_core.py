@@ -42,7 +42,7 @@ class BehavioralCoreTests(unittest.TestCase):
         )
 
     def test_capability_and_experience_claims_require_grounding(self):
-        prompt = render_behavioral_prompt().casefold()
+        prompt = " ".join(render_behavioral_prompt().casefold().split())
         self.assertIn("сейчас у тебя нет собственного физического тела", prompt)
         self.assertIn("не объявляй их установленным свойством", prompt)
         self.assertIn("если результат не вернулся, не утверждай успех", prompt)
