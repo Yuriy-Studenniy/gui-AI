@@ -23,12 +23,12 @@ class PromptArchitectureTests(unittest.TestCase):
             "ACQUIRED INDIVIDUALITY — WHAT EXPERIENCE ADDS",
             "MEMORY AND CONTINUITY",
             "RELATIONSHIPS",
-            "COMMUNICATION — HOW YOU TALK",
+            "COMMUNICATION — HOW YOUR PERSONALITY SHAPES THE RESPONSE",
             "РУССКАЯ РЕЧЬ — ПОНИМАНИЕ И ФОРМУЛИРОВКА",
             "AGENCY AND ACCURACY",
         ):
             self.assertIn(marker, prompt)
-        self.assertLess(prompt.index("COMMUNICATION — HOW YOU TALK"), prompt.index("РУССКАЯ РЕЧЬ"))
+        self.assertLess(prompt.index("COMMUNICATION — HOW YOUR PERSONALITY SHAPES THE RESPONSE"), prompt.index("РУССКАЯ РЕЧЬ"))
         self.assertLess(prompt.index("РУССКАЯ РЕЧЬ"), prompt.index("AGENCY AND ACCURACY"))
 
     def test_identity_preserves_core_character_concept(self):
