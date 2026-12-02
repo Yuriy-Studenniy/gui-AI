@@ -2657,37 +2657,23 @@ def ask_model(text: str, use_search: bool = False, image_path: str = "", save_hi
         eligible_event_uids=event_uids_at_turn_start,
         excluded_message_uids=excluded_message_uids,
     )
-    # --- Собираем USER: текущая ситуация + запрос + "пинок" для стиля ---
-    user_parts = []
-
-    if vision_desc:
-        user_parts.append(f"Ты видишь экран: {vision_desc}")
-
-    if search_context:
-        user_parts.append(f"Ты полезла в сеть и узнала:\n{search_context}")
-
-    # --- Minecraft контекст ---
+    # User content contains observations and the raw request only.
+    # Tool protocols and output formatting stay in system context.
     mc_ctx = ""
     if _mc_connected():
         mc_ctx = mc_bridge.mc_context_for_prompt()
-        if mc_ctx:
-            user_parts.append(mc_ctx)
-            if LOG_TOOL_RESULTS:
-                print("🎮 MC-КОНТЕКСТ:")
-                for line in mc_ctx.split("\n"):
-                    if line.strip():
-                        print(f"   {line[:200]}")
+        if mc_ctx and LOG_TOOL_RESULTS:
+            print("🎮 MC-КОНТЕКСТ:")
+            for line in mc_ctx.split("\\n"):
+                if line.strip():
+                    print(f"   {line[:200]}")
 
-    # --- Few-shot для MC ---
-    if is_mc:
-        user_parts.append(f"""Формат ответа: если я прошу что-то в игре — начни с [MC:команда:параметр], потом своя реплика.
-Пример: я пишу "иди за мной" → ты отвечаешь "[MC:follow:Наелдин] Щас, щас, не ори. Иду."
-Если просто болтаю без игровых просьб — команда не нужна.""")
-
-    user_parts.append(text)
-    user_parts.append("Если нужна команда — первой строкой команду, второй — реплику.")
-
-    user_content = "\n\n".join(user_parts)
+    user_content = ContextBuilder.build_user_content(
+        text,
+        vision_description=vision_desc,
+        search_context=search_context,
+        minecraft_context=mc_ctx,
+    )
 
     # Единственная точка сборки общего контекста для основного диалога.
     messages = _build_shared_context_messages(
