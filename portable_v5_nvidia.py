@@ -6204,7 +6204,7 @@ Use one tool command on its own line. The application executes it and gives you 
                 for generation in range(max_generations):
                     raw = call_groq(
                         messages=messages,
-                        options={"temperature": 0.86, "num_predict": 260, "top_p": 0.94},
+                        options={"temperature": 0.86, "num_predict": 260},
                         timeout=60,
                     )
                     if not str(raw or "").strip():
