@@ -153,6 +153,7 @@ def call_groq(messages, options=None, timeout=120, reasoning_effort_override=Non
     }
 
     for attempt in range(3):
+        queued_request = False
         try:
             resp = requests.post(
                 NVIDIA_URL, json=payload, headers=headers, timeout=timeout
@@ -164,6 +165,7 @@ def call_groq(messages, options=None, timeout=120, reasoning_effort_override=Non
                 continue
 
             if resp.status_code == 202:
+                queued_request = True
                 accepted = resp.json()
                 request_id = str(
                     accepted.get("requestId") or accepted.get("request_id") or ""
@@ -227,6 +229,10 @@ def call_groq(messages, options=None, timeout=120, reasoning_effort_override=Non
             print(
                 f"❌ Ошибка соединения NVIDIA: {type(error).__name__}: {str(error)[:250]}"
             )
+            # Once NVIDIA accepted a queued request, never POST it again just
+            # because polling failed; that would start a duplicate generation.
+            if queued_request:
+                return ""
             if attempt < 2:
                 time.sleep(2)
         except (KeyError, TypeError, ValueError) as error:
