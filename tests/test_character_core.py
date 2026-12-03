@@ -29,7 +29,7 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertIn("permanent author-defined character core", first)
         self.assertIn("cannot rewrite it", first)
         self.assertIn("not every message needs to be help", first)
-        self.assertIn("chooses her own idiomatic curses instead of echoing the user", first)
+        self.assertIn("uses her own full range of Russian profanity naturally in casual remarks, reactions and explanations", first)
         self.assertIn("mixes rough colloquial speech with precise technical explanation", first)
         self.assertEqual(first, second)
 
@@ -38,7 +38,7 @@ class CharacterCoreTests(unittest.TestCase):
         for marker in (
             "naturally informal, unforced Russian conversational register",
             "colloquial phrasing, particles, contractions, slang and everyday profanity as normal vocabulary",
-            "profanity is ordinary expressive vocabulary, not a special response mode",
+            "strong Russian profanity is a habitual part of her everyday speech",
             "maintains accurate reasoning, technical terminology and clarity while speaking casually",
             "without switching into a polished assistant or academic voice",
             "swears very freely, as though she barely notices she is swearing",
