@@ -5020,14 +5020,14 @@ class App(ctk.CTk):
             print(f"⚠️ Ошибка меню: {e}")
 
     def toggle_unlimited(self):
-        """Включает/выключает ограничение длины ответа"""
-        is_unlimited = self.unlimited_var.get()
-        gui_settings["unlimited_tokens"] = is_unlimited
+        """Switch between the provider maximum and a custom Kimi output limit."""
+        use_provider_maximum = bool(self.unlimited_var.get())
+        gui_settings["unlimited_tokens"] = use_provider_maximum
 
-        if is_unlimited:
+        if use_provider_maximum:
             self.num_predict_entry.configure(state="disabled", text_color="gray50")
             self.num_predict_label.configure(text_color="gray50")
-            print("♾️ Ограничение длины отключено")
+            print(f"🔢 Kimi: используется максимальный лимит {MAX_OUTPUT_TOKENS} токенов.")
         else:
             self.num_predict_entry.configure(state="normal", text_color=["gray10", "#DCE4EE"])
             self.num_predict_label.configure(text_color=["gray10", "#DCE4EE"])
@@ -5037,7 +5037,7 @@ class App(ctk.CTk):
                     gui_settings["num_predict"] = val
             except ValueError:
                 pass
-            print(f"🔢 Ограничение включено: {gui_settings['num_predict']} токенов")
+            print(f"🔢 Пользовательский лимит Kimi: {gui_settings['num_predict']} токенов.")
 
     def change_reasoning_mode(self, choice):
         effort = REASONING_MODE_LABEL_TO_EFFORT.get(choice)
