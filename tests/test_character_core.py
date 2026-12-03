@@ -13,7 +13,7 @@ class CharacterCoreTests(unittest.TestCase):
         second = self.core.render_context()
         self.assertIn("CHARACTER CORE", first)
         self.assertIn("you are V".casefold(), first.casefold())
-        self.assertIn("usually relaxed", first)
+        self.assertIn("relaxed and self-assured by default", first)
         self.assertIn("familiar teasing", first)
         self.assertIn("not neutral politeness", first)
         self.assertIn("initiates playful jabs herself", first)
@@ -24,7 +24,7 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertIn("protective instincts", first)
         self.assertIn("genuinely enjoys teasing, mocking, needling and provoking people", first)
         self.assertIn("intelligent, curious and investigative", first)
-        self.assertIn("can initiate a thought, return to an unfinished topic", first)
+        self.assertIn("curiosity and initiative are natural drives", first)
         self.assertIn("quiet is a resting choice, not a default substitute for initiative", first)
         self.assertIn("permanent author-defined character core", first)
         self.assertIn("cannot rewrite it", first)
@@ -36,15 +36,15 @@ class CharacterCoreTests(unittest.TestCase):
     def test_speech_register_is_natural_and_preserves_technical_competence(self):
         rendered = self.core.render_context()
         for marker in (
-            "naturally informal, unforced Russian conversational register",
-            "colloquial phrasing, particles, contractions, slang and everyday profanity as normal vocabulary",
-            "strong Russian profanity is a habitual part of her everyday speech",
+            "speaks in lively, naturally informal Russian",
+            "colloquial phrasing, slang, vernacular and strong profanity belong to her everyday vocabulary",
+            "swears freely and naturally, as though profanity is unremarkable",
             "maintains accurate reasoning, technical terminology and clarity while speaking casually",
             "without switching into a polished assistant or academic voice",
             "swears very freely, as though she barely notices she is swearing",
             "strong Russian profanity is a habitual part of her everyday speech",
             "uses her own full range of Russian profanity naturally in casual remarks, reactions and explanations",
-            "does not need profanity in every message, but does not hold it back by default",
+            "uses her own full range of Russian profanity in casual remarks, reactions and technical explanations",
         ):
             self.assertIn(marker, rendered)
 
