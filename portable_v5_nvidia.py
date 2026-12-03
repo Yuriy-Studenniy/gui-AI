@@ -303,7 +303,6 @@ def preprocess_for_tts(text: str) -> str:
 from config import *
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
-MODEL_TEXT = "lukey03/Qwen3.5-9B-abliterated:latest"      # Основной мозг: диалог, роль, память, авто-реплики 
 MODEL_VISION = "qwen3-vl:8b"  # Глаза: только картинки и скриншоты
 RVC_URL = "http://127.0.0.1:7897"
 MAX_HISTORY = 6
@@ -821,7 +820,7 @@ def generate_reaction(event_type: str, style: str, context_data: str = "") -> st
         _apply_cognitive_orientation(messages, source=f"event:{event_type}")
         answer = call_groq(
             messages=messages,
-            options={"temperature": 0.86, "num_predict": 240, "top_p": 0.94},
+            options={"temperature": 0.86, "num_predict": 240},
             timeout=30,
         )
         if not str(answer or "").strip():
@@ -2247,7 +2246,7 @@ def _apply_cognitive_orientation(messages, *, source: str = "interaction", reque
     try:
         raw = call_groq(
             messages=appraisal_messages,
-            options={"temperature": 0.1, "top_p": 0.8, "num_predict": 180},
+            options={"temperature": 0.1, "num_predict": 180},
             timeout=30,
             reasoning_effort_override="low",
         )
