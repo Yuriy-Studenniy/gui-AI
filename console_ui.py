@@ -700,7 +700,7 @@ def open_console_settings(app, env):
     limits_card.pack(fill="x", padx=10, pady=7)
     app.unlimited_var = ctk.BooleanVar(value=gui.get("unlimited_tokens", False))
     app.unlimited_check = ctk.CTkCheckBox(
-        limits_card, text="Без ограничения длины ответа (num_predict)",
+        limits_card, text="Максимальный лимит Kimi (65 536 токенов)",
         variable=app.unlimited_var, command=app.toggle_unlimited,
         text_color=COLORS["text"], fg_color=COLORS["cyan_dark"], hover_color="#38464F",
     )
