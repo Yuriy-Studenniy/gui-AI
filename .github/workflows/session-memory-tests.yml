@@ -6,6 +6,7 @@ on:
       - feature/session-memory-core
       - feature/unified-context-builder
       - feature/character-core
+      - feature/kimi-nvidia
     paths:
       - "session_memory.py"
       - "episode_consolidation.py"
