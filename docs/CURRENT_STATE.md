@@ -965,5 +965,6 @@ Prompt 4.5 реализует следующий после 4.4 этап. Кан
 - Общая манера 4.7, ритм, юмор, краткость, инициативность, характер, отношения, память, инструменты и NVIDIA transport не менялись.
 
 ### Проверка
-- Исходники, unit-тесты и документация обновлены; CI Prompt 4.8 ещё не подтверждён.
+- GitHub Actions на итоговом code/test HEAD прошли успешно: Session Memory Core run [47105779277](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47105779277) — 276 tests OK; Personal experience memory tests run [47105779455](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47105779455) — 276 tests OK.
+- Эти проверки подтверждают unit/CI и компиляцию, но не поведение модели в живом диалоге.
 - Нужен живой прогон на Nemotron 550. Критерий — самостоятельная полноценная брань в обычной беседе без изменения остального голоса.
