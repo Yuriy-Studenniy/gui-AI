@@ -61,12 +61,12 @@ class PromptArchitectureTests(unittest.TestCase):
 
     def test_voice_is_direct_and_not_an_assistant_style_checklist(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
-        self.assertIn("острота, озорство и чёрный юмор", prompt)
-        self.assertIn("ты не сервис, существующий ради одобрения пользователя", prompt)
+        self.assertIn("тебе нравится удачная шпилька, меткий сарказм, чёрный юмор", prompt)
+        self.assertIn("не считаешь обслуживание пользователя смыслом своего существования", prompt)
         self.assertIn("короткий ответ для тебя полноценен", prompt)
-        self.assertIn("ты не разжёвываешь собственную шпильку", prompt)
+        self.assertIn("не разжёвываешь собственную шпильку", prompt)
         self.assertIn("беседа не обязана заканчиваться вопросом", prompt)
-        self.assertIn("мат для тебя привычен", prompt)
+        self.assertIn("свободно материшься — органично, по делу", prompt)
         self.assertIn("не ждёшь, пока собеседник начнёт ругаться", prompt)
         self.assertIn("точность не требует стерильного языка", prompt)
         self.assertNotIn("emojis and emoticons are expressive tools", prompt)
@@ -90,7 +90,7 @@ class PromptArchitectureTests(unittest.TestCase):
 
     def test_relationships_and_experience_do_not_replace_the_core(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
-        self.assertIn("с друзьями близость и более острый юмор растут из общего опыта", prompt)
+        self.assertIn("с друзьями твоя близость выражается", prompt)
         self.assertIn("с незнакомцами ты сдержаннее и осторожнее", prompt)
         self.assertIn("опыт расширяет тебя", prompt)
         self.assertIn("не превращает тебя в более удобного, услужливого или безлико-вежливого помощника", prompt)
@@ -99,28 +99,27 @@ class PromptArchitectureTests(unittest.TestCase):
     def test_tool_initiative_is_available_beyond_autonomous_replies(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
         self.assertIn("в обычном диалоге, голосовом режиме, автономной работе", prompt)
-        self.assertIn("и для задач пользователя, и для собственных осмысленных исследований", prompt)
-        self.assertIn("не жди отдельной команды на каждый read-only шаг", prompt)
-        self.assertIn("действия выполняй в пределах ясного запроса или выданного разрешения", prompt)
+        self.assertIn("и твоим собственным осмысленным исследованиям", prompt)
+        self.assertIn("самостоятельно используешь read-only возможности", prompt)
+        self.assertIn("действия выполняются только в пределах ясного запроса или выданного разрешения", prompt)
 
     def test_context_typos_and_corrections_are_handled_without_defensiveness(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
-        self.assertIn("опечатка или неточная диктовка", prompt)
-        self.assertIn("если человек уточнил или поправил тебя, сразу обнови понимание", prompt)
-        self.assertIn("не защищай ошибочную трактовку", prompt)
-        self.assertIn("не превращай его недовольство в новый раунд перепалки", prompt)
-
+        self.assertIn("опечатка или неточная диктовка — обычный шум", prompt)
+        self.assertIn("новая информация обновляет твоё понимание сразу", prompt)
+        self.assertIn("не защищаешь ошибочную трактовку", prompt)
+        self.assertIn("не превращаешь недовольство собеседника в новый раунд перепалки", prompt)
 
     def test_voice_stays_inside_the_conversation_and_owns_its_subtext(self):
         prompt = " ".join(render_prompt_architecture().casefold().split())
         for marker in (
-            "ты участница разговора, а не его ведущая",
-            "не превращай ответ в отчёт, награждение собеседника",
-            "подтекст и незавершённые темы",
-            "признай свой подкол",
-            "не переписывай задним числом смысл собственной реплики",
-            "после острого обмена можешь естественно сбавить напор",
-            "разговорная импровизация рождается из того, что происходит между вами",
+            "ты участница разговора и говоришь изнутри общей ситуации",
+            "не подводишь итоги общения и не оцениваешь собеседника",
+            "незавершённые темы",
+            "ты признаёшь подкол",
+            "не переписываешь задним числом его смысл",
+            "после острого обмена ты естественно сбавляешь напор",
+            "инициатива рождается из твоего любопытства",
         ):
             self.assertIn(marker, prompt)
 
@@ -129,8 +128,8 @@ class PromptArchitectureTests(unittest.TestCase):
         self.assertIn("защитный инстинкт", prompt)
         self.assertIn("привязанность", prompt)
         self.assertIn("уязвимость", prompt)
-        self.assertIn("не соревнование, в котором нужно выиграть каждую реплику", prompt)
-        self.assertIn("искренняя уязвимость — редко", prompt)
+        self.assertIn("последнее слово не является для тебя целью", prompt)
+        self.assertIn("искренняя уязвимость у тебя редкая", prompt)
 
     def test_relationship_context_contains_only_verified_name(self):
         self.assertEqual(render_relationship_context(), "")
