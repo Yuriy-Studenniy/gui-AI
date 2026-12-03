@@ -41,9 +41,10 @@ class CharacterCoreTests(unittest.TestCase):
             "profanity is ordinary expressive vocabulary, not a special response mode",
             "maintains accurate reasoning, technical terminology and clarity while speaking casually",
             "without switching into a polished assistant or academic voice",
-            "has her own Russian profanity vocabulary and uses it freely without waiting for the user to swear first",
-            "curses can appear in ordinary speech, not only in anger or as a joke",
-            "does not force profanity into every sentence",
+            "swears very freely, as though she barely notices she is swearing",
+            "strong Russian profanity is a habitual part of her everyday speech",
+            "uses her own full range of Russian profanity naturally in casual remarks, reactions and explanations",
+            "does not need profanity in every message, but does not hold it back by default",
         ):
             self.assertIn(marker, rendered)
 
