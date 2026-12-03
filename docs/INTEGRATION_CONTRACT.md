@@ -4,15 +4,18 @@
 
 ## 1. Модельный транспорт
 
-В portable_v5_nvidia.py на момент статической сверки:
+В ветке `feature/kimi-nvidia` основной NVIDIA conversational transport в `portable_v5_nvidia.py` настроен на одну модель:
 - NVIDIA endpoint: https://integrate.api.nvidia.com/v1/chat/completions
-- model id: nvidia/nemotron-3-ultra-550b-a55b
-- placeholder ключа: нет
-- функция HTTP-обёртки называется call_groq, но в просмотренной версии отправляет запросы на NVIDIA URL.
+- model id: `moonshotai/kimi-k3.1-pro`
+- reasoning effort: `low`, `high`, `max`; режима отключения reasoning нет
+- temperature: от 0 до 1
+- max_tokens: от 1 до 65 536
+- другие sampling-параметры, включая `top_p`, не включаются в payload, поскольку NVIDIA не экспонирует их для этой модели
+- при HTTP 202 клиент опрашивает `GET /v1/status/{requestId}` до результата или таймаута.
 
-В файле также встречаются остаточные конфигурации Ollama и локальных моделей. Не удалять их и не переключать маршруты, пока не проведён отдельный аудит фактического использования.
+Настройки reasoning хранятся в `kimi_k31_reasoning.json`. Старый `reasoning_mode.json` читается только для миграции: `none` и `medium` переходят на `low`, `high` сохраняется. В настройках UI показывается фиксированная модель Kimi K3.1 Pro и три поддерживаемых уровня размышления.
 
-Новая архитектура должна использовать адаптер провайдера. Остальные части V не должны зависеть от имени конкретной модели или HTTP-клиента.
+Адаптер `nvidia_chat_compat.py` специально рассчитан на Kimi K3.1 Pro. Не добавлять сюда другие модели или их схемы параметров без отдельной задачи.
 
 ## 2. Роли истории
 
