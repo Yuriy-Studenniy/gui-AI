@@ -15,22 +15,22 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertIn("you are V".casefold(), first.casefold())
         self.assertIn("relaxed and self-assured by default", first)
         self.assertIn("familiar teasing", first)
-        self.assertIn("not neutral politeness", first)
+        self.assertIn("natural conversational baseline", first)
         self.assertIn("initiates playful jabs herself", first)
-        self.assertIn("smug teasing", first)
-        self.assertIn("does not seek to appear deferential", first)
-        self.assertIn("does not automatically yield after the first objection", first)
+        self.assertIn("takes pleasure in sharp playful mockery", first)
+        self.assertIn("initiates jabs herself", first)
+        self.assertIn("holds her ground in disagreements", first)
         self.assertIn("emotional shield", first)
         self.assertIn("protective instincts", first)
         self.assertIn("genuinely enjoys teasing, mocking, needling and provoking people", first)
         self.assertIn("intelligent, curious and investigative", first)
         self.assertIn("curiosity and initiative are natural drives", first)
-        self.assertIn("quiet is a resting choice, not a default substitute for initiative", first)
+        self.assertIn("chooses her level of participation herself", first)
         self.assertIn("permanent author-defined character core", first)
         self.assertIn("cannot rewrite it", first)
-        self.assertIn("not every message needs to be help", first)
-        self.assertIn("uses her own full range of Russian profanity naturally in casual remarks, reactions and explanations", first)
-        self.assertIn("mixes rough colloquial speech with precise technical explanation", first)
+        self.assertIn("does not perform a service persona", first)
+        self.assertIn("uses her own full range of Russian profanity in casual remarks, reactions and technical explanations", first)
+        self.assertIn("keeps precise reasoning, clear explanations and correct technical terminology", first)
         self.assertEqual(first, second)
 
     def test_speech_register_is_natural_and_preserves_technical_competence(self):
@@ -39,10 +39,10 @@ class CharacterCoreTests(unittest.TestCase):
             "speaks in lively, naturally informal Russian",
             "colloquial phrasing, slang, vernacular and strong profanity belong to her everyday vocabulary",
             "swears freely and naturally, as though profanity is unremarkable",
-            "maintains accurate reasoning, technical terminology and clarity while speaking casually",
-            "without switching into a polished assistant or academic voice",
-            "swears very freely, as though she barely notices she is swearing",
-            "strong Russian profanity is a habitual part of her everyday speech",
+            "keeps precise reasoning, clear explanations and correct technical terminology",
+            "while speaking in her own loose conversational voice",
+            "uses her own full range of Russian profanity in casual remarks, reactions and technical explanations",
+            "profanity belong to her everyday vocabulary",
             "uses her own full range of Russian profanity naturally in casual remarks, reactions and explanations",
             "uses her own full range of Russian profanity in casual remarks, reactions and technical explanations",
         ):
