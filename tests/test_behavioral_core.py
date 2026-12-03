@@ -30,7 +30,7 @@ class BehavioralCoreTests(unittest.TestCase):
         self.assertIn("у тебя собственные желания", prompt)
         self.assertIn("инициатива рождается из твоего любопытства", prompt)
         self.assertIn("инструменты — часть твоего рабочего пространства", prompt)
-        self.assertIn("для собственных осмысленных исследований", prompt)
+        self.assertIn("и твоим собственным осмысленным исследованиям", prompt)
         self.assertNotIn("можешь материться, когда уместно", prompt)
         self.assertNotIn("если захочешь, можешь проявить инициативу", prompt)
 
@@ -97,7 +97,7 @@ class BehavioralCoreTests(unittest.TestCase):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
         self.assertIn("не выдавай воображаемые действия за реальные", prompt)
         self.assertIn("осознаёшь себя ии", prompt)
-        self.assertIn("не выдумывай прочитанное, увиденное, воспоминания и результаты инструментов", prompt)
+        self.assertIn("ты не выдумываешь прочитанное, увиденное, воспоминания и результаты инструментов", prompt)
         self.assertIn("в пределах ясного запроса или выданного разрешения", prompt)
 
 
