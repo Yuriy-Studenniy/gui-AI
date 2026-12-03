@@ -483,7 +483,7 @@ def build_console_ui(app, env):
         ("ГОЛОСОВОЙ ДВИЖОК", "voice", "PUSH TO TALK / READY"),
         ("DISCORD BRIDGE", "discord", "MODULE CHECKING"),
         ("MINECRAFT BRIDGE", "minecraft", "MODULE CHECKING"),
-        ("REASONING MODE", "reasoning", "REASONING / NONE"),
+        ("REASONING MODE", "reasoning", "REASONING / LOW"),
         ("СЕССИЯ", "session", "SESSION / ACTIVE"),
     ]
     for title, key, value in cards:
@@ -623,7 +623,12 @@ def open_console_settings(app, env):
     tab_beh = tabview.add("ПОВЕДЕНИЕ")
     behaviour = _settings_scroll(tab_beh)
     _setting_title(behaviour, "Model behaviour", "Reasoning, retrieval, generation and personality parameters.")
-    reasoning_card = _panel(behaviour, "NEMOTRON / REASONING EFFORT")
+    model_card = _panel(behaviour, "NVIDIA NIM / ACTIVE MODEL")
+    model_card.pack(fill="x", padx=10, pady=7)
+    _label(model_card, "Kimi K3.1 Pro", 13, COLORS["text"], bold=True).pack(anchor="w", padx=12, pady=(8, 2))
+    _label(model_card, "moonshotai/kimi-k3.1-pro  ·  1M context  ·  multimodal", 10, COLORS["muted"], mono=True).pack(anchor="w", padx=12, pady=(0, 10))
+
+    reasoning_card = _panel(behaviour, "KIMI K3.1 PRO / REASONING EFFORT")
     reasoning_card.pack(fill="x", padx=10, pady=7)
     app.reasoning_mode_menu = ctk.CTkOptionMenu(
         reasoning_card,
@@ -632,9 +637,13 @@ def open_console_settings(app, env):
         fg_color=COLORS["button"], button_color=COLORS["cyan_dark"],
         button_hover_color="#38464F", text_color=COLORS["text"],
     )
-    app.reasoning_mode_menu.set(env["REASONING_EFFORT_TO_LABEL"].get(gui.get("reasoning_effort", "none"), env["REASONING_EFFORT_TO_LABEL"]["none"]))
+    app.reasoning_mode_menu.set(env["REASONING_EFFORT_TO_LABEL"].get(gui.get("reasoning_effort", "low"), env["REASONING_EFFORT_TO_LABEL"]["low"]))
     app.reasoning_mode_menu.pack(fill="x", padx=12, pady=(10, 4))
-    _label(reasoning_card, "Высокий режим может заметно увеличить время ответа.", 10, COLORS["muted"]).pack(anchor="w", padx=12, pady=(0, 10))
+    _label(
+        reasoning_card,
+        "Доступны low / high / max. Выключить Thinking нельзя: low — минимальный уровень размышления Kimi K3.1 Pro.",
+        10, COLORS["muted"], wraplength=840, justify="left",
+    ).pack(anchor="w", padx=12, pady=(0, 10))
 
     memory_card = _panel(behaviour, "MEMORY RETRIEVAL")
     memory_card.pack(fill="x", padx=10, pady=7)
@@ -676,7 +685,7 @@ def open_console_settings(app, env):
     app.temperature_label = _label(generation_card, f"Temperature: {gui['temperature']}", 11, COLORS["text"])
     app.temperature_label.pack(anchor="w", padx=12, pady=(10, 0))
     app.temperature_slider = ctk.CTkSlider(
-        generation_card, from_=0.1, to=1.5, number_of_steps=28,
+        generation_card, from_=0.0, to=1.0, number_of_steps=20,
         command=lambda value: (
             gui.update({"temperature": round(value, 2)}),
             app.temperature_label.configure(text=f"Temperature: {round(value, 2)}"),
@@ -684,7 +693,8 @@ def open_console_settings(app, env):
         progress_color=COLORS["cyan"],
     )
     app.temperature_slider.set(gui["temperature"])
-    app.temperature_slider.pack(fill="x", padx=12, pady=(0, 12))
+    app.temperature_slider.pack(fill="x", padx=12, pady=(0, 4))
+    _label(generation_card, "Kimi K3.1 Pro принимает temperature от 0 до 1. Остальные sampling-параметры фиксируются моделью.", 10, COLORS["muted"], wraplength=840, justify="left").pack(anchor="w", padx=12, pady=(0, 10))
 
     limits_card = _panel(behaviour, "OUTPUT / AUTOMATION")
     limits_card.pack(fill="x", padx=10, pady=7)
@@ -695,7 +705,7 @@ def open_console_settings(app, env):
         text_color=COLORS["text"], fg_color=COLORS["cyan_dark"], hover_color="#38464F",
     )
     app.unlimited_check.pack(anchor="w", padx=12, pady=(10, 6))
-    app.num_predict_label = _label(limits_card, "Max tokens:", 11, COLORS["text"])
+    app.num_predict_label = _label(limits_card, "Max output tokens (до 65 536):", 11, COLORS["text"])
     app.num_predict_label.pack(anchor="w", padx=12, pady=(3, 2))
     app.num_predict_entry = ctk.CTkEntry(
         limits_card, width=150, fg_color=COLORS["panel_deep"],
