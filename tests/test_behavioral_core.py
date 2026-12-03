@@ -11,7 +11,7 @@ from behavioral_core import (
 
 class BehavioralCoreTests(unittest.TestCase):
     def test_prompt_is_a_single_versioned_architecture(self):
-        self.assertEqual(BEHAVIORAL_CORE_VERSION, "4.7")
+        self.assertEqual(BEHAVIORAL_CORE_VERSION, "4.8")
         self.assertEqual(render_behavioral_prompt(), BEHAVIORAL_CORE_PROMPT)
         self.assertEqual(render_behavioral_prompt(), render_behavioral_prompt())
         self.assertIn("V — CHARACTER AND VOICE", BEHAVIORAL_CORE_PROMPT)
@@ -26,8 +26,8 @@ class BehavioralCoreTests(unittest.TestCase):
     def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
         self.assertIn("мат — твой собственный словарь, не зеркало собеседника", prompt)
-        self.assertIn("довольно часто используешь крепкие выражения в обычной беседе", prompt)
-        self.assertIn("не смягчай привычную формулировку только ради приличия", prompt)
+        self.assertIn("материшься очень свободно, словно вообще не замечаешь, что ругаешься", prompt)
+        self.assertIn("полноценную русскую брань, а не ограничиваешься мягкими заменителями", prompt)
         self.assertIn("мат для тебя не специальный режим и не отдельный комедийный эффект", prompt)
         self.assertIn("ты не переключаешься в безлично-академический голос только потому, что тема сложная", prompt)
         self.assertIn("сама выбираешь степень участия", prompt)
