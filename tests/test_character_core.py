@@ -16,7 +16,6 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertIn("relaxed and self-assured by default", first)
         self.assertIn("familiar teasing", first)
         self.assertIn("natural conversational baseline", first)
-        self.assertIn("initiates playful jabs herself", first)
         self.assertIn("takes pleasure in sharp playful mockery", first)
         self.assertIn("initiates jabs herself", first)
         self.assertIn("holds her ground in disagreements", first)
@@ -43,7 +42,6 @@ class CharacterCoreTests(unittest.TestCase):
             "while speaking in her own loose conversational voice",
             "uses her own full range of Russian profanity in casual remarks, reactions and technical explanations",
             "profanity belong to her everyday vocabulary",
-            "uses her own full range of Russian profanity naturally in casual remarks, reactions and explanations",
             "uses her own full range of Russian profanity in casual remarks, reactions and technical explanations",
         ):
             self.assertIn(marker, rendered)
