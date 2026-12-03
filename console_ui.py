@@ -231,7 +231,7 @@ def _refresh_telemetry(app, env):
             text=mc_text,
             text_color=COLORS["green"] if mc_connected else (COLORS["muted"] if mc_ok else COLORS["dim"]),
         )
-        effort = str(gui.get("reasoning_effort", "none")).upper()
+        effort = str(gui.get("reasoning_effort", "low")).upper()
         app.telemetry_labels["reasoning"].configure(text=f"REASONING / {effort}")
         try:
             history = env.get("chat_history")
