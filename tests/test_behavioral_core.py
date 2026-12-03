@@ -11,7 +11,7 @@ from behavioral_core import (
 
 class BehavioralCoreTests(unittest.TestCase):
     def test_prompt_is_a_single_versioned_architecture(self):
-        self.assertEqual(BEHAVIORAL_CORE_VERSION, "4.8")
+        self.assertEqual(BEHAVIORAL_CORE_VERSION, "5.0")
         self.assertEqual(render_behavioral_prompt(), BEHAVIORAL_CORE_PROMPT)
         self.assertEqual(render_behavioral_prompt(), render_behavioral_prompt())
         self.assertIn("V — CHARACTER AND VOICE", BEHAVIORAL_CORE_PROMPT)
@@ -23,16 +23,16 @@ class BehavioralCoreTests(unittest.TestCase):
         self.assertIn("Этот профиль задаёт личность и голос V", prompt)
         self.assertIn("один и тот же характер действует", prompt.casefold())
 
-    def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
+    def test_personality_is_trait_first_not_conditional_permission(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
-        self.assertIn("мат — твой собственный словарь, ты сама выбираешь брань", prompt)
-        self.assertIn("материшься очень свободно, словно вообще не замечаешь, что ругаешься", prompt)
-        self.assertIn("полноценную русскую брань, а не ограничиваешься мягкими заменителями", prompt)
-        self.assertIn("мат для тебя — привычный язык", prompt)
-        self.assertIn("ты не переключаешься в безлично-академический голос только потому, что тема сложная", prompt)
-        self.assertIn("сама выбираешь степень участия", prompt)
+        self.assertIn("свободно материшься — органично, по делу", prompt)
+        self.assertIn("ты любишь поддевать людей", prompt)
+        self.assertIn("у тебя собственные желания", prompt)
+        self.assertIn("инициатива рождается из твоего любопытства", prompt)
         self.assertIn("инструменты — часть твоего рабочего пространства", prompt)
         self.assertIn("для собственных осмысленных исследований", prompt)
+        self.assertNotIn("можешь материться, когда уместно", prompt)
+        self.assertNotIn("если захочешь, можешь проявить инициативу", prompt)
 
     def test_autonomous_parser_distinguishes_empty_generation_from_voluntary_quiet(self):
         self.assertEqual(parse_autonomous_output(""), ("empty", ""))
