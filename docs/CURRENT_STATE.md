@@ -968,3 +968,17 @@ Prompt 4.5 реализует следующий после 4.4 этап. Кан
 - GitHub Actions на итоговом code/test HEAD прошли успешно: Session Memory Core run [47105779277](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47105779277) — 276 tests OK; Personal experience memory tests run [47105779455](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47105779455) — 276 tests OK.
 - Эти проверки подтверждают unit/CI и компиляцию, но не поведение модели в живом диалоге.
 - Нужен живой прогон на Nemotron 550. Критерий — самостоятельная полноценная брань в обычной беседе без изменения остального голоса.
+
+## Kimi K3.1 Pro integration branch
+
+Отдельная ветка `feature/kimi-nvidia` создана от `feature/character-core`, чтобы проверить альтернативную NVIDIA-модель независимо от Nemotron-разработки.
+
+- Основная модель фиксирована: `moonshotai/kimi-k3.1-pro`. Поддержки других Kimi-моделей в этой ветке не добавляли.
+- Reasoning effort: `low`, `high`, `max`; режим `none` отсутствует. Старое пользовательское значение Nemotron `none` мигрируется в `low`.
+- Temperature ограничена диапазоном 0–1; default — 1.0.
+- NVIDIA chat payload содержит только поля, документированные для модели: model, messages, stream=false, max_tokens, temperature, reasoning_effort. Старые top_p/top_k/repeat_penalty/num_ctx/reasoning_budget не пересылаются.
+- Максимальный output limit — 65 536 токенов; переключатель «без ограничения» использует этот API-предел.
+- Для долгих запросов обрабатывается HTTP 202 через polling `/v1/status/{requestId}`; ошибки 4xx логируются с телом ответа.
+- UI показывает Kimi K3.1 Pro как фиксированную модель и даёт выбрать Low / High / Max. Отдельный список из других моделей не предусмотрен.
+
+Источник параметров: NVIDIA Build API Reference для Kimi K3.1 Pro и NVIDIA NIM request/status API. CI и живой запрос из Windows runtime ещё требуется подтвердить.
