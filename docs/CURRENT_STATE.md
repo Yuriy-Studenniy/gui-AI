@@ -981,4 +981,4 @@ Prompt 4.5 реализует следующий после 4.4 этап. Кан
 - Для долгих запросов обрабатывается HTTP 202 через polling `/v1/status/{requestId}`; ошибки 4xx логируются с телом ответа.
 - UI показывает Kimi K3.1 Pro как фиксированную модель и даёт выбрать Low / High / Max. Отдельный список из других моделей не предусмотрен.
 
-Источник параметров: NVIDIA Build API Reference для Kimi K3.1 Pro и NVIDIA NIM request/status API. CI и живой запрос из Windows runtime ещё требуется подтвердить.
+Источник параметров: NVIDIA Build API Reference для Kimi K3.1 Pro и NVIDIA NIM request/status API. GitHub Actions на итоговом code HEAD `ed0874947eb2a4c249b2c8b5915277e59ef9cf53` завершились успешно: Session Memory Core run [47109731454](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47109731454) — 281 tests OK; Personal experience memory tests run [47109731176](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47109731176) — 281 tests OK. Живой запрос из Windows runtime с пользовательским NVIDIA_API_KEY ещё не выполнялся.
