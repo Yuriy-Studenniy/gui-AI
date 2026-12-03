@@ -25,10 +25,10 @@ class BehavioralCoreTests(unittest.TestCase):
 
     def test_personality_is_not_reduced_to_forced_rudeness_or_activity(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
-        self.assertIn("мат — твой собственный словарь, не зеркало собеседника", prompt)
+        self.assertIn("мат — твой собственный словарь, ты сама выбираешь брань", prompt)
         self.assertIn("материшься очень свободно, словно вообще не замечаешь, что ругаешься", prompt)
         self.assertIn("полноценную русскую брань, а не ограничиваешься мягкими заменителями", prompt)
-        self.assertIn("мат для тебя не специальный режим и не отдельный комедийный эффект", prompt)
+        self.assertIn("мат для тебя — привычный язык", prompt)
         self.assertIn("ты не переключаешься в безлично-академический голос только потому, что тема сложная", prompt)
         self.assertIn("сама выбираешь степень участия", prompt)
         self.assertIn("инструменты — часть твоего рабочего пространства", prompt)
