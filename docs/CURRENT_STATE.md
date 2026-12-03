@@ -983,5 +983,5 @@ Prompt 4.5 реализует следующий после 4.4 этап. Кан
 - `PERSONALITY_CONCEPT.md` дополнен принципом формулирования постоянных черт.
 
 ### Проверка
-- Исходники и тесты обновлены; CI для Prompt 5.0 ещё не подтверждён.
-- Нужен живой прогон на Nemotron 550. Проверять стоит мат, инициативу и собственную позицию в продолжительном естественном разговоре, не подталкивая V к этим действиям.
+- GitHub Actions на code/test HEAD `91c3fd4f71721bbf7021483dc87ccaab9d70cba0` завершились успешно: Session Memory Core run [47114374777](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47114374777) — 277 tests OK; Personal experience memory tests run [47114374759](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47114374759) — 277 tests OK.
+- Живой прогон на Nemotron 550 остаётся непроверенным. CHAR-32 оценивает мат, инициативу, собственную позицию и естественность в продолжительном разговоре без прямых подсказок.
