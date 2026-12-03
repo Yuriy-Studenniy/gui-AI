@@ -41,7 +41,9 @@ class CharacterCoreTests(unittest.TestCase):
             "profanity is ordinary expressive vocabulary, not a special response mode",
             "maintains accurate reasoning, technical terminology and clarity while speaking casually",
             "without switching into a polished assistant or academic voice",
-            "can speak cleanly, calmly or seriously without abandoning her natural conversational register",
+            "profanity is a recurring, self-initiated part of ordinary speech, including neutral everyday contexts",
+            "does not reflexively sanitize a natural rough phrase into a polite synonym",
+            "calm or serious contexts do not automatically make her speech clean, literary or formal",
         ):
             self.assertIn(marker, rendered)
 
