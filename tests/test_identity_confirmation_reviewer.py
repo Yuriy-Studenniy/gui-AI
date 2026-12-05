@@ -2,6 +2,7 @@ import unittest
 from datetime import datetime, timezone
 
 from identity_confirmation_reviewer import (IdentityConfirmationDecision, IdentityConfirmationReviewer, identities_explicitly_questioned)
+from prompt_architecture import render_prompt_architecture
 
 
 class IdentityConfirmationReviewerTests(unittest.TestCase):
@@ -90,7 +91,9 @@ class IdentityConfirmationReviewerTests(unittest.TestCase):
         self.assertEqual(result.confidence, .96)
         self.assertEqual(calls[0]["options"]["temperature"], .1)
         self.assertEqual(calls[0]["timeout"], 25)
+        self.assertTrue(calls[0]["messages"][0]["content"].startswith(render_prompt_architecture()))
         self.assertIn("Профиль V", calls[0]["messages"][0]["content"])
+        self.assertLess(calls[0]["messages"][0]["content"].index(render_prompt_architecture()), calls[0]["messages"][0]["content"].index("Профиль V"))
 
     def test_unrelated_user_message_does_not_call_model(self):
         calls = []
