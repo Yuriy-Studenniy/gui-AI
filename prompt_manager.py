@@ -160,6 +160,27 @@ def normalize_prompt_config(
             identity["content"] = identity_default.get("content", previous)
         elif not previous.strip():
             identity["content"] = identity_default.get("content", "")
+    # Migrate the previous stock main prompt: it referred to Character Core
+    # as the source of personality. Keep any edited legacy text as a disabled
+    # backup, while using the neutral operational-only default going forward.
+    main = next((item for item in output if item["id"] == "main_instructions"), None)
+    main_default = fallback_by_id.get("main_instructions", {})
+    if main is not None:
+        previous_main = main.get("content", "")
+        if previous_main.startswith("Ты — V. Твоя личность, характер и голос определяются общим профилем V и Character Core;"):
+            if previous_main != main_default.get("content", ""):
+                backup_id = "legacy_main_prompt_backup"
+                if not any(item["id"] == backup_id for item in output):
+                    output.append({
+                        "id": backup_id,
+                        "name": "Резерв старых основных инструкций",
+                        "kind": "custom",
+                        "scope": "chat",
+                        "enabled": False,
+                        "content": previous_main,
+                    })
+            main["content"] = main_default.get("content", previous_main)
+
     # All built-in sections follow one canonical descending hierarchy. The
     # two foundations are additionally mandatory; the other built-ins may be
     # enabled/disabled in the editor, but their relative order cannot drift.
