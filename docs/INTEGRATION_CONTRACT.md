@@ -156,3 +156,32 @@ Context Builder добавляет Character Core после mode-specific base 
 Принципы provenance/confidence и сосуществования противоречивых утверждений адаптированы из Yuriy-Studenniy/gpt/docs/WORLD_MODEL_DESIGN.md. Код S.T.A.L.K.E.R. и его игровые data structures не переносились.
 
 CI run [46500867950](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/46500867950): compile пяти модулей и 37 unit-тестов passed. Windows runtime новой интеграции ещё не выполнялся.
+
+
+## 9. V6 — Identity-first prompt composition
+
+В ветке `portable_v6_universal` фактическую иерархию системного сообщения собирают `prompt_manager.py` и `ContextBuilder`. Авторитетный порядок встроенных слоёв:
+
+1. Identity Core;
+2. Runtime Truth;
+3. Character Core;
+4. relationship context;
+5. persistent facts/memory;
+6. session summary;
+7. retrieved memories / world context;
+8. operational prompt выбранного режима (chat или Minecraft);
+9. tool/mode policy;
+10. user-defined custom prompt sections.
+
+Два первых слоя всегда включены и имеют scope=all. Все штатные секции следуют фиксированному порядку даже при миграции старого `prompt_config.json`; в редакторе их нельзя переставить. Отключение Character Core/relationship/memory допустимо как настройка конкретного слоя, но не меняет место остальных секций. Custom sections сохраняют относительный порядок, оставаясь ниже всех встроенных блоков.
+
+`character_identity` — канонический Identity Core; `runtime_truth` — отдельный обязательный контракт достоверности. `character_core` — только структурированный вторичный якорь и приобретённые claims. Если его формулировка расходится с Identity Core, приоритет имеет Identity Core.
+
+Старый сгенерированный блок `V — CHARACTER AND VOICE v5.0` при миграции заменяется новой основой, а прежний текст сохраняется в отключённой секции `legacy_identity_backup`. Это сохраняет ручные изменения для просмотра и исключает повторное включение старого монолитного слоя в верхней части prompt.
+
+ExperienceReviewer и IdentityConfirmationReviewer получают общий `render_prompt_architecture()` перед своей внутренней JSON/task-инструкцией. Reviewer-формат не заменяет личность V.
+
+Проверка V6:
+- GitHub Actions Portable V6 checks (run #13) подтверждает компиляцию и provider/prompt/context tests;
+- Session Memory Core выполняет полный набор тестов отдельно;
+- Windows GUI, локальный Ollama endpoint и фактическое поведение Faun требуют самостоятельной live-проверки.
