@@ -126,7 +126,7 @@ V is an experimental AI companion and autonomous agent project. The goal is to b
 
 ### Проверка
 
-Пользователь ранее подтвердил локальный прогон 207 unit-тестов со статусом OK для набора модулей памяти. Этот результат не является тестом новой GUI-оболочки. Новая ветка portable_v6_universal прошла GitHub Actions: компиляция Python-модулей и редактора, а также unit-тесты model provider, prompt manager и ContextBuilder завершились успешно. Сквозная проверка GUI на Windows, реальные подключения к NVIDIA NIM/Ollama, голос и Minecraft не выполнялись. Текущая документация отдельно отмечает, какие проверки автоматические, какие статические, а какие должен выполнить пользователь на целевой Windows-сборке.
+Финальная ветка portable_v6_universal прошла GitHub Actions: Portable V6 checks run [#15](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47580311882) подтвердил компиляцию V6-модулей и редактора, а также provider/prompt/context tests; Session Memory Core run [#293](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47580311895) выполнил 297 unit-тестов со статусом OK. Это автоматические проверки кода, не live-проверка Windows GUI. Реальные подключения к NVIDIA NIM/Ollama, голос и Minecraft в этой проверке не запускались.
 
 Полный merge в main не выполнялся.
 
