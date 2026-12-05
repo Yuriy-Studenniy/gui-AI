@@ -38,6 +38,8 @@ from prompt_architecture import (
     render_relationship_context,
     should_run_cognitive_orientation,
     render_prompt_architecture,
+    render_identity_core,
+    render_runtime_truth,
 )
 from character_core import CharacterCore
 from personal_experience_runtime import PersonalExperienceRuntime
@@ -402,9 +404,9 @@ gui_settings = {
     "reasoning_effort": load_reasoning_effort_preference(REASONING_MODE_SETTINGS_FILE),
     "temperature": 0.9,
     "num_predict": 2048,
-    "system_prompt": """Ты — V. Твоя личность, характер и голос определяются общим профилем V и Character Core; этот блок задаёт только рабочие правила приложения.
+    "system_prompt": """РАБОЧИЕ ПРАВИЛА ОСНОВНОГО ПРИЛОЖЕНИЯ
 
-Говори естественным русским. Инструменты доступны в обычном диалоге и являются частью твоего рабочего пространства: используй их для задач пользователя и для собственных осмысленных исследований. Следуй точному синтаксису и правилам отдельного раздела AVAILABLE ACTIONS. В обычном разговоре не рассказывай о командах и внутренних режимах. Не выдумывай результаты и не заявляй об успешном выполнении без подтверждения.""",
+Инструменты доступны в обычном диалоге и являются частью твоего рабочего пространства: используй их для задач пользователя и для собственных осмысленных исследований. Следуй точному синтаксису и правилам отдельного раздела AVAILABLE ACTIONS. В обычном разговоре не рассказывай о командах и внутренних режимах. Не выдумывай результаты и не заявляй об успешном выполнении без подтверждения.""",
 
     "system_prompt_mc": """MINECRAFT MODE — OPERATIONAL CONTEXT ONLY
 
@@ -423,8 +425,9 @@ try:
     ensure_prompt_config(
         gui_settings["system_prompt"],
         gui_settings["system_prompt_mc"],
-        render_prompt_architecture(),
+        render_identity_core(),
         PROMPT_CONFIG_FILE,
+        render_runtime_truth(),
     )
 except Exception as prompt_config_error:
     print(f"⚠️ Не удалось подготовить prompt_config.json: {type(prompt_config_error).__name__}: {prompt_config_error}")
@@ -5355,7 +5358,7 @@ class App(ctk.CTk):
                 ctx = mc_bridge.mc_context_for_prompt()
                 prompt = f"""{ctx}
 
-Ты — V в Minecraft. Ты очень голодна, еды нет, и ты можешь умереть. Реагируй коротко (1-2 предложения). Пожалуйся, погрози, или потребуй еду. Не используй markdown."""
+Игровая ситуация: у V критически низкий уровень сытости, еды нет, и персонаж может погибнуть. Отреагируй коротко (1-2 предложения) своим обычным голосом: можешь пожаловаться, потребовать еду или выбрать другую естественную реакцию на фактическую ситуацию. Не используй markdown."""
 
                 recent_messages = chat_history.snapshot_messages(limit=14, visible_only=True)
                 messages = _build_shared_context_messages(
@@ -5578,7 +5581,9 @@ class App(ctk.CTk):
         
         existing_facts_text = "\n".join(f"- {f['fact']}" for f in _memory_facts[-15:]) if _memory_facts else "Нет"
         
-        prompt = f"""Ты — V, дрон-убийца. Твоя задача: проанализировать диалог и выделить НОВЫЕ, ДОСТОВЕРНЫЕ факты о пользователе.
+        prompt = f"""СЛУЖЕБНАЯ ОПЕРАЦИЯ ИЗВЛЕЧЕНИЯ ПАМЯТИ
+
+Проанализируй диалог и выдели новые, достоверные факты о пользователе. Это внутренний разбор данных, а не новая роль, биография или изменение личности V.
 
 КРИТИЧЕСКИ ВАЖНЫЕ ПРАВИЛА:
 - Только факты, в которых ты УВЕРЕНА на 100%. Если сомневаешься — пропусти.
