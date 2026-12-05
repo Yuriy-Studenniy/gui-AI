@@ -181,26 +181,34 @@ def normalize_prompt_config(
                     })
             main["content"] = main_default.get("content", previous_main)
 
-    # All built-in sections follow one canonical descending hierarchy. The
-    # two foundations are additionally mandatory; the other built-ins may be
-    # enabled/disabled in the editor, but their relative order cannot drift.
-    structural: list[dict[str, Any]] = []
-    for section_id in STRUCTURAL_SECTION_ORDER:
+    # Identity Core and Runtime Truth are mandatory foundations. The remaining
+    # built-in sections start in STRUCTURAL_SECTION_ORDER, but their relative
+    # order is a saved architectural choice and must survive normalization.
+    pinned: list[dict[str, Any]] = []
+    for section_id in PINNED_SECTION_IDS:
         section = next((item for item in output if item["id"] == section_id), None)
         if section is None:
             section = dict(fallback_by_id.get(section_id, {}))
         if not section:
             continue
-        if section_id in PINNED_SECTION_IDS:
-            section["kind"] = "text"
-            section["scope"] = "all"
-            section["enabled"] = True
-        structural.append(section)
+        section["kind"] = "text"
+        section["scope"] = "all"
+        section["enabled"] = True
+        pinned.append(section)
 
-    # User-defined blocks keep their relative order but always follow the
-    # complete built-in stack, so they cannot silently outrank the identity.
+    movable_ids = set(STRUCTURAL_SECTION_ORDER) - set(PINNED_SECTION_IDS)
+    movable = [item for item in output if item["id"] in movable_ids]
+    present_ids = {item["id"] for item in movable}
+    # Missing built-ins are appended in the recommended default order.
+    for section_id in STRUCTURAL_SECTION_ORDER[len(PINNED_SECTION_IDS):]:
+        if section_id not in present_ids and section_id in fallback_by_id:
+            movable.append(dict(fallback_by_id[section_id]))
+
+    # User-defined blocks retain their own order, but always stay below every
+    # built-in layer. This keeps the editor useful without allowing custom
+    # notes to accidentally outrank the application's structural context.
     remainder = [item for item in output if item["id"] not in STRUCTURAL_SECTION_ORDER]
-    return {"version": SCHEMA_VERSION, "sections": structural + remainder}
+    return {"version": SCHEMA_VERSION, "sections": pinned + movable + remainder}
 
 
 def load_prompt_config(
