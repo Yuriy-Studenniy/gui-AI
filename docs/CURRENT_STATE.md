@@ -15,7 +15,8 @@
 - Minecraft-реакция и извлечение памяти больше не задают отдельную роль «V в Minecraft» или «дрон-убийца»; они описывают задачу/состояние внутри уже существующей личности.
 - Основной контекст остаётся provider-agnostic и используется универсальным V6 приложением.
 
-**Пределы проверки:** GitHub Actions Portable V6 checks — run [#13](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47580145398) — успешно проверил компиляцию V6-модулей и редактора, а также provider/prompt/context tests. Общий Session Memory Core run ещё проверяется. Живой Windows runtime и реальное поведение Faun через Ollama после миграции отдельно не подтверждены.
+**CI-проверка:** GitHub Actions Portable V6 checks — run [#13](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47580145398) — успешно проверил компиляцию V6-модулей и редактора, а также provider/prompt/context tests. Session Memory Core — run [#291](https://github.com/Yuriy-Studenniy/gui-AI/actions/runs/47580145430) — успешно выполнил 296 unit-тестов. Это проверки CI, не Windows GUI end-to-end.
+**Не подтверждено:** живой Windows runtime после миграции и фактическое поведение Faun через Ollama в этом приложении.
 **Активная рабочая ветка:** `portable_v6_universal`.
 **Основной исполняемый файл:** `portable_v6_universal.py`.
 **Не изменялись:** `main`, `feature/character-core` и другие ветки.
