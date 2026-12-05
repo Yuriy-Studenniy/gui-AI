@@ -59,16 +59,44 @@ class PromptManagerTests(unittest.TestCase):
         self.assertLess(text.index("TRUTH"), text.index("BASE"))
         self.assertLess(text.index("CUSTOM B"), text.index("CUSTOM A"))
 
-    def test_old_saved_order_cannot_put_operational_prompt_above_character_memory(self):
+    def test_saved_builtin_order_is_preserved_while_foundations_stay_pinned(self):
         config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
+        # A saved architectural decision may intentionally place operational
+        # instructions before character/memory context.
         config["sections"].reverse()
-        normalized = normalize_prompt_config(config, fallback=default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH"))
+        config["sections"].insert(0, {
+            "id": "custom_note", "name": "Custom", "kind": "custom",
+            "scope": "all", "enabled": True, "content": "CUSTOM",
+        })
+        normalized = normalize_prompt_config(
+            config,
+            fallback=default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH"),
+        )
         ids = [x["id"] for x in normalized["sections"]]
-        self.assertEqual(ids[:10], [
-            "character_identity", "runtime_truth", "character_core", "relationship",
-            "persistent_memory", "session_summary", "retrieved_memories",
-            "main_instructions", "minecraft_instructions", "mode_notes",
-        ])
+        self.assertEqual(ids[:2], list(PINNED_SECTION_IDS))
+        self.assertLess(ids.index("mode_notes"), ids.index("minecraft_instructions"))
+        self.assertLess(ids.index("minecraft_instructions"), ids.index("character_core"))
+        self.assertGreater(ids.index("custom_note"), ids.index("character_core"))
+
+    def test_builtin_reordering_is_used_when_composing_system_prompt(self):
+        config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
+        relationship = next(x for x in config["sections"] if x["id"] == "relationship")
+        config["sections"].remove(relationship)
+        config["sections"].insert(
+            config["sections"].index(next(x for x in config["sections"] if x["id"] == "character_core")),
+            relationship,
+        )
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "prompt.json"
+            save_prompt_config(config, path)
+            text = compose_system_prompt(
+                "BASE",
+                {"character_core": "CHARACTER", "relationship": "RELATIONSHIP"},
+                config_path=path,
+            )
+        self.assertLess(text.index("IDENTITY"), text.index("TRUTH"))
+        self.assertLess(text.index("TRUTH"), text.index("RELATIONSHIP"))
+        self.assertLess(text.index("RELATIONSHIP"), text.index("CHARACTER"))
 
     def test_foundations_are_pinned_first_and_cannot_be_disabled(self):
         config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
