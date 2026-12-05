@@ -114,6 +114,22 @@ class PromptManagerTests(unittest.TestCase):
         self.assertFalse(backup["enabled"])
         self.assertEqual(backup["content"], legacy_text)
 
+    def test_legacy_main_prompt_is_replaced_and_preserved_as_backup(self):
+        old_main = "Ты — V. Твоя личность, характер и голос определяются общим профилем V и Character Core; пользовательские дополнения."
+        legacy = {
+            "version": 1,
+            "sections": [
+                {"id": "main_instructions", "name": "Main", "kind": "text", "scope": "chat", "enabled": True, "content": old_main},
+            ],
+        }
+        defaults = default_prompt_config("NEW OPERATIONAL RULES", "MC", "IDENTITY", "TRUTH")
+        migrated = normalize_prompt_config(legacy, fallback=defaults)
+        main = next(x for x in migrated["sections"] if x["id"] == "main_instructions")
+        backup = next(x for x in migrated["sections"] if x["id"] == "legacy_main_prompt_backup")
+        self.assertEqual(main["content"], "NEW OPERATIONAL RULES")
+        self.assertFalse(backup["enabled"])
+        self.assertEqual(backup["content"], old_main)
+
     def test_nonlegacy_custom_identity_text_is_preserved(self):
         config = default_prompt_config("BASE", "MC", "DEFAULT IDENTITY", "TRUTH")
         identity = next(x for x in config["sections"] if x["id"] == "character_identity")
