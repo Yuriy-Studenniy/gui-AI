@@ -92,7 +92,8 @@ V is an experimental AI companion and autonomous agent project. The goal is to b
 - [Открыть ветку portable_v6_universal](https://github.com/Yuriy-Studenniy/gui-AI/tree/portable_v6_universal)
 - [Основной файл приложения](https://github.com/Yuriy-Studenniy/gui-AI/blob/portable_v6_universal/portable_v6_universal.py)
 - [Адаптер NVIDIA NIM / Ollama](https://github.com/Yuriy-Studenniy/gui-AI/blob/portable_v6_universal/model_provider.py)
-- [Менеджер порядка prompt-слоёв](https://github.com/Yuriy-Studenniy/gui-AI/blob/portable_v6_universal/prompt_manager.py)
+- [Identity Core 5.1 и Runtime Truth](https://github.com/Yuriy-Studenniy/gui-AI/blob/portable_v6_universal/prompt_architecture.py)
+- [Менеджер иерархии prompt-слоёв](https://github.com/Yuriy-Studenniy/gui-AI/blob/portable_v6_universal/prompt_manager.py)
 - [Отдельный редактор промпта](https://github.com/Yuriy-Studenniy/gui-AI/tree/portable_v6_universal/tools/prompt_editor)
 - SessionMemory — временная SQLite :memory:, живёт только в процессе.
 - Personal Experience Store — локальная долговременная SQLite personal_experience.sqlite3.
@@ -116,7 +117,7 @@ V is an experimental AI companion and autonomous agent project. The goal is to b
 - Основной GUI использует консольную компоновку: рабочая область диалога, панели интеграций/состояния и журнал событий.
 - Журнал сохраняет содержательные события действий и время генерации; повторяющиеся фазы («думаю», «озвучиваю», «готово») обновляют одну строку текущего статуса. Очистка журнала не затрагивает чат или память.
 - В настройках доступен режим рассуждения NVIDIA Nemotron. Для обычных OpenAI-совместимых NIM-моделей можно отключить Nemotron-specific reasoning fields; для Ollama используются её generation options.
-- В portable_v6_universal адреса, модели, API key и параметры провайдера сохраняются в локальном model_settings.json; файл игнорируется Git. Пользовательский порядок и тексты prompt-блоков хранятся в prompt_config.json, который также игнорируется Git.
+- В portable_v6_universal адреса, модели, API key и параметры провайдера сохраняются в локальном model_settings.json; файл игнорируется Git. Тексты prompt-блоков и пользовательские дополнительные слои хранятся в prompt_config.json, который игнорируется Git. Штатные слои имеют фиксированную нисходящую иерархию: Identity Core → Runtime Truth → Character Core → отношения → память/сессия → prompt режима → инструменты. Собственные блоки можно переставлять только после штатной иерархии. Старая конфигурация v5.0 мигрирует автоматически; прежний Identity Prompt сохраняется выключенной резервной записью.
 
 **Просмотрщик Personal Experience Memory**
 - tools/memory_viewer содержит самостоятельное Tkinter-приложение и BAT-запускатель.
