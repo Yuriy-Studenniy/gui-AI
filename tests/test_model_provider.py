@@ -1,5 +1,5 @@
 import unittest
-from model_provider import DEFAULT_MODEL_SETTINGS, build_ollama_chat_payload, extract_ollama_content, normalize_model_settings, _ollama_url
+from model_provider import DEFAULT_MODEL_SETTINGS, build_ollama_chat_payload, build_openai_compatible_payload, extract_ollama_content, normalize_model_settings, _ollama_url
 
 class ModelProviderTests(unittest.TestCase):
     def test_unknown_provider_defaults_to_nvidia(self):
@@ -10,6 +10,19 @@ class ModelProviderTests(unittest.TestCase):
         value = normalize_model_settings({})
         self.assertEqual(value["nvidia_model"],DEFAULT_MODEL_SETTINGS["nvidia_model"])
         self.assertEqual(value["ollama_base_url"],"http://localhost:11434")
+    def test_generic_nvidia_payload_omits_nemotron_reasoning_fields(self):
+        payload = build_openai_compatible_payload(
+            "nvidia/some-chat-model",
+            [{"role": "user", "content": "hello"}],
+            {"temperature": 0.3, "top_p": 0.8, "num_predict": 128},
+        )
+        self.assertEqual(payload["model"], "nvidia/some-chat-model")
+        self.assertEqual(payload["temperature"], 0.3)
+        self.assertEqual(payload["top_p"], 0.8)
+        self.assertEqual(payload["max_tokens"], 640)
+        self.assertNotIn("reasoning_effort", payload)
+        self.assertNotIn("reasoning_budget", payload)
+
     def test_ollama_payload_filters_options(self):
         messages = [{"role":"user","content":"Привет"}]
         payload = build_ollama_chat_payload("qwen3:8b",messages,{"temperature":0.7,"num_ctx":4096,"reasoning_effort":"high"})

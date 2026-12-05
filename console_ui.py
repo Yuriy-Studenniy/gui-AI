@@ -626,6 +626,16 @@ def open_console_settings(app, env):
     )
     nvidia_key_entry.pack(fill="x", padx=12, pady=(0, 10))
     nvidia_key_entry.insert(0, model_config.get("nvidia_api_key", ""))
+    nvidia_reasoning_var = ctk.BooleanVar(value=bool(model_config.get("nvidia_reasoning_effort", True)))
+    nvidia_reasoning_check = ctk.CTkCheckBox(
+        nvidia_card,
+        text="Передавать reasoning_effort / budget (Nemotron)",
+        variable=nvidia_reasoning_var,
+        text_color=COLORS["text"],
+        fg_color=COLORS["cyan_dark"],
+        hover_color="#38464F",
+    )
+    nvidia_reasoning_check.pack(anchor="w", padx=12, pady=(0, 10))
 
     ollama_card = _panel(model_tab, "OLLAMA / LOCAL CHAT")
     ollama_card.pack(fill="x", padx=10, pady=7)
@@ -666,6 +676,7 @@ def open_console_settings(app, env):
             "nvidia_base_url": nvidia_url_entry.get().strip(),
             "nvidia_model": nvidia_model_entry.get().strip(),
             "nvidia_api_key": nvidia_key_entry.get().strip(),
+            "nvidia_reasoning_effort": bool(nvidia_reasoning_var.get()),
             "ollama_base_url": ollama_url_entry.get().strip(),
             "ollama_model": ollama_model_combo.get().strip(),
             "ollama_keep_alive": ollama_keep_entry.get().strip() or "10m",

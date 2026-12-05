@@ -14,6 +14,7 @@ DEFAULT_MODEL_SETTINGS: dict[str, Any] = {
     "nvidia_base_url": "https://integrate.api.nvidia.com/v1/chat/completions",
     "nvidia_model": "nvidia/nemotron-3-ultra-550b-a55b",
     "nvidia_api_key": "",
+    "nvidia_reasoning_effort": True,
     "ollama_base_url": "http://localhost:11434",
     "ollama_model": "lukey03/Qwen3.5-9B-abliterated:latest",
     "ollama_keep_alive": "10m",
@@ -37,6 +38,7 @@ def normalize_model_settings(value: Mapping[str, Any] | None) -> dict[str, Any]:
     for key in ("nvidia_base_url", "nvidia_model", "ollama_base_url", "ollama_model"):
         settings[key] = str(settings.get(key) or DEFAULT_MODEL_SETTINGS[key]).strip()
     settings["nvidia_api_key"] = str(settings.get("nvidia_api_key") or "").strip()
+    settings["nvidia_reasoning_effort"] = bool(settings.get("nvidia_reasoning_effort", True))
     settings["ollama_keep_alive"] = str(settings.get("ollama_keep_alive") or "10m").strip()
     return settings
 
@@ -126,6 +128,24 @@ def list_ollama_models(base_url: str | None = None, *, timeout: float = 4.0) -> 
                 names.append(name)
     return sorted(names, key=str.casefold)
 
+def build_openai_compatible_payload(model: str, messages: list[dict[str, Any]], options: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Build a plain Chat Completions payload without Nemotron-only fields."""
+    payload: dict[str, Any] = {
+        "model": str(model), "messages": [dict(message) for message in messages],
+        "stream": False, "temperature": 1.0, "max_tokens": 2048, "top_p": 0.95,
+    }
+    if isinstance(options, Mapping):
+        if "temperature" in options:
+            payload["temperature"] = options["temperature"]
+        if "top_p" in options:
+            payload["top_p"] = options["top_p"]
+        if "num_predict" in options:
+            payload["max_tokens"] = max(512, int(options["num_predict"]) + 512)
+        if "max_tokens" in options:
+            payload["max_tokens"] = int(options["max_tokens"])
+    return payload
+
+
 def _call_nvidia(messages, options, timeout, reasoning_effort, settings) -> str:
     model = str(settings.get("nvidia_model") or "").strip()
     url = str(settings.get("nvidia_base_url") or "").strip()
@@ -134,7 +154,10 @@ def _call_nvidia(messages, options, timeout, reasoning_effort, settings) -> str:
         raise ValueError("Не задан NVIDIA API key. Укажи его в настройках модели.")
     if not model or not url:
         raise ValueError("Не указаны модель или endpoint NVIDIA.")
-    payload = build_nvidia_chat_payload(model, messages, options, reasoning_effort=reasoning_effort)
+    if settings.get("nvidia_reasoning_effort", True):
+        payload = build_nvidia_chat_payload(model, messages, options, reasoning_effort=reasoning_effort)
+    else:
+        payload = build_openai_compatible_payload(model, messages, options)
     for attempt in range(3):
         response = requests.post(
             url, json=payload,

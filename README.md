@@ -141,6 +141,6 @@ V is an experimental AI companion and autonomous agent project. The goal is to b
 
 Локальные файлы настроек: model_settings.json содержит в том числе API key и игнорируется Git; prompt_config.json хранит пользовательский порядок и тексты prompt-блоков и также игнорируется Git.
 
-Ограничение текущего этапа: модель анализа изображений остаётся отдельной настройкой Ollama (MODEL_VISION); выбор NVIDIA/Ollama переключает все текстовые вызовы. Параметр reasoning effort применяется к NVIDIA NIM; Ollama использует свои параметры генерации.
+Ограничение текущего этапа: модель анализа изображений остаётся отдельной настройкой Ollama (MODEL_VISION); выбор NVIDIA/Ollama переключает все текстовые вызовы. Для NVIDIA можно включить Nemotron-поля reasoning_effort/reasoning_budget или выключить их для обычных OpenAI-совместимых NIM-моделей; Ollama использует свои параметры генерации.
 
 Редактор промпта: tools/prompt_editor/run_prompt_editor.bat.
