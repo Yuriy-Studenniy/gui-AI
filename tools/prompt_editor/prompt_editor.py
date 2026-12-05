@@ -9,7 +9,7 @@ from tkinter import messagebox, simpledialog, ttk
 
 ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
-from prompt_manager import PINNED_SECTION_IDS, load_prompt_config, save_prompt_config
+from prompt_manager import STRUCTURAL_SECTION_ORDER, PINNED_SECTION_IDS, load_prompt_config, save_prompt_config
 
 KIND_LABELS={"text":"Текст","dynamic":"Динамический","custom":"Свой блок"}
 SCOPE_LABELS={"all":"Все режимы","chat":"Чат","minecraft":"Minecraft"}
@@ -26,7 +26,7 @@ class PromptEditor:
         head=ttk.Frame(outer); head.pack(fill="x",pady=(0,8))
         ttk.Label(head,text="Промпт V",font=("Segoe UI",14,"bold")).pack(side="left")
         ttk.Label(head,text="ПОРЯДОК СЛОЁВ → SYSTEM MESSAGE").pack(side="right")
-        ttk.Label(outer,text="Порядок блоков слева задаёт порядок их включения. Первые два фундаментальных слоя Identity Core и Runtime Truth закреплены сверху и всегда включены; остальные блоки можно переставлять. Динамические блоки заполняются приложением.",wraplength=1250).pack(anchor="w",pady=(0,10))
+        ttk.Label(outer,text="Порядок блоков слева задаёт порядок их включения. Штатные блоки идут в фиксированной иерархии от Identity Core до инструментов. Первые два фундаментальных слоя всегда включены; собственные дополнительные блоки ниже можно переставлять. Динамические блоки заполняются приложением.",wraplength=1250).pack(anchor="w",pady=(0,10))
         panes=ttk.Panedwindow(outer,orient="horizontal"); panes.pack(fill="both",expand=True)
         left=ttk.Frame(panes,padding=(0,0,8,0)); right=ttk.Frame(panes,padding=(8,0,0,0)); panes.add(left,weight=3); panes.add(right,weight=5)
         self.tree=ttk.Treeview(left,columns=("kind","scope","enabled"),show="tree headings",selectmode="browse")
@@ -115,8 +115,8 @@ class PromptEditor:
         self._store_current(); items=self._sections()
         i=next((n for n,s in enumerate(items) if s["id"]==picked[0]),-1); j=i+delta
         if i<0 or j<0 or j>=len(items):return
-        if picked[0] in PINNED_SECTION_IDS or j < len(PINNED_SECTION_IDS):
-            messagebox.showinfo("Фундаментальные слои","Identity Core и Runtime Truth всегда остаются первыми. Их положение закреплено.",parent=self.root)
+        if picked[0] in STRUCTURAL_SECTION_ORDER or j < len(STRUCTURAL_SECTION_ORDER):
+            messagebox.showinfo("Иерархия системных слоёв","Штатные слои имеют фиксированный порядок. Перемещать можно только собственные дополнительные блоки, которые остаются ниже штатной иерархии.",parent=self.root)
             return
         items[i],items[j]=items[j],items[i]; self._dirty=True; self._refresh_tree(); self._select(picked[0])
     def _toggle(self,_event=None):
