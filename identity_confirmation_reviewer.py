@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
+from prompt_architecture import render_prompt_architecture
+
 
 @dataclass(frozen=True)
 class IdentityConfirmationDecision:
@@ -167,12 +169,16 @@ class IdentityConfirmationReviewer:
             "pending_identity_questions": safe_pending,
             "user_message": str(user_message or "")[:1800],
         }
-        system_parts = [self.SYSTEM_INSTRUCTIONS]
-        if self.system_prompt:
-            system_parts.insert(0, self.system_prompt)
+        system_parts = [render_prompt_architecture()]
         identity = self._identity_context()
         if identity:
-            system_parts.append("Контекст твоей личности:\n" + identity)
+            system_parts.append(
+                "Твой структурированный профиль (вторичный контекст после Identity Core):\n"
+                + identity
+            )
+        if self.system_prompt:
+            system_parts.append(self.system_prompt)
+        system_parts.append(self.SYSTEM_INSTRUCTIONS)
         prompt = (
             "Проверь, отвечает ли последняя пользовательская реплика на один из ожидающих "
             "вопросов о личности никнейма. Например, явные конструкции «Raven — это Алексей», "
