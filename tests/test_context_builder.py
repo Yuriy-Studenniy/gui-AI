@@ -1,6 +1,10 @@
 import unittest
 
-from prompt_architecture import render_prompt_architecture
+from prompt_architecture import (
+    render_identity_core,
+    render_prompt_architecture,
+    render_runtime_truth,
+)
 from context_builder import ContextBuilder
 
 
@@ -24,9 +28,10 @@ class ContextBuilderTests(unittest.TestCase):
         request = "Жду команды."
         self.assertEqual(ContextBuilder.build_user_content(request), request)
 
-    def test_shared_layers_have_stable_order(self):
+    def test_shared_layers_have_identity_first_order(self):
         messages = ContextBuilder.build_messages(
             "ENVIRONMENT",
+            character_context="CHARACTER",
             relationship_text="RELATIONSHIP",
             persistent_memory_text="FACTS",
             session_summary="SESSION",
@@ -40,22 +45,25 @@ class ContextBuilderTests(unittest.TestCase):
         )
         system = messages[0]["content"]
         expected = [
-            "ENVIRONMENT",
+            "V — IDENTITY CORE",
+            "V — RUNTIME TRUTH",
+            "CHARACTER",
             "RELATIONSHIP",
             "FACTS",
             "SESSION",
             "RETRIEVED",
+            "ENVIRONMENT",
             "TOOLS",
             "MODE",
-            "V — CHARACTER AND VOICE",
         ]
         positions = [system.index(item) for item in expected]
         self.assertEqual(positions, sorted(positions))
-        self.assertTrue(system.endswith(render_prompt_architecture()))
+        self.assertTrue(system.startswith(render_identity_core()))
+        self.assertIn(render_runtime_truth(), system)
         self.assertEqual([x["role"] for x in messages[1:]], ["user", "assistant", "user"])
         self.assertEqual(messages[-1]["content"], "Current request")
 
-    def test_optional_layers_are_omitted(self):
+    def test_optional_layers_are_omitted_but_foundations_remain(self):
         messages = ContextBuilder.build_messages(
             "ENVIRONMENT",
             relationship_text="",
@@ -63,12 +71,15 @@ class ContextBuilderTests(unittest.TestCase):
             session_summary="  ",
             additional_system_texts=["", None],
             user_prompt="Hi",
-            architecture_context="",
+            architecture_context="CUSTOM IDENTITY",
         )
-        self.assertEqual(messages, [
-            {"role": "system", "content": "ENVIRONMENT"},
-            {"role": "user", "content": "Hi"},
-        ])
+        system = messages[0]["content"]
+        self.assertTrue(system.startswith("CUSTOM IDENTITY"))
+        self.assertIn(render_runtime_truth(), system)
+        self.assertNotIn("RELATIONSHIP", system)
+        self.assertNotIn("FACTS", system)
+        self.assertIn("ENVIRONMENT", system)
+        self.assertEqual(messages[-1], {"role": "user", "content": "Hi"})
 
     def test_only_visible_dialogue_roles_are_included(self):
         messages = ContextBuilder.build_messages(
@@ -95,10 +106,13 @@ class ContextBuilderTests(unittest.TestCase):
             persistent_memory_text="FACTS",
         )
         system = messages[0]["content"]
-        self.assertLess(system.index("ENVIRONMENT"), system.index("CHARACTER"))
+        self.assertTrue(system.startswith(render_identity_core()))
+        self.assertLess(system.index(render_identity_core()), system.index(render_runtime_truth()))
+        self.assertLess(system.index(render_runtime_truth()), system.index("CHARACTER"))
         self.assertLess(system.index("CHARACTER"), system.index("RELATIONSHIP"))
         self.assertLess(system.index("RELATIONSHIP"), system.index("FACTS"))
-        self.assertTrue(system.endswith(architecture))
+        self.assertLess(system.index("FACTS"), system.index("ENVIRONMENT"))
+        self.assertIn(architecture, system)
 
     def test_current_request_is_last(self):
         messages = ContextBuilder.build_messages(
@@ -111,25 +125,30 @@ class ContextBuilderTests(unittest.TestCase):
     def test_request_can_be_omitted(self):
         messages = ContextBuilder.build_messages("ENVIRONMENT")
         self.assertEqual(messages[0]["role"], "system")
-        self.assertTrue(messages[0]["content"].startswith("ENVIRONMENT\n\n"))
-        self.assertTrue(messages[0]["content"].endswith(render_prompt_architecture()))
+        self.assertTrue(messages[0]["content"].startswith(render_identity_core()))
+        self.assertIn(render_runtime_truth(), messages[0]["content"])
+        self.assertTrue(messages[0]["content"].endswith("ENVIRONMENT"))
         self.assertEqual(len(messages), 1)
 
-    def test_mode_specific_prompt_is_preserved(self):
+    def test_mode_specific_prompt_and_tool_policy_follow_identity(self):
         messages = ContextBuilder.build_messages(
-            "MINECRAFT TOOL PROTOCOL",
+            "MINECRAFT OPERATIONAL PROMPT",
             additional_system_texts=["MC ACTION POLICY"],
             user_prompt="Current game state and action choice",
+            prompt_scope="minecraft",
         )
         system = messages[0]["content"]
-        self.assertIn("MINECRAFT TOOL PROTOCOL", system)
-        self.assertIn("MC ACTION POLICY", system)
-        self.assertTrue(system.endswith(render_prompt_architecture()))
+        self.assertTrue(system.startswith(render_identity_core()))
+        self.assertLess(system.index(render_runtime_truth()), system.index("MINECRAFT OPERATIONAL PROMPT"))
+        self.assertLess(system.index("MINECRAFT OPERATIONAL PROMPT"), system.index("MC ACTION POLICY"))
         self.assertEqual(messages[-1]["content"], "Current game state and action choice")
 
-    def test_behavioral_override_remains_supported(self):
+    def test_behavioral_override_remains_supported_as_identity_override(self):
         messages = ContextBuilder.build_messages("ENVIRONMENT", behavioral_context="CUSTOM")
-        self.assertEqual(messages[0]["content"], "ENVIRONMENT\n\nCUSTOM")
+        system = messages[0]["content"]
+        self.assertTrue(system.startswith("CUSTOM"))
+        self.assertIn(render_runtime_truth(), system)
+        self.assertLess(system.index(render_runtime_truth()), system.index("ENVIRONMENT"))
 
     def test_input_messages_are_not_mutated(self):
         recent = [{"role": "user", "content": "Original", "message_uid": "m-1"}]
