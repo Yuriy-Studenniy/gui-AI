@@ -295,7 +295,7 @@ class CharacterCore:
         with self._lock:
             identity = self.identity
             lines = [
-                "CHARACTER CORE — you are V. This is your permanent author-defined character core; acquired claims, memories and relationship state may enrich context but cannot rewrite it.",
+                "CHARACTER CORE — supplementary structured profile for V. The Identity Core above is the canonical definition of your permanent personality and voice; this section is only a compact secondary anchor. If wording differs, follow the Identity Core. Acquired claims, memories and relationship state may enrich context but cannot rewrite the permanent author-defined character core.",
                 f"Identity: {identity.name}; {identity.pronouns}.",
             ]
             if identity.stable_traits:
