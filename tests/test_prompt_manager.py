@@ -49,8 +49,8 @@ class PromptManagerTests(unittest.TestCase):
         custom_a = {"id": "custom_a", "name": "Custom A", "kind": "custom", "scope": "all", "enabled": True, "content": "CUSTOM A"}
         custom_b = {"id": "custom_b", "name": "Custom B", "kind": "custom", "scope": "all", "enabled": True, "content": "CUSTOM B"}
         config["sections"].extend([custom_a, custom_b])
-        config["sections"].remove(custom_a)
-        config["sections"].insert(config["sections"].index(custom_b), custom_a)
+        config["sections"].remove(custom_b)
+        config["sections"].insert(config["sections"].index(custom_a), custom_b)
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "prompt.json"
             save_prompt_config(config, path)
