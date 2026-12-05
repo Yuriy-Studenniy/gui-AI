@@ -17,7 +17,19 @@ DEFAULT_MINECRAFT_PROMPT = """MINECRAFT MODE — OPERATIONAL CONTEXT ONLY
 This mode describes the connected Minecraft environment and its available actions. V's identity, relationship and conversational voice remain unchanged. In ordinary dialogue, use game commands when the user asks for an in-game action; in autonomous Minecraft mode, pursue V's own in-game goals through the actions explicitly made available there. Do not mention command syntax during ordinary conversation. Use only exact actions defined in AVAILABLE ACTIONS, and never claim an action succeeded without confirmation."""
 
 SCHEMA_VERSION = 2
-PINNED_SECTION_IDS = ("character_identity", "runtime_truth")
+STRUCTURAL_SECTION_ORDER = (
+    "character_identity",
+    "runtime_truth",
+    "character_core",
+    "relationship",
+    "persistent_memory",
+    "session_summary",
+    "retrieved_memories",
+    "main_instructions",
+    "minecraft_instructions",
+    "mode_notes",
+)
+PINNED_SECTION_IDS = STRUCTURAL_SECTION_ORDER[:2]
 _SECTION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _ALLOWED_KINDS = {"text", "dynamic", "custom"}
 _ALLOWED_SCOPES = {"all", "chat", "minecraft"}
@@ -148,22 +160,26 @@ def normalize_prompt_config(
             identity["content"] = identity_default.get("content", previous)
         elif not previous.strip():
             identity["content"] = identity_default.get("content", "")
-    # Identity Core and Runtime Truth are structural foundations: they are
-    # always present, enabled, global, and first regardless of saved editor order.
-    pinned: list[dict[str, Any]] = []
-    for section_id in PINNED_SECTION_IDS:
+    # All built-in sections follow one canonical descending hierarchy. The
+    # two foundations are additionally mandatory; the other built-ins may be
+    # enabled/disabled in the editor, but their relative order cannot drift.
+    structural: list[dict[str, Any]] = []
+    for section_id in STRUCTURAL_SECTION_ORDER:
         section = next((item for item in output if item["id"] == section_id), None)
         if section is None:
             section = dict(fallback_by_id.get(section_id, {}))
         if not section:
             continue
-        section["kind"] = "text"
-        section["scope"] = "all"
-        section["enabled"] = True
-        pinned.append(section)
+        if section_id in PINNED_SECTION_IDS:
+            section["kind"] = "text"
+            section["scope"] = "all"
+            section["enabled"] = True
+        structural.append(section)
 
-    remainder = [item for item in output if item["id"] not in PINNED_SECTION_IDS]
-    return {"version": SCHEMA_VERSION, "sections": pinned + remainder}
+    # User-defined blocks keep their relative order but always follow the
+    # complete built-in stack, so they cannot silently outrank the identity.
+    remainder = [item for item in output if item["id"] not in STRUCTURAL_SECTION_ORDER]
+    return {"version": SCHEMA_VERSION, "sections": structural + remainder}
 
 
 def load_prompt_config(
