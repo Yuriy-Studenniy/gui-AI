@@ -74,7 +74,7 @@ V не должна быть искусственно сведена к посл
 - В системе разделены временная память текущего процесса и долговременная Personal Experience Memory в локальной SQLite-базе.
 - Долговременная память не является дампом всей переписки: диалоговые эпизоды проходят консолидацию и проверку ExperienceReviewer; в базу попадают только отобранные события и воспоминания.
 - Семантический поиск через NVIDIA отключён по умолчанию и требует отдельного opt-in в настройках. При включении запросы и выбранные тексты воспоминаний отправляются на настроенный embedding endpoint.
-- Просмотрщик долговременной памяти пока работает строго в режиме чтения. Редактирование, версии содержимого и откат — следующий этап разработки.
+- Просмотрщик долговременной памяти поддерживает чтение и ручное редактирование с историей версий и откатом. Отдельный prompt editor управляет слоями системного сообщения.
 - Основной исполняемый файл универсальной ветки — portable_v6_universal.py; старые варианты portable_v5.py и portable_v4 не являются целью текущих изменений.
 - Все заявления о тестировании разделяются на unit/CI, статическую проверку и запуск на Windows. Успешная компиляция не подтверждает работу GUI, NVIDIA API, голоса или Minecraft-интеграции.
 
@@ -87,11 +87,13 @@ V is an experimental AI companion and autonomous agent project. The goal is to b
 
 ## Текущая рабочая ветка
 
-Активная рабочая ветка: **feature/character-core**. Изменения этого этапа выполняются только в ней; main не затрагивается.
+Активная ветка этой версии: **portable_v6_universal**. Она создана от feature/character-core; исходная ветка не изменялась.
 
-- [Открыть ветку Character Core](https://github.com/Yuriy-Studenniy/gui-AI/tree/feature/character-core)
-- [Основной файл приложения](https://github.com/Yuriy-Studenniy/gui-AI/blob/feature/character-core/portable_v5_nvidia.py)
-- [Новая консольная оболочка](https://github.com/Yuriy-Studenniy/gui-AI/blob/feature/character-core/console_ui.py)
+- [Открыть ветку portable_v6_universal](https://github.com/Yuriy-Studenniy/gui-AI/tree/portable_v6_universal)
+- [Основной файл приложения](https://github.com/Yuriy-Studenniy/gui-AI/blob/portable_v6_universal/portable_v6_universal.py)
+- [Адаптер NVIDIA NIM / Ollama](https://github.com/Yuriy-Studenniy/gui-AI/blob/portable_v6_universal/model_provider.py)
+- [Менеджер порядка prompt-слоёв](https://github.com/Yuriy-Studenniy/gui-AI/blob/portable_v6_universal/prompt_manager.py)
+- [Отдельный редактор промпта](https://github.com/Yuriy-Studenniy/gui-AI/tree/portable_v6_universal/tools/prompt_editor)
 - SessionMemory — временная SQLite :memory:, живёт только в процессе.
 - Personal Experience Store — локальная долговременная SQLite personal_experience.sqlite3.
 - [Сборка контекста](context_builder.py) — общая точка для основных диалоговых и инициативных режимов.
@@ -113,8 +115,8 @@ V is an experimental AI companion and autonomous agent project. The goal is to b
 **Интерфейс и настройки**
 - Основной GUI использует консольную компоновку: рабочая область диалога, панели интеграций/состояния и журнал событий.
 - Журнал сохраняет содержательные события действий и время генерации; повторяющиеся фазы («думаю», «озвучиваю», «готово») обновляют одну строку текущего статуса. Очистка журнала не затрагивает чат или память.
-- В настройках доступен режим рассуждения Nemotron: выключен, средний или высокий. Значение хранится локально в reasoning_mode.json.
-- В активной копии основного файла пользователя может быть собственный NVIDIA API key и значение NVIDIA_MODEL. При замене файла из GitHub их нужно сохранить вручную.
+- В настройках доступен режим рассуждения NVIDIA Nemotron. Для обычных OpenAI-совместимых NIM-моделей можно отключить Nemotron-specific reasoning fields; для Ollama используются её generation options.
+- В portable_v6_universal адреса, модели, API key и параметры провайдера сохраняются в локальном model_settings.json; файл игнорируется Git. Пользовательский порядок и тексты prompt-блоков хранятся в prompt_config.json, который также игнорируется Git.
 
 **Просмотрщик Personal Experience Memory**
 - tools/memory_viewer содержит самостоятельное Tkinter-приложение и BAT-запускатель.
@@ -123,7 +125,7 @@ V is an experimental AI companion and autonomous agent project. The goal is to b
 
 ### Проверка
 
-Пользователь ранее подтвердил локальный прогон 207 unit-тестов со статусом OK для набора модулей памяти. Этот результат не является тестом новой GUI-оболочки. Последние изменения консоли и просмотрщика не прошли сквозную проверку на Windows в рамках репозитория. Текущая документация отдельно отмечает, какие проверки автоматические, какие статические, а какие должен выполнить пользователь на целевой Windows-сборке.
+Пользователь ранее подтвердил локальный прогон 207 unit-тестов со статусом OK для набора модулей памяти. Этот результат не является тестом новой GUI-оболочки. Новая ветка portable_v6_universal прошла GitHub Actions: компиляция Python-модулей и редактора, а также unit-тесты model provider, prompt manager и ContextBuilder завершились успешно. Сквозная проверка GUI на Windows, реальные подключения к NVIDIA NIM/Ollama, голос и Minecraft не выполнялись. Текущая документация отдельно отмечает, какие проверки автоматические, какие статические, а какие должен выполнить пользователь на целевой Windows-сборке.
 
 Полный merge в main не выполнялся.
 

@@ -1,7 +1,7 @@
 """Console-style desktop UI for the V portable application.
 
 This module only builds widgets and presentation. Application behaviour remains
-owned by App methods in portable_v5_nvidia.py.
+owned by App methods in portable_v6_universal.py.
 """
 from __future__ import annotations
 
