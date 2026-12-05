@@ -9,6 +9,7 @@ from prompt_manager import (
     load_prompt_config,
     normalize_prompt_config,
     save_prompt_config,
+    normalize_prompt_config,
 )
 
 
@@ -43,23 +44,31 @@ class PromptManagerTests(unittest.TestCase):
         ]
         self.assertEqual([text.index(x) for x in tokens], sorted(text.index(x) for x in tokens))
 
-    def test_custom_reorder_is_honoured_below_foundations(self):
+    def test_custom_reorder_is_honoured_below_builtin_hierarchy(self):
         config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
-        char = next(x for x in config["sections"] if x["id"] == "character_core")
-        relationship = next(x for x in config["sections"] if x["id"] == "relationship")
-        config["sections"].remove(char)
-        config["sections"].insert(config["sections"].index(relationship), char)
+        custom_a = {"id": "custom_a", "name": "Custom A", "kind": "custom", "scope": "all", "enabled": True, "content": "CUSTOM A"}
+        custom_b = {"id": "custom_b", "name": "Custom B", "kind": "custom", "scope": "all", "enabled": True, "content": "CUSTOM B"}
+        config["sections"].extend([custom_a, custom_b])
+        config["sections"].remove(custom_a)
+        config["sections"].insert(config["sections"].index(custom_b), custom_a)
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "prompt.json"
             save_prompt_config(config, path)
-            text = compose_system_prompt(
-                "BASE",
-                {"character_core": "CHARACTER", "relationship": "RELATIONSHIP"},
-                config_path=path,
-            )
+            text = compose_system_prompt("BASE", {}, config_path=path)
         self.assertLess(text.index("IDENTITY"), text.index("TRUTH"))
-        self.assertLess(text.index("TRUTH"), text.index("CHARACTER"))
-        self.assertLess(text.index("CHARACTER"), text.index("RELATIONSHIP"))
+        self.assertLess(text.index("TRUTH"), text.index("BASE"))
+        self.assertLess(text.index("CUSTOM B"), text.index("CUSTOM A"))
+
+    def test_old_saved_order_cannot_put_operational_prompt_above_character_memory(self):
+        config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
+        config["sections"].reverse()
+        normalized = normalize_prompt_config(config, fallback=default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH"))
+        ids = [x["id"] for x in normalized["sections"]]
+        self.assertEqual(ids[:10], [
+            "character_identity", "runtime_truth", "character_core", "relationship",
+            "persistent_memory", "session_summary", "retrieved_memories",
+            "main_instructions", "minecraft_instructions", "mode_notes",
+        ])
 
     def test_foundations_are_pinned_first_and_cannot_be_disabled(self):
         config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
