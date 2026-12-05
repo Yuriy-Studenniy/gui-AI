@@ -12,7 +12,9 @@ class CharacterCoreTests(unittest.TestCase):
         self.core.sync_relationship_state({"mood": "hostile", "energy": 10})
         second = self.core.render_context()
         self.assertIn("CHARACTER CORE", first)
-        self.assertIn("you are V".casefold(), first.casefold())
+        self.assertIn("supplementary structured profile for V".casefold(), first.casefold())
+        self.assertIn("canonical definition of your permanent personality and voice", first)
+        self.assertIn("follow the Identity Core", first)
         self.assertIn("relaxed and self-assured by default", first)
         self.assertIn("familiar teasing", first)
         self.assertIn("natural conversational baseline", first)
@@ -194,7 +196,7 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertEqual(snapshot["state"]["active_motives"], ())
         self.assertEqual(snapshot["state"]["mood"], "playful")
         self.assertEqual(snapshot["state"]["energy"], 44)
-        self.assertIn("you are v", self.core.render_context().casefold())
+        self.assertIn("supplementary structured profile for v", self.core.render_context().casefold())
 
     def test_invalid_claims_are_rejected(self):
         with self.assertRaises(ValueError):
