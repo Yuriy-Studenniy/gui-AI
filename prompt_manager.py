@@ -189,9 +189,9 @@ def save_prompt_config(
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=target.name + ".", suffix=".tmp", dir=str(target.parent))
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\\n") as file:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as file:
             json.dump(config, file, ensure_ascii=False, indent=2)
-            file.write("\\n")
+            file.write("\n")
         os.replace(temporary, target)
     finally:
         try:
@@ -251,4 +251,4 @@ def compose_system_prompt(
             output.append(text)
     if not output:
         raise ValueError("После применения слоёв системный промпт оказался пустым.")
-    return "\\n\\n".join(output)
+    return "\n\n".join(output)
