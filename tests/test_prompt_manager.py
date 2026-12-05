@@ -1,52 +1,169 @@
 import tempfile
 import unittest
 from pathlib import Path
-from prompt_manager import compose_system_prompt, default_prompt_config, load_prompt_config, save_prompt_config
+
+from prompt_manager import (
+    PINNED_SECTION_IDS,
+    compose_system_prompt,
+    default_prompt_config,
+    load_prompt_config,
+    normalize_prompt_config,
+    save_prompt_config,
+)
+
 
 class PromptManagerTests(unittest.TestCase):
     def test_default_layer_order(self):
-        config = default_prompt_config("BASE CHAT","BASE MC","IDENTITY")
+        config = default_prompt_config("BASE CHAT", "BASE MC", "IDENTITY", "RUNTIME TRUTH")
         with tempfile.TemporaryDirectory() as d:
-            path = Path(d)/"prompt.json"
-            save_prompt_config(config,path)
-            text = compose_system_prompt("BASE CHAT",{
-                "character_core":"CHARACTER","relationship":"RELATIONSHIP",
-                "persistent_memory":"MEMORY","session_summary":"SESSION",
-                "retrieved_memories":"RETRIEVED","mode_notes":"TOOLS"
-            },config_path=path)
-        tokens=["BASE CHAT","CHARACTER","RELATIONSHIP","MEMORY","SESSION","RETRIEVED","TOOLS","IDENTITY"]
-        self.assertEqual([text.index(x) for x in tokens],sorted(text.index(x) for x in tokens))
-    def test_custom_reorder_is_honoured(self):
-        config=default_prompt_config("BASE","MC","IDENTITY")
-        char=next(x for x in config["sections"] if x["id"]=="character_core")
-        relationship=next(x for x in config["sections"] if x["id"]=="relationship")
-        config["sections"].remove(char)
-        config["sections"].insert(config["sections"].index(relationship),char)
-        with tempfile.TemporaryDirectory() as d:
-            path=Path(d)/"prompt.json"; save_prompt_config(config,path)
-            text=compose_system_prompt("BASE",{"character_core":"CHARACTER","relationship":"RELATIONSHIP"},config_path=path)
-        self.assertLess(text.index("CHARACTER"),text.index("RELATIONSHIP"))
-    def test_disabled_dynamic_and_custom_text(self):
-        config=default_prompt_config("BASE","MC","IDENTITY")
-        next(x for x in config["sections"] if x["id"]=="relationship")["enabled"]=False
-        config["sections"].append({"id":"custom_note","name":"Custom","kind":"custom","scope":"all","enabled":True,"content":"CUSTOM"})
-        with tempfile.TemporaryDirectory() as d:
-            path=Path(d)/"prompt.json"; save_prompt_config(config,path)
-            text=compose_system_prompt("BASE",{"relationship":"RELATIONSHIP"},config_path=path)
-        self.assertNotIn("RELATIONSHIP",text); self.assertIn("CUSTOM",text)
-    def test_chat_and_minecraft_scopes(self):
-        config=default_prompt_config("CHAT ONLY","MC ONLY","IDENTITY")
-        with tempfile.TemporaryDirectory() as d:
-            path=Path(d)/"prompt.json"; save_prompt_config(config,path)
-            chat=compose_system_prompt("CHAT ONLY",{},scope="chat",config_path=path)
-            mc=compose_system_prompt("MC ONLY",{},scope="minecraft",config_path=path)
-        self.assertIn("CHAT ONLY",chat); self.assertNotIn("MC ONLY",chat)
-        self.assertIn("MC ONLY",mc); self.assertNotIn("CHAT ONLY",mc)
-    def test_config_loads_from_disk(self):
-        with tempfile.TemporaryDirectory() as d:
-            path=Path(d)/"prompt.json"; save_prompt_config(default_prompt_config("BASE","MC","ID"),path)
-            loaded=load_prompt_config(path)
-        self.assertEqual(loaded["version"],1)
-        self.assertTrue(any(x["id"]=="character_identity" for x in loaded["sections"]))
+            path = Path(d) / "prompt.json"
+            save_prompt_config(config, path)
+            text = compose_system_prompt(
+                "BASE CHAT",
+                {
+                    "character_core": "CHARACTER",
+                    "relationship": "RELATIONSHIP",
+                    "persistent_memory": "MEMORY",
+                    "session_summary": "SESSION",
+                    "retrieved_memories": "RETRIEVED",
+                    "mode_notes": "TOOLS",
+                },
+                config_path=path,
+            )
+        tokens = [
+            "IDENTITY",
+            "RUNTIME TRUTH",
+            "CHARACTER",
+            "RELATIONSHIP",
+            "MEMORY",
+            "SESSION",
+            "RETRIEVED",
+            "BASE CHAT",
+            "TOOLS",
+        ]
+        self.assertEqual([text.index(x) for x in tokens], sorted(text.index(x) for x in tokens))
 
-if __name__=="__main__": unittest.main()
+    def test_custom_reorder_is_honoured_below_foundations(self):
+        config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
+        char = next(x for x in config["sections"] if x["id"] == "character_core")
+        relationship = next(x for x in config["sections"] if x["id"] == "relationship")
+        config["sections"].remove(char)
+        config["sections"].insert(config["sections"].index(relationship), char)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "prompt.json"
+            save_prompt_config(config, path)
+            text = compose_system_prompt(
+                "BASE",
+                {"character_core": "CHARACTER", "relationship": "RELATIONSHIP"},
+                config_path=path,
+            )
+        self.assertLess(text.index("IDENTITY"), text.index("TRUTH"))
+        self.assertLess(text.index("TRUTH"), text.index("CHARACTER"))
+        self.assertLess(text.index("CHARACTER"), text.index("RELATIONSHIP"))
+
+    def test_foundations_are_pinned_first_and_cannot_be_disabled(self):
+        config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
+        identity = next(x for x in config["sections"] if x["id"] == "character_identity")
+        truth = next(x for x in config["sections"] if x["id"] == "runtime_truth")
+        identity["enabled"] = False
+        identity["scope"] = "chat"
+        truth["enabled"] = False
+        truth["scope"] = "minecraft"
+        config["sections"].remove(identity)
+        config["sections"].remove(truth)
+        config["sections"].extend([truth, identity])
+
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "prompt.json"
+            saved = save_prompt_config(config, path)
+            loaded = load_prompt_config(path)
+            text = compose_system_prompt("BASE", {}, config_path=path)
+
+        self.assertEqual(tuple(x["id"] for x in saved["sections"][:2]), PINNED_SECTION_IDS)
+        self.assertEqual(tuple(x["id"] for x in loaded["sections"][:2]), PINNED_SECTION_IDS)
+        for section in loaded["sections"][:2]:
+            self.assertTrue(section["enabled"])
+            self.assertEqual(section["scope"], "all")
+        self.assertLess(text.index("IDENTITY"), text.index("TRUTH"))
+
+    def test_legacy_v50_identity_is_migrated_and_preserved_as_disabled_backup(self):
+        legacy_text = "V — CHARACTER AND VOICE v5.0.\n\nOld user-customised identity text."
+        legacy = {
+            "version": 1,
+            "sections": [
+                {"id": "main_instructions", "name": "Main", "kind": "text", "scope": "chat", "enabled": True, "content": "BASE"},
+                {"id": "character_identity", "name": "Old identity", "kind": "text", "scope": "all", "enabled": True, "content": legacy_text},
+                {"id": "relationship", "name": "Relationship", "kind": "dynamic", "scope": "all", "enabled": True, "content": ""},
+            ],
+        }
+        defaults = default_prompt_config("BASE", "MC", "NEW IDENTITY", "NEW TRUTH")
+        migrated = normalize_prompt_config(legacy, fallback=defaults)
+        ids = [x["id"] for x in migrated["sections"]]
+        self.assertEqual(ids[:2], ["character_identity", "runtime_truth"])
+        self.assertEqual(migrated["sections"][0]["content"], "NEW IDENTITY")
+        backup = next(x for x in migrated["sections"] if x["id"] == "legacy_identity_backup")
+        self.assertFalse(backup["enabled"])
+        self.assertEqual(backup["content"], legacy_text)
+
+    def test_nonlegacy_custom_identity_text_is_preserved(self):
+        config = default_prompt_config("BASE", "MC", "DEFAULT IDENTITY", "TRUTH")
+        identity = next(x for x in config["sections"] if x["id"] == "character_identity")
+        identity["content"] = "Авторские дополнительные определения личности."
+        normalized = normalize_prompt_config(config, fallback=default_prompt_config("BASE", "MC", "DEFAULT IDENTITY", "TRUTH"))
+        self.assertEqual(normalized["sections"][0]["content"], "Авторские дополнительные определения личности.")
+
+    def test_disabled_dynamic_and_custom_text(self):
+        config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
+        next(x for x in config["sections"] if x["id"] == "relationship")["enabled"] = False
+        config["sections"].append({
+            "id": "custom_note",
+            "name": "Custom",
+            "kind": "custom",
+            "scope": "all",
+            "enabled": True,
+            "content": "CUSTOM",
+        })
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "prompt.json"
+            save_prompt_config(config, path)
+            text = compose_system_prompt("BASE", {"relationship": "RELATIONSHIP"}, config_path=path)
+        self.assertNotIn("RELATIONSHIP", text)
+        self.assertIn("CUSTOM", text)
+        self.assertIn("IDENTITY", text)
+        self.assertIn("TRUTH", text)
+
+    def test_chat_and_minecraft_scopes(self):
+        config = default_prompt_config("CHAT ONLY", "MC ONLY", "IDENTITY", "TRUTH")
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "prompt.json"
+            save_prompt_config(config, path)
+            chat = compose_system_prompt("CHAT ONLY", {}, scope="chat", config_path=path)
+            mc = compose_system_prompt("MC ONLY", {}, scope="minecraft", config_path=path)
+        self.assertIn("CHAT ONLY", chat)
+        self.assertNotIn("MC ONLY", chat)
+        self.assertIn("MC ONLY", mc)
+        self.assertNotIn("CHAT ONLY", mc)
+        self.assertIn("IDENTITY", mc)
+        self.assertIn("TRUTH", mc)
+
+    def test_config_loads_from_disk_with_both_foundations(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "prompt.json"
+            save_prompt_config(default_prompt_config("BASE", "MC", "ID", "TRUTH"), path)
+            loaded = load_prompt_config(path)
+        self.assertEqual(loaded["version"], 2)
+        self.assertEqual([x["id"] for x in loaded["sections"][:2]], list(PINNED_SECTION_IDS))
+        self.assertTrue(all(x["enabled"] for x in loaded["sections"][:2]))
+
+    def test_architecture_override_replaces_only_identity_layer(self):
+        config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "prompt.json"
+            save_prompt_config(config, path)
+            text = compose_system_prompt("BASE", {}, architecture_context="OVERRIDE", config_path=path)
+        self.assertTrue(text.startswith("OVERRIDE"))
+        self.assertLess(text.index("RUNTIME TRUTH") if "RUNTIME TRUTH" in text else text.index("TRUTH"), text.index("BASE"))
+
+
+if __name__ == "__main__":
+    unittest.main()
