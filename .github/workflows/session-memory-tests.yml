@@ -6,12 +6,19 @@ on:
       - feature/session-memory-core
       - feature/unified-context-builder
       - feature/character-core
+      - portable_v6_universal
     paths:
       - "session_memory.py"
       - "episode_consolidation.py"
       - "context_builder.py"
       - "character_core.py"
-      - "portable_v5_nvidia.py"
+      - "portable_v6_universal.py"
+      - "prompt_architecture.py"
+      - "prompt_manager.py"
+      - "model_provider.py"
+      - "experience_reviewer.py"
+      - "identity_confirmation_reviewer.py"
+      - "tools/prompt_editor/prompt_editor.py"
       - "tests/**"
       - ".github/workflows/session-memory-tests.yml"
   pull_request:
@@ -41,7 +48,7 @@ jobs:
         run: python -m pip install requests
 
       - name: Compile application and session-memory modules
-        run: python -m py_compile portable_v5_nvidia.py session_memory.py episode_consolidation.py context_builder.py character_core.py
+        run: python -m py_compile portable_v6_universal.py session_memory.py episode_consolidation.py context_builder.py character_core.py prompt_architecture.py prompt_manager.py model_provider.py experience_reviewer.py identity_confirmation_reviewer.py tools/prompt_editor/prompt_editor.py
 
       - name: Run Session Memory unit tests
         run: python -m unittest discover -s tests -v
