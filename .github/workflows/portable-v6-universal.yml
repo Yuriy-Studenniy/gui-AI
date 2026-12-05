@@ -1,0 +1,38 @@
+name: Portable v6 universal checks
+
+on:
+  push:
+    branches:
+      - portable_v6_universal
+    paths:
+      - "portable_v6_universal.py"
+      - "model_provider.py"
+      - "prompt_manager.py"
+      - "context_builder.py"
+      - "console_ui.py"
+      - "tools/prompt_editor/**"
+      - "tests/test_model_provider.py"
+      - "tests/test_prompt_manager.py"
+      - "tests/test_context_builder.py"
+      - ".github/workflows/portable-v6-universal.yml"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  portable-v6:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install provider test dependency
+        run: python -m pip install requests
+      - name: Compile v6 modules and editor
+        run: python -m py_compile portable_v6_universal.py model_provider.py prompt_manager.py context_builder.py console_ui.py tools/prompt_editor/prompt_editor.py tests/test_model_provider.py tests/test_prompt_manager.py tests/test_context_builder.py
+      - name: Run provider, prompt and context tests
+        run: |
+          python -m unittest discover -s tests -p 'test_model_provider.py' -v
+          python -m unittest discover -s tests -p 'test_prompt_manager.py' -v
+          python -m unittest discover -s tests -p 'test_context_builder.py' -v

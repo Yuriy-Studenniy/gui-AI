@@ -6,7 +6,10 @@ owned by App methods in portable_v5_nvidia.py.
 from __future__ import annotations
 
 import os
+import sys
 import time
+import threading
+import subprocess
 from tkinter import colorchooser
 from tkinter import font as tkfont
 
@@ -206,8 +209,15 @@ def _refresh_telemetry(app, env):
         return
     try:
         gui = env.get("gui_settings", {})
-        model = str(env.get("NVIDIA_MODEL") or "NVIDIA NIM")
-        app.telemetry_labels["model"].configure(text=model[:29])
+        try:
+            model_config = env.get("load_model_settings", lambda **_: {})()
+            provider = str(model_config.get("provider") or "nvidia").upper()
+            model_key = "nvidia_model" if provider == "NVIDIA" else "ollama_model"
+            model = str(model_config.get(model_key) or "MODEL NOT SET")
+            app.telemetry_labels["model"].configure(text=f"{provider} / {model}"[:42])
+        except Exception:
+            model = str(env.get("NVIDIA_MODEL") or "NVIDIA NIM")
+            app.telemetry_labels["model"].configure(text=model[:29])
         app.telemetry_labels["api"].configure(
             text="API KEY / READY" if _has_api_key(env) else "API KEY / MISSING",
             text_color=COLORS["green"] if _has_api_key(env) else COLORS["amber"],
@@ -575,6 +585,176 @@ def open_console_settings(app, env):
     )
     tabview.pack(fill="both", expand=True, padx=12, pady=10)
 
+    # Model provider / endpoint configuration
+    tab_model = tabview.add("МОДЕЛЬ")
+    model_tab = _settings_scroll(tab_model)
+    _setting_title(
+        model_tab, "Model provider",
+        "Выберите NVIDIA NIM или локальную Ollama. Значения сохраняются в model_settings.json; API key не попадает в Git.",
+    )
+    model_card = _panel(model_tab, "ACTIVE PROVIDER")
+    model_card.pack(fill="x", padx=10, pady=7)
+    model_config = env.get("load_model_settings", lambda **_: {})()
+    provider_var = ctk.StringVar(value="NVIDIA NIM" if model_config.get("provider") == "nvidia" else "Ollama")
+    provider_menu = ctk.CTkOptionMenu(
+        model_card, values=["NVIDIA NIM", "Ollama"], variable=provider_var,
+        fg_color=COLORS["button"], button_color=COLORS["cyan_dark"],
+        button_hover_color="#38464F", text_color=COLORS["text"],
+    )
+    provider_menu.pack(fill="x", padx=12, pady=(8, 10))
+
+    nvidia_card = _panel(model_tab, "NVIDIA NIM / OPENAI-COMPATIBLE CHAT")
+    nvidia_card.pack(fill="x", padx=10, pady=7)
+    _label(nvidia_card, "Endpoint", 10, COLORS["muted"]).pack(anchor="w", padx=12, pady=(7, 2))
+    nvidia_url_entry = ctk.CTkEntry(
+        nvidia_card, fg_color=COLORS["panel_deep"], border_color=COLORS["border"],
+        text_color=COLORS["text"],
+    )
+    nvidia_url_entry.pack(fill="x", padx=12, pady=(0, 7))
+    nvidia_url_entry.insert(0, model_config.get("nvidia_base_url", ""))
+    _label(nvidia_card, "Model ID (например nvidia/nemotron-3-ultra-550b-a55b)", 10, COLORS["muted"]).pack(anchor="w", padx=12, pady=(2, 2))
+    nvidia_model_entry = ctk.CTkEntry(
+        nvidia_card, fg_color=COLORS["panel_deep"], border_color=COLORS["border"],
+        text_color=COLORS["text"],
+    )
+    nvidia_model_entry.pack(fill="x", padx=12, pady=(0, 7))
+    nvidia_model_entry.insert(0, model_config.get("nvidia_model", ""))
+    _label(nvidia_card, "NVIDIA API key", 10, COLORS["muted"]).pack(anchor="w", padx=12, pady=(2, 2))
+    nvidia_key_entry = ctk.CTkEntry(
+        nvidia_card, show="*", fg_color=COLORS["panel_deep"],
+        border_color=COLORS["border"], text_color=COLORS["text"],
+    )
+    nvidia_key_entry.pack(fill="x", padx=12, pady=(0, 10))
+    nvidia_key_entry.insert(0, model_config.get("nvidia_api_key", ""))
+
+    ollama_card = _panel(model_tab, "OLLAMA / LOCAL CHAT")
+    ollama_card.pack(fill="x", padx=10, pady=7)
+    _label(ollama_card, "Server URL", 10, COLORS["muted"]).pack(anchor="w", padx=12, pady=(7, 2))
+    ollama_url_entry = ctk.CTkEntry(
+        ollama_card, fg_color=COLORS["panel_deep"], border_color=COLORS["border"],
+        text_color=COLORS["text"],
+    )
+    ollama_url_entry.pack(fill="x", padx=12, pady=(0, 7))
+    ollama_url_entry.insert(0, model_config.get("ollama_base_url", "http://localhost:11434"))
+    _label(ollama_card, "Model (можно выбрать из списка или ввести вручную)", 10, COLORS["muted"]).pack(anchor="w", padx=12, pady=(2, 2))
+    ollama_row = ctk.CTkFrame(ollama_card, fg_color="transparent")
+    ollama_row.pack(fill="x", padx=12, pady=(0, 7))
+    ollama_model_combo = ctk.CTkComboBox(
+        ollama_row, values=[model_config.get("ollama_model", "")],
+        fg_color=COLORS["panel_deep"], border_color=COLORS["border"],
+        text_color=COLORS["text"], dropdown_fg_color=COLORS["panel"],
+        button_color=COLORS["cyan_dark"], button_hover_color="#38464F",
+    )
+    ollama_model_combo.pack(side="left", fill="x", expand=True)
+    ollama_model_combo.set(model_config.get("ollama_model", ""))
+    ollama_refresh_btn = _button(ollama_row, "ОБНОВИТЬ СПИСОК", lambda: None, width=155)
+    ollama_refresh_btn.pack(side="left", padx=(7, 0))
+    _label(ollama_card, "Keep alive", 10, COLORS["muted"]).pack(anchor="w", padx=12, pady=(2, 2))
+    ollama_keep_entry = ctk.CTkEntry(
+        ollama_card, fg_color=COLORS["panel_deep"], border_color=COLORS["border"],
+        text_color=COLORS["text"],
+    )
+    ollama_keep_entry.pack(fill="x", padx=12, pady=(0, 10))
+    ollama_keep_entry.insert(0, model_config.get("ollama_keep_alive", "10m"))
+
+    model_status = _label(model_card, "Настройки ещё не проверялись.", 10, COLORS["muted"])
+    model_status.pack(anchor="w", padx=12, pady=(0, 8))
+
+    def collect_model_config():
+        return {
+            "provider": "nvidia" if provider_var.get() == "NVIDIA NIM" else "ollama",
+            "nvidia_base_url": nvidia_url_entry.get().strip(),
+            "nvidia_model": nvidia_model_entry.get().strip(),
+            "nvidia_api_key": nvidia_key_entry.get().strip(),
+            "ollama_base_url": ollama_url_entry.get().strip(),
+            "ollama_model": ollama_model_combo.get().strip(),
+            "ollama_keep_alive": ollama_keep_entry.get().strip() or "10m",
+        }
+
+    def save_model_config():
+        try:
+            saved = env["save_model_settings"](collect_model_config())
+            env["MODEL_SETTINGS"] = saved
+            env["NVIDIA_API_KEY"] = saved.get("nvidia_api_key", "")
+            env["NVIDIA_MODEL"] = saved.get("nvidia_model", "")
+            runtime = env.get("personal_experience_runtime")
+            if runtime is not None and gui.get("semantic_memory_search", False):
+                runtime.configure_semantic_search(enabled=True, api_key=env["NVIDIA_API_KEY"])
+            model_status.configure(
+                text="Настройки сохранены. Следующие обращения используют выбранного провайдера.",
+                text_color=COLORS["green"],
+            )
+            app.console_event("Сохранены настройки провайдера языковой модели.", "SYS")
+        except Exception as error:
+            model_status.configure(
+                text=f"Ошибка сохранения: {type(error).__name__}: {error}",
+                text_color=COLORS["red"],
+            )
+
+    def refresh_ollama_models():
+        ollama_refresh_btn.configure(state="disabled", text="ЗАГРУЗКА…")
+        model_status.configure(text="Запрашиваю список моделей Ollama…", text_color=COLORS["blue"])
+        base_url = ollama_url_entry.get().strip()
+        def worker():
+            try:
+                names = env["list_ollama_models"](base_url, timeout=5.0)
+                error = ""
+            except Exception as exc:
+                names = []
+                error = f"{type(exc).__name__}: {str(exc)[:180]}"
+            def finish():
+                try:
+                    ollama_refresh_btn.configure(state="normal", text="ОБНОВИТЬ СПИСОК")
+                    current = ollama_model_combo.get().strip()
+                    values = list(names)
+                    if current and current not in values:
+                        values.insert(0, current)
+                    ollama_model_combo.configure(values=values or ([current] if current else []))
+                    if error:
+                        model_status.configure(text=f"Ollama: {error}", text_color=COLORS["amber"])
+                    else:
+                        model_status.configure(
+                            text=f"Найдено локальных моделей: {len(names)}. Можно выбрать модель или оставить введённое имя.",
+                            text_color=COLORS["green"],
+                        )
+                except Exception:
+                    pass
+            try:
+                app.settings_window.after(0, finish)
+            except Exception:
+                pass
+        threading.Thread(target=worker, daemon=True).start()
+
+    def check_model_connection():
+        model_status.configure(text="Проверяю подключение…", text_color=COLORS["blue"])
+        config = collect_model_config()
+        def worker():
+            ok, message = env["test_model_connection"](config, timeout=8.0)
+            def finish():
+                try:
+                    model_status.configure(
+                        text=("✓ " if ok else "✕ ") + message,
+                        text_color=COLORS["green"] if ok else COLORS["red"],
+                    )
+                except Exception:
+                    pass
+            try:
+                app.settings_window.after(0, finish)
+            except Exception:
+                pass
+        threading.Thread(target=worker, daemon=True).start()
+
+    ollama_refresh_btn.configure(command=refresh_ollama_models)
+    model_buttons = ctk.CTkFrame(model_card, fg_color="transparent")
+    model_buttons.pack(fill="x", padx=12, pady=(0, 10))
+    _button(model_buttons, "СОХРАНИТЬ НАСТРОЙКИ", save_model_config, width=220, accent=True).pack(side="left", padx=(0, 7))
+    _button(model_buttons, "ПРОВЕРИТЬ ПОДКЛЮЧЕНИЕ", check_model_connection, width=220).pack(side="left")
+    _label(
+        model_tab,
+        "Выбор провайдера переключает все текстовые вызовы модели (диалог, суммаризация, память и автономные реплики). Модель для анализа изображений пока остаётся отдельной настройкой Ollama. Reasoning effort применяется к NVIDIA NIM; Ollama использует свои параметры генерации.",
+        10, COLORS["muted"], wraplength=900, justify="left",
+    ).pack(anchor="w", padx=14, pady=(7, 12))
+
     # Voice
     tab_voice = tabview.add("ГОЛОС")
     voice = _settings_scroll(tab_voice)
@@ -655,21 +835,32 @@ def open_console_settings(app, env):
         10, COLORS["muted"], wraplength=840, justify="left",
     ).pack(anchor="w", padx=34, pady=(0, 11))
 
-    personality_card = _panel(behaviour, "PERSONALITY / SYSTEM PROMPT")
+    personality_card = _panel(behaviour, "PERSONALITY / PROMPT STACK")
     personality_card.pack(fill="x", padx=10, pady=7)
-    app.prompt_box = ctk.CTkTextbox(
-        personality_card, height=180, wrap="word",
-        fg_color=COLORS["panel_deep"], text_color=COLORS["text"],
-        border_color=COLORS["border"], border_width=1,
-        font=ctk.CTkFont(family=FONT_UI, size=12),
-    )
-    app.prompt_box.pack(fill="x", padx=12, pady=(7, 7))
-    app.prompt_box.insert("0.0", gui.get("system_prompt", ""))
+    _label(
+        personality_card,
+        "Отдельный редактор управляет всеми слоями системного сообщения: текстом, динамическими блоками, включением и порядком загрузки.",
+        10, COLORS["muted"], wraplength=850, justify="left",
+    ).pack(anchor="w", padx=12, pady=(7, 8))
+
+    def launch_prompt_editor():
+        editor_path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)),
+            "tools", "prompt_editor", "prompt_editor.py",
+        )
+        if not os.path.isfile(editor_path):
+            app.console_event("Редактор промпта не найден: " + editor_path, "ERROR")
+            return
+        try:
+            subprocess.Popen([sys.executable, editor_path], cwd=os.path.dirname(os.path.abspath(__file__)))
+            app.console_event("Открыт редактор системного промпта V.", "SYS")
+        except Exception as error:
+            app.console_event(f"Не удалось открыть редактор промпта: {type(error).__name__}: {error}", "ERROR")
+
     _button(
-        personality_card, "СОХРАНИТЬ ЛИЧНОСТЬ",
-        lambda: gui.update({"system_prompt": app.prompt_box.get("0.0", "end").strip()}),
-        width=190, accent=True,
-    ).pack(anchor="e", padx=12, pady=(0, 11))
+        personality_card, "ОТКРЫТЬ РЕДАКТОР ПРОМПТА",
+        launch_prompt_editor, width=260, accent=True,
+    ).pack(anchor="w", padx=12, pady=(0, 11))
 
     generation_card = _panel(behaviour, "GENERATION PARAMETERS")
     generation_card.pack(fill="x", padx=10, pady=7)

@@ -11,3 +11,9 @@ semantic_memory_search.json
 semantic_memory_search.json.tmp
 reasoning_mode.json
 reasoning_mode.json.tmp
+
+# Local model endpoints, credentials and customized prompt layer order
+model_settings.json
+model_settings.json.tmp
+prompt_config.json
+prompt_config.json.tmp
