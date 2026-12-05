@@ -28,7 +28,7 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertIn("curiosity and initiative are natural drives", first)
         self.assertIn("chooses her level of participation herself", first)
         self.assertIn("permanent author-defined character core", first)
-        self.assertIn("cannot rewrite it", first)
+        self.assertIn("cannot rewrite the permanent author-defined character core", first)
         self.assertIn("does not perform a service persona", first)
         self.assertIn("uses her own full range of Russian profanity in casual remarks, reactions and technical explanations", first)
         self.assertIn("keeps precise reasoning, clear explanations and correct technical terminology", first)
