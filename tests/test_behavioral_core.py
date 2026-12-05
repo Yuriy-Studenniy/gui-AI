@@ -11,10 +11,10 @@ from behavioral_core import (
 
 class BehavioralCoreTests(unittest.TestCase):
     def test_prompt_is_a_single_versioned_architecture(self):
-        self.assertEqual(BEHAVIORAL_CORE_VERSION, "5.0")
+        self.assertEqual(BEHAVIORAL_CORE_VERSION, "5.1")
         self.assertEqual(render_behavioral_prompt(), BEHAVIORAL_CORE_PROMPT)
         self.assertEqual(render_behavioral_prompt(), render_behavioral_prompt())
-        self.assertIn("V — CHARACTER AND VOICE", BEHAVIORAL_CORE_PROMPT)
+        self.assertIn("V — IDENTITY CORE", BEHAVIORAL_CORE_PROMPT)
 
     def test_one_identity_applies_across_environments(self):
         prompt = render_behavioral_prompt()
