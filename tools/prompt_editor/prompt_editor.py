@@ -9,7 +9,7 @@ from tkinter import messagebox, simpledialog, ttk
 
 ROOT=Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
-from prompt_manager import load_prompt_config, save_prompt_config
+from prompt_manager import PINNED_SECTION_IDS, load_prompt_config, save_prompt_config
 
 KIND_LABELS={"text":"Текст","dynamic":"Динамический","custom":"Свой блок"}
 SCOPE_LABELS={"all":"Все режимы","chat":"Чат","minecraft":"Minecraft"}
@@ -26,7 +26,7 @@ class PromptEditor:
         head=ttk.Frame(outer); head.pack(fill="x",pady=(0,8))
         ttk.Label(head,text="Промпт V",font=("Segoe UI",14,"bold")).pack(side="left")
         ttk.Label(head,text="ПОРЯДОК СЛОЁВ → SYSTEM MESSAGE").pack(side="right")
-        ttk.Label(outer,text="Порядок блоков слева задаёт порядок их включения в системное сообщение. Динамические блоки заполняются приложением; текстовые и пользовательские можно редактировать.",wraplength=1250).pack(anchor="w",pady=(0,10))
+        ttk.Label(outer,text="Порядок блоков слева задаёт порядок их включения. Первые два фундаментальных слоя Identity Core и Runtime Truth закреплены сверху и всегда включены; остальные блоки можно переставлять. Динамические блоки заполняются приложением.",wraplength=1250).pack(anchor="w",pady=(0,10))
         panes=ttk.Panedwindow(outer,orient="horizontal"); panes.pack(fill="both",expand=True)
         left=ttk.Frame(panes,padding=(0,0,8,0)); right=ttk.Frame(panes,padding=(8,0,0,0)); panes.add(left,weight=3); panes.add(right,weight=5)
         self.tree=ttk.Treeview(left,columns=("kind","scope","enabled"),show="tree headings",selectmode="browse")
@@ -92,7 +92,10 @@ class PromptEditor:
         else:self.text.insert("1.0",s.get("content",""))
         self.text.edit_modified(False); self._loading=False
         self.meta.set(f"ID: {section_id} | Тип: {KIND_LABELS[s['kind']]} | {'включён' if s['enabled'] else 'отключён'}")
-        self.status.set("Динамический слой формируется приложением." if s["kind"]=="dynamic" else "Изменения сохраняются кнопкой «Сохранить».")
+        if section_id in PINNED_SECTION_IDS:
+            self.status.set("Фундаментальный слой: закреплён сверху, всегда включён; содержимое можно редактировать.")
+        else:
+            self.status.set("Динамический слой формируется приложением." if s["kind"]=="dynamic" else "Изменения сохраняются кнопкой «Сохранить».")
     def _on_select(self,_event=None):
         items=self.tree.selection()
         if not items:return
@@ -112,10 +115,16 @@ class PromptEditor:
         self._store_current(); items=self._sections()
         i=next((n for n,s in enumerate(items) if s["id"]==picked[0]),-1); j=i+delta
         if i<0 or j<0 or j>=len(items):return
+        if picked[0] in PINNED_SECTION_IDS or j < len(PINNED_SECTION_IDS):
+            messagebox.showinfo("Фундаментальные слои","Identity Core и Runtime Truth всегда остаются первыми. Их положение закреплено.",parent=self.root)
+            return
         items[i],items[j]=items[j],items[i]; self._dirty=True; self._refresh_tree(); self._select(picked[0])
     def _toggle(self,_event=None):
         picked=self.tree.selection()
         if not picked:return
+        if picked[0] in PINNED_SECTION_IDS:
+            messagebox.showinfo("Фундаментальные слои","Identity Core и Runtime Truth нельзя отключить: они являются постоянной основой V.",parent=self.root)
+            return
         self._store_current(); s=next(x for x in self._sections() if x["id"]==picked[0]); s["enabled"]=not s["enabled"]
         self._dirty=True; self._refresh_tree(); self._select(picked[0])
     def _add(self):
