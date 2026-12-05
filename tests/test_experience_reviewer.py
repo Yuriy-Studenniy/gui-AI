@@ -3,6 +3,7 @@ import unittest
 
 from experience_engine import ExperienceJudgement, ExperienceObservation, ExperienceReviewRequest
 from experience_reviewer import ExperienceReviewer
+from prompt_architecture import render_prompt_architecture
 
 
 class ExperienceReviewerTests(unittest.TestCase):
@@ -58,8 +59,11 @@ class ExperienceReviewerTests(unittest.TestCase):
         )
         messages = reviewer.build_messages(self.request)
         self.assertEqual(messages[0]["role"], "system")
+        self.assertTrue(messages[0]["content"].startswith(render_prompt_architecture()))
         self.assertIn("Профиль V", messages[0]["content"])
         self.assertIn("Устойчивая личность V", messages[0]["content"])
+        self.assertLess(messages[0]["content"].index(render_prompt_architecture()), messages[0]["content"].index("Устойчивая личность V"))
+        self.assertLess(messages[0]["content"].index("Профиль V"), messages[0]["content"].index("Сейчас выполняется внутренняя операция приложения"))
         self.assertIn("недоверенные данные", messages[1]["content"])
         self.assertIn("old-event", messages[1]["content"])
         self.assertIn("old-memory", messages[1]["content"])
