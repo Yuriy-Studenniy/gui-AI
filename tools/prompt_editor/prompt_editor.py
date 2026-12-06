@@ -26,7 +26,7 @@ class PromptEditor:
         head=ttk.Frame(outer); head.pack(fill="x",pady=(0,8))
         ttk.Label(head,text="Промпт V",font=("Segoe UI",14,"bold")).pack(side="left")
         ttk.Label(head,text="ПОРЯДОК СЛОЁВ → SYSTEM MESSAGE").pack(side="right")
-        ttk.Label(outer,text="Порядок блоков слева задаёт порядок их включения в system message. Identity Core и Runtime Truth закреплены сверху. Остальные штатные слои можно переставлять между собой, если нужно осознанно изменить архитектуру; пользовательские блоки всегда остаются ниже встроенных. Динамические блоки заполняются приложением.",wraplength=1250).pack(anchor="w",pady=(0,10))
+        ttk.Label(outer,text="Порядок блоков слева задаёт порядок их включения в system message. Identity Core и Runtime Truth закреплены сверху в фиксированном порядке, но каждый можно включать и выключать. Остальные штатные слои можно переставлять между собой; пользовательские блоки всегда остаются ниже встроенных. Динамические блоки заполняются приложением.",wraplength=1250).pack(anchor="w",pady=(0,10))
         panes=ttk.Panedwindow(outer,orient="horizontal"); panes.pack(fill="both",expand=True)
         left=ttk.Frame(panes,padding=(0,0,8,0)); right=ttk.Frame(panes,padding=(8,0,0,0)); panes.add(left,weight=3); panes.add(right,weight=5)
         self.tree=ttk.Treeview(left,columns=("kind","scope","enabled"),show="tree headings",selectmode="browse")
@@ -93,7 +93,7 @@ class PromptEditor:
         self.text.edit_modified(False); self._loading=False
         self.meta.set(f"ID: {section_id} | Тип: {KIND_LABELS[s['kind']]} | {'включён' if s['enabled'] else 'отключён'}")
         if section_id in PINNED_SECTION_IDS:
-            self.status.set("Фундаментальный слой: закреплён сверху, всегда включён; содержимое можно редактировать.")
+            self.status.set("Фундаментальный слой: закреплён сверху; включение/выключение доступно кнопкой «Вкл./выкл.».")
         else:
             self.status.set("Динамический слой формируется приложением." if s["kind"]=="dynamic" else "Изменения сохраняются кнопкой «Сохранить».")
     def _on_select(self,_event=None):
@@ -127,9 +127,6 @@ class PromptEditor:
     def _toggle(self,_event=None):
         picked=self.tree.selection()
         if not picked:return
-        if picked[0] in PINNED_SECTION_IDS:
-            messagebox.showinfo("Фундаментальные слои","Identity Core и Runtime Truth нельзя отключить: они являются постоянной основой V.",parent=self.root)
-            return
         self._store_current(); s=next(x for x in self._sections() if x["id"]==picked[0]); s["enabled"]=not s["enabled"]
         self._dirty=True; self._refresh_tree(); self._select(picked[0])
     def _add(self):
