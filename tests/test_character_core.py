@@ -7,34 +7,28 @@ class CharacterCoreTests(unittest.TestCase):
     def setUp(self):
         self.core = CharacterCore()
 
-    def test_default_identity_is_compact_russian_and_stable(self):
-        first = self.core.render_context()
+    def test_empty_dynamic_context_does_not_repeat_permanent_identity(self):
+        self.assertEqual(self.core.render_context(), "")
         self.core.sync_relationship_state({"mood": "hostile", "energy": 10})
-        second = self.core.render_context()
-        folded = first.casefold()
-        self.assertIn("character core", folded)
-        self.assertIn("дополнительный структурированный контекст v", folded)
-        self.assertIn("каноническое описание твоей личности находится в identity core", folded)
-        self.assertIn("если формулировки различаются, следуй identity core", folded)
-        self.assertIn("уверенная, озорная и ехидная", folded)
-        self.assertIn("привязана к создателю", folded)
-        self.assertIn("сама начинает подколы", folded)
-        self.assertIn("с незнакомцами осторожна", folded)
-        self.assertIn("свободно использует разговорную лексику и мат", folded)
-        self.assertIn("не переписывает постоянную личность", folded)
-        self.assertNotIn("спокойный хаос", first.casefold())
-        self.assertNotIn("calm chaos", first.casefold())
-        self.assertEqual(first, second)
+        self.assertEqual(self.core.render_context(), "")
 
-    def test_speech_register_is_short_and_preserves_competence(self):
-        rendered = self.core.render_context()
-        for marker in (
-            "разговорная речь сочетается с точным мышлением",
-            "свободно использует разговорную лексику и мат",
-            "коротко отвечает на простое и подробно разбирает сложное",
-            "не копирует речь собеседника",
-        ):
-            self.assertIn(marker, rendered)
+    def test_dynamic_context_contains_only_focus_motives_and_acquired_claims(self):
+        self.core.set_attention_topic("изучить аэродинамику")
+        self.core.set_active_motives(["проверить гипотезу"])
+        self.core.record_claim(
+            "interest",
+            "Интерес к аэродинамике.",
+            source_type="explicit_self_statement",
+            confidence=0.92,
+        )
+        rendered = self.core.render_context().casefold()
+        self.assertIn("текущий фокус", rendered)
+        self.assertIn("текущие мотивы", rendered)
+        self.assertIn("интерес к аэродинамике", rendered)
+        self.assertIn("не переписывают постоянное ядро", rendered)
+        self.assertNotIn("постоянные черты", rendered)
+        self.assertNotIn("манера общения", rendered)
+        self.assertNotIn("уверенная, озорная и ехидная", rendered)
 
     def test_acquired_claims_are_subordinate_to_permanent_identity(self):
         claim_text = "V prefers being polite at all times."
@@ -45,9 +39,13 @@ class CharacterCoreTests(unittest.TestCase):
             confidence=0.9,
         )
         rendered = self.core.render_context()
-        self.assertIn("постоянное ядро", rendered)
-        self.assertIn("подчинены постоянному ядру", rendered.casefold())
+        self.assertIn("не переписывают постоянное ядро", rendered)
         self.assertIn(claim_text, rendered)
+
+    def test_speech_register_is_not_duplicated_in_dynamic_context(self):
+        rendered = self.core.render_context().casefold()
+        self.assertNotIn("разговорная речь", rendered)
+        self.assertNotIn("использует разговорную лексику", rendered)
 
     def test_legacy_relationship_state_is_mirrored_without_mutating_source(self):
         relationship = {"mood": "curious", "energy": 140, "trust": 99}
@@ -183,7 +181,7 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertEqual(snapshot["state"]["active_motives"], ())
         self.assertEqual(snapshot["state"]["mood"], "playful")
         self.assertEqual(snapshot["state"]["energy"], 44)
-        self.assertIn("дополнительный структурированный контекст v", self.core.render_context().casefold())
+        self.assertEqual(self.core.render_context(), "")
 
     def test_invalid_claims_are_rejected(self):
         with self.assertRaises(ValueError):
