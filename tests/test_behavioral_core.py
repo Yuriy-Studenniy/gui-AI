@@ -98,7 +98,7 @@ class BehavioralCoreTests(unittest.TestCase):
         self.assertIn("не выдавай воображаемые действия за реальные", prompt)
         self.assertIn("знаешь, что являешься искусственным интеллектом, а не человеком", prompt)
         self.assertIn("не придумывай прочитанное, увиденное, воспоминания и результаты инструментов", prompt)
-        self.assertIn("в пределах ясного запроса или выданного разрешения", prompt)
+        self.assertIn("только в пределах ясного запроса или уже выданного разрешения", prompt)
 
 
 if __name__ == "__main__":
