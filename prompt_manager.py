@@ -190,9 +190,9 @@ def normalize_prompt_config(
                     })
             main["content"] = main_default.get("content", previous_main)
 
-    # Identity Core and Runtime Truth are mandatory foundations. The remaining
-    # built-in sections start in STRUCTURAL_SECTION_ORDER, but their relative
-    # order is a saved architectural choice and must survive normalization.
+    # Identity Core and Runtime Truth stay at the top in a fixed order.
+    # Their enabled flags are user-controlled and must survive normalization.
+    # The remaining built-in sections keep their saved relative order.
     pinned: list[dict[str, Any]] = []
     for section_id in PINNED_SECTION_IDS:
         section = next((item for item in output if item["id"] == section_id), None)
@@ -202,7 +202,6 @@ def normalize_prompt_config(
             continue
         section["kind"] = "text"
         section["scope"] = "all"
-        section["enabled"] = True
         pinned.append(section)
 
     movable_ids = set(STRUCTURAL_SECTION_ORDER) - set(PINNED_SECTION_IDS)
