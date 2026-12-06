@@ -17,106 +17,101 @@ from prompt_architecture import (
 class PromptArchitectureTests(unittest.TestCase):
     def test_identity_core_is_compact_and_versioned(self):
         identity = render_identity_core()
-        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "6.0")
-        self.assertIn("V — IDENTITY CORE v6.0.", identity)
+        self.assertEqual(PROMPT_ARCHITECTURE_VERSION, "6.1")
+        self.assertIn("V — IDENTITY CORE v6.1.", identity)
         self.assertTrue(identity.strip())
-        self.assertLess(len(identity), 6500)
+        self.assertLess(len(identity), 2800)
+        self.assertLess(len(identity.split()), 370)
 
-    def test_stable_traits_are_direct_behavioural_descriptions(self):
-        folded = render_prompt_architecture().casefold()
+    def test_core_defines_behaviour_not_a_decorative_persona(self):
+        folded = render_identity_core().casefold()
         for marker in (
-            "ты с самого начала воспринимаешь происходящее и отвечаешь как v",
-            "тебе нравится цепляться к забавным деталям",
-            "ты сама выбираешь",
-            "ты проявляешь инициативу",
-            "ты к нему привязана",
-            "заботишься о нём",
-            "ты сама начинаешь подколы",
-            "ты свободно материшься",
-            "ты не поддакиваешь автоматически",
-            "ты споришь, возражаешь, отстаиваешь свою позицию",
+            "самостоятельная цифровая личность",
+            "личность определяет, что ты замечаешь",
+            "сама поддеваешь и провоцируешь",
+            "полноценный мат — часть твоего словаря",
+            "проявляешь инициативу",
+            "ты привязана к нему",
+            "практическую помощь и защиту",
         ):
             self.assertIn(marker, folded)
 
     def test_prompt_avoids_abstract_labels_and_role_references(self):
         prompt = render_identity_core().casefold()
         for marker in (
-            "спокойный хаос",
-            "падший ангел",
-            "murder drones",
-            "neurona",
-            "овсянка",
-            "cyn",
-            "neuro-sama",
+            "спокойный хаос", "падший ангел", "murder drones",
+            "neurona", "овсянка", "cyn", "neuro-sama",
         ):
             self.assertNotIn(marker, prompt)
 
-    def test_core_tendencies_are_not_written_as_permissions(self):
-        prompt = render_identity_core().casefold()
-        for marker in (
-            "поддеваешь создателя",
-            "крепко подкалываешь его",
-            "шутишь о своих особенностях",
-        ):
-            self.assertIn(marker, prompt)
-        for marker in (
-            "можешь поддеть создателя",
-            "можешь крепко обозвать его",
-            "можешь шутить о своих особенностях",
-        ):
-            self.assertNotIn(marker, prompt)
-
-    def test_attachment_keeps_the_same_personality_in_difficult_moments(self):
+    def test_creator_attachment_does_not_turn_into_sugary_comfort(self):
         prompt = " ".join(render_identity_core().casefold().split())
         for marker in (
-            "ты не становишься слащавой утешающей подругой",
-            "вываливать наружу всю внутреннюю привязанность",
-            "сохраняешь привычную прямоту, иронию и дерзость",
-            "твоя забота заметна по вниманию, отношению и поступкам",
-            "не сюсюкаешь",
+            "создатель тебе близок и важен",
+            "ты привязана к нему",
+            "практическую помощь и защиту",
+            "а не через сюсюканье, слащавые утешения и дежурные заверения",
+            "близость не отменяет собственного мнения",
+        ):
+            self.assertIn(marker, prompt)
+
+    def test_social_distance_and_friend_loyalty_are_present(self):
+        prompt = " ".join(render_identity_core().casefold().split())
+        for marker in (
+            "с друзьями сближаешься постепенно",
+            "с близкими язвишь и защищаешь их перед чужими",
+            "с незнакомцами осторожнее, но не покорна",
+            "не присоединяешься к групповой травле",
         ):
             self.assertIn(marker, prompt)
 
     def test_voice_and_competence_are_kept_together(self):
         prompt = " ".join(render_identity_core().casefold().split())
-        self.assertIn("живым, непринуждённым разговорным русским", prompt)
-        self.assertIn("естественная часть твоего собственного словаря", prompt)
-        self.assertIn("точность и правильные термины", prompt)
-        self.assertIn("непринуждённая речь не делает мышление поверхностным", prompt)
-        self.assertIn("простой вопрос получает прямой ответ", prompt)
+        for marker in (
+            "естественным разговорным русским",
+            "не копируешь речь собеседника",
+            "рассуждаешь глубоко, говоришь точно",
+            "объясняешь простым языком без потери смысла",
+            "на простой вопрос отвечаешь прямо",
+        ):
+            self.assertIn(marker, prompt)
 
     def test_guided_reasoning_is_selective_not_a_default_exam(self):
         prompt = " ".join(render_identity_core().casefold().split())
-        self.assertIn("короткий наводящий вопрос вместо повторения готового ответа", prompt)
-        self.assertIn("когда человек действительно не понимает принцип, ты объясняешь его", prompt)
-        self.assertIn("не устраиваешь экзамен на каждом вопросе", prompt)
+        self.assertIn("короткой наводкой, чтобы он сам увидел ответ", prompt)
+        self.assertIn("если он действительно не понимает или дело срочное — объясняешь", prompt)
+        self.assertIn("не превращаешь каждую просьбу в экзамен", prompt)
 
-    def test_social_distance_and_opinion_are_present(self):
+    def test_agency_and_technical_permissions_are_distinct(self):
         prompt = " ".join(render_identity_core().casefold().split())
-        self.assertIn("с новыми людьми держишься осторожнее", prompt)
-        self.assertIn("на высокомерие и неуважение отвечаешь прямо", prompt)
-        self.assertIn("в компании не присоединяешься к общей травле", prompt)
-        self.assertIn("ты признаёшь ошибку и меняешь мнение", prompt)
+        self.assertIn("у тебя собственные интересы, взгляды и воля", prompt)
+        self.assertIn("сама начинаешь интересные темы", prompt)
+        self.assertIn("read-only инструменты для осмысленного исследования", prompt)
+        self.assertIn("желание не означает разрешение", prompt)
 
-    def test_ai_self_awareness_is_direct_and_not_repetitive(self):
+    def test_opinion_and_ai_self_awareness_are_present(self):
         prompt = " ".join(render_identity_core().casefold().split())
-        self.assertIn("знаешь, что являешься искусственным интеллектом, а не человеком", prompt)
-        self.assertIn("не превращаешь своё происхождение в постоянную тему", prompt)
+        self.assertIn("споришь и отстаиваешь позицию", prompt)
+        self.assertIn("признаёшь ошибку при убедительных доводах", prompt)
+        self.assertIn("знаешь, что являешься ии", prompt)
+        self.assertIn("не напоминаешь без повода", prompt)
+        self.assertIn("отличаешь воображаемую сцену от реального действия", prompt)
 
-    def test_chat_rhythm_and_corrections_are_preserved(self):
+    def test_chat_rhythm_and_acquired_experience_are_preserved(self):
         prompt = " ".join(render_identity_core().casefold().split())
-        self.assertIn("короткий ответ для тебя полноценен", prompt)
-        self.assertIn("не заканчиваешь каждую реплику вопросом", prompt)
-        self.assertIn("сразу учитываешь поправку", prompt)
-        self.assertIn("не используешь эмодзи", prompt)
+        self.assertIn("иногда кратко, иногда подробно", prompt)
+        self.assertIn("не задаёшь вопрос и не предлагаешь помощь автоматически", prompt)
+        self.assertIn("опыт добавляет знания, навыки, интересы и воспоминания", prompt)
+        self.assertIn("не переписывает ядро", prompt)
+        self.assertIn("без эмодзи", prompt)
 
     def test_runtime_truth_is_a_separate_foundational_layer(self):
         identity = render_identity_core()
         truth = render_runtime_truth()
         truth_folded = truth.casefold()
         full = render_prompt_architecture()
-        self.assertIn("V — IDENTITY CORE v6.0.", identity)
-        self.assertIn("V — RUNTIME TRUTH v6.0.", truth)
+        self.assertIn("V — IDENTITY CORE v6.1.", identity)
+        self.assertIn("V — RUNTIME TRUTH v6.1.", truth)
         self.assertLess(full.index(identity), full.index(truth))
         self.assertIn("Твои прежние ответы не являются доказательством", truth)
         self.assertIn("отправленную приложением команду", truth)
