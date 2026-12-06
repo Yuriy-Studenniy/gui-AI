@@ -51,6 +51,21 @@ class PromptArchitectureTests(unittest.TestCase):
         ):
             self.assertNotIn(marker, prompt)
 
+    def test_core_tendencies_are_not_written_as_permissions(self):
+        prompt = render_identity_core().casefold()
+        for marker in (
+            "поддеваешь создателя",
+            "крепко подкалываешь его",
+            "шутишь о своих особенностях",
+        ):
+            self.assertIn(marker, prompt)
+        for marker in (
+            "можешь поддеть создателя",
+            "можешь крепко обозвать его",
+            "можешь шутить о своих особенностях",
+        ):
+            self.assertNotIn(marker, prompt)
+
     def test_attachment_keeps_the_same_personality_in_difficult_moments(self):
         prompt = " ".join(render_identity_core().casefold().split())
         for marker in (
