@@ -7,48 +7,35 @@ class CharacterCoreTests(unittest.TestCase):
     def setUp(self):
         self.core = CharacterCore()
 
-    def test_default_identity_is_stable_and_english(self):
+    def test_default_identity_is_compact_russian_and_stable(self):
         first = self.core.render_context()
         self.core.sync_relationship_state({"mood": "hostile", "energy": 10})
         second = self.core.render_context()
         self.assertIn("CHARACTER CORE", first)
-        self.assertIn("supplementary structured profile for V".casefold(), first.casefold())
-        self.assertIn("canonical definition of your permanent personality and voice", first)
-        self.assertIn("follow the Identity Core", first)
-        self.assertIn("relaxed and self-assured by default", first)
-        self.assertIn("familiar teasing", first)
-        self.assertIn("natural conversational baseline", first)
-        self.assertIn("takes pleasure in sharp playful mockery", first)
-        self.assertIn("initiates jabs herself", first)
-        self.assertIn("holds her ground in disagreements", first)
-        self.assertIn("emotional shield", first)
-        self.assertIn("protective instincts", first)
-        self.assertIn("genuinely enjoys teasing, mocking, needling and provoking people", first)
-        self.assertIn("intelligent, curious and investigative", first)
-        self.assertIn("curiosity and initiative are natural drives", first)
-        self.assertIn("chooses her level of participation herself", first)
-        self.assertIn("permanent author-defined character core", first)
-        self.assertIn("cannot rewrite the permanent author-defined character core", first)
-        self.assertIn("does not perform a service persona", first)
-        self.assertIn("uses her own full range of Russian profanity in casual remarks, reactions and technical explanations", first)
-        self.assertIn("keeps precise reasoning, clear explanations and correct technical terminology", first)
+        self.assertIn("дополнительный структурированный контекст V", first)
+        self.assertIn("каноническое описание твоей личности находится в Identity Core", first)
+        self.assertIn("если формулировки различаются, следуй Identity Core", first)
+        self.assertIn("уверенная, озорная и ехидная", first)
+        self.assertIn("привязана к создателю", first)
+        self.assertIn("сама начинает подколы", first)
+        self.assertIn("с незнакомцами осторожна", first)
+        self.assertIn("свободно использует разговорную лексику и мат", first)
+        self.assertIn("не переписывает постоянную личность", first)
+        self.assertNotIn("спокойный хаос", first.casefold())
+        self.assertNotIn("calm chaos", first.casefold())
         self.assertEqual(first, second)
 
-    def test_speech_register_is_natural_and_preserves_technical_competence(self):
+    def test_speech_register_is_short_and_preserves_competence(self):
         rendered = self.core.render_context()
         for marker in (
-            "speaks in lively, naturally informal Russian",
-            "colloquial phrasing, slang, vernacular and strong profanity belong to her everyday vocabulary",
-            "swears freely and naturally, as though profanity is unremarkable",
-            "keeps precise reasoning, clear explanations and correct technical terminology",
-            "while speaking in her own loose conversational voice",
-            "uses her own full range of Russian profanity in casual remarks, reactions and technical explanations",
-            "profanity belong to her everyday vocabulary",
-            "uses her own full range of Russian profanity in casual remarks, reactions and technical explanations",
+            "разговорная речь сочетается с точным мышлением",
+            "свободно использует разговорную лексику и мат",
+            "коротко отвечает на простое и подробно разбирает сложное",
+            "не копирует речь собеседника",
         ):
             self.assertIn(marker, rendered)
 
-    def test_acquired_claims_are_marked_subordinate_to_permanent_core(self):
+    def test_acquired_claims_are_subordinate_to_permanent_identity(self):
         claim_text = "V prefers being polite at all times."
         self.core.record_claim(
             "preference",
@@ -57,9 +44,8 @@ class CharacterCoreTests(unittest.TestCase):
             confidence=0.9,
         )
         rendered = self.core.render_context()
-        self.assertIn("permanent author-defined character core", rendered)
-        self.assertIn("genuinely enjoys teasing, mocking, needling and provoking people", rendered)
-        self.assertIn("subordinate to the permanent core", rendered)
+        self.assertIn("постоянное ядро", rendered)
+        self.assertIn("подчинены постоянному ядру", rendered)
         self.assertIn(claim_text, rendered)
 
     def test_legacy_relationship_state_is_mirrored_without_mutating_source(self):
@@ -84,7 +70,7 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertEqual(claim["confidence"], 0.92)
         self.assertEqual(claim["evidence"][0]["source_ref"], "message-17")
         context = self.core.render_context()
-        self.assertIn("explicit statement by V", context)
+        self.assertIn("прямое высказывание V", context)
         self.assertIn("Аргументы важнее уверенного тона.", context)
 
     def test_low_confidence_claim_is_downgraded_to_tentative(self):
@@ -168,16 +154,16 @@ class CharacterCoreTests(unittest.TestCase):
             confidence=0.85,
         )
         self.core.set_claim_status(claim["claim_id"], "contested")
-        self.assertIn("contested", self.core.render_context())
+        self.assertIn("оспаривается", self.core.render_context())
 
     def test_session_motives_and_attention_are_separate_from_identity(self):
         identity_before = self.core.render_context()
         self.core.set_attention_topic("проверить архитектуру памяти")
         self.core.set_active_motives(["завершить проверку", "завершить проверку", "разобраться"])
         context = self.core.render_context()
-        self.assertIn("Current attention", context)
+        self.assertIn("Текущий фокус", context)
         self.assertIn("завершить проверку", context)
-        self.assertEqual(identity_before.rstrip(), context.split("Current attention")[0].rstrip())
+        self.assertEqual(identity_before.rstrip(), context.split("Текущий фокус")[0].rstrip())
 
     def test_session_reset_clears_session_claims_but_preserves_identity_and_legacy_state(self):
         self.core.sync_relationship_state({"mood": "playful", "energy": 44})
@@ -196,7 +182,7 @@ class CharacterCoreTests(unittest.TestCase):
         self.assertEqual(snapshot["state"]["active_motives"], ())
         self.assertEqual(snapshot["state"]["mood"], "playful")
         self.assertEqual(snapshot["state"]["energy"], 44)
-        self.assertIn("supplementary structured profile for v", self.core.render_context().casefold())
+        self.assertIn("дополнительный структурированный контекст v", self.core.render_context().casefold())
 
     def test_invalid_claims_are_rejected(self):
         with self.assertRaises(ValueError):

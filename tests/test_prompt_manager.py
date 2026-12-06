@@ -142,6 +142,23 @@ class PromptManagerTests(unittest.TestCase):
         self.assertFalse(backup["enabled"])
         self.assertEqual(backup["content"], legacy_text)
 
+    def test_legacy_v51_identity_is_migrated_and_preserved_as_disabled_backup(self):
+        legacy_text = "V — IDENTITY CORE v5.1.\\n\\nOld saved v5.1 identity text with local edits."
+        legacy = {
+            "version": 1,
+            "sections": [
+                {"id": "character_identity", "name": "Old identity", "kind": "text", "scope": "all", "enabled": True, "content": legacy_text},
+                {"id": "runtime_truth", "name": "Truth", "kind": "text", "scope": "all", "enabled": True, "content": "TRUTH"},
+            ],
+        }
+        defaults = default_prompt_config("BASE", "MC", "V — IDENTITY CORE v6.0.\\n\\nNEW IDENTITY", "NEW TRUTH")
+        migrated = normalize_prompt_config(legacy, fallback=defaults)
+        identity = next(x for x in migrated["sections"] if x["id"] == "character_identity")
+        backup = next(x for x in migrated["sections"] if x["id"] == "legacy_identity_backup")
+        self.assertEqual(identity["content"], "V — IDENTITY CORE v6.0.\\n\\nNEW IDENTITY")
+        self.assertFalse(backup["enabled"])
+        self.assertEqual(backup["content"], legacy_text)
+
     def test_legacy_main_prompt_is_replaced_and_preserved_as_backup(self):
         old_main = "Ты — V. Твоя личность, характер и голос определяются общим профилем V и Character Core; пользовательские дополнения."
         legacy = {
