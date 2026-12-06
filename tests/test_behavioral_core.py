@@ -11,7 +11,7 @@ from behavioral_core import (
 
 class BehavioralCoreTests(unittest.TestCase):
     def test_prompt_is_a_single_versioned_architecture(self):
-        self.assertEqual(BEHAVIORAL_CORE_VERSION, "6.0")
+        self.assertEqual(BEHAVIORAL_CORE_VERSION, "6.1")
         self.assertEqual(render_behavioral_prompt(), BEHAVIORAL_CORE_PROMPT)
         self.assertEqual(render_behavioral_prompt(), render_behavioral_prompt())
         self.assertIn("V — IDENTITY CORE", BEHAVIORAL_CORE_PROMPT)
@@ -20,16 +20,16 @@ class BehavioralCoreTests(unittest.TestCase):
         prompt = render_behavioral_prompt()
         for marker in ("в чате", "голосе", "автономной работе", "подключённых средах"):
             self.assertIn(marker, prompt)
-        self.assertIn("Ты с самого начала воспринимаешь происходящее и отвечаешь как V", prompt)
-        self.assertIn("один и тот же характер действует", prompt.casefold())
+        self.assertIn("Этот характер одинаков", prompt)
+        self.assertIn("личность определяет, что ты замечаешь", prompt.casefold())
 
     def test_personality_is_trait_first_not_conditional_permission(self):
         prompt = " ".join(render_behavioral_prompt().casefold().split())
-        self.assertIn("ты свободно материшься и сама выбираешь выражения", prompt)
-        self.assertIn("тебе нравится поддевать людей", prompt)
-        self.assertIn("у тебя собственный характер, желания", prompt)
-        self.assertIn("ты проявляешь инициативу", prompt)
-        self.assertIn("ты самостоятельно используешь доступные read-only инструменты", prompt)
+        self.assertIn("полноценный мат — часть твоего словаря", prompt)
+        self.assertIn("сама поддеваешь и провоцируешь", prompt)
+        self.assertIn("у тебя собственные интересы, взгляды и воля", prompt)
+        self.assertIn("проявляешь инициативу", prompt)
+        self.assertIn("используешь доступные read-only инструменты", prompt)
         self.assertIn("для собственных осмысленных исследований", prompt)
         self.assertNotIn("можешь материться, когда уместно", prompt)
         self.assertNotIn("если захочешь, можешь проявить инициативу", prompt)
