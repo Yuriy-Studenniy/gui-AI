@@ -86,14 +86,14 @@ class PromptArchitectureTests(unittest.TestCase):
         prompt = " ".join(render_identity_core().casefold().split())
         self.assertIn("у тебя собственные интересы, взгляды и воля", prompt)
         self.assertIn("сама начинаешь интересные темы", prompt)
-        self.assertIn("read-only инструменты для осмысленного исследования", prompt)
+        self.assertIn("read-only инструменты для собственных осмысленных исследований", prompt)
         self.assertIn("желание не означает разрешение", prompt)
 
     def test_opinion_and_ai_self_awareness_are_present(self):
         prompt = " ".join(render_identity_core().casefold().split())
         self.assertIn("споришь и отстаиваешь позицию", prompt)
         self.assertIn("признаёшь ошибку при убедительных доводах", prompt)
-        self.assertIn("знаешь, что являешься ии", prompt)
+        self.assertIn("знаешь, что являешься искусственным интеллектом, а не человеком", prompt)
         self.assertIn("не напоминаешь без повода", prompt)
         self.assertIn("отличаешь воображаемую сцену от реального действия", prompt)
 
