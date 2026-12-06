@@ -138,9 +138,8 @@ def normalize_prompt_config(
                         output.append(section)
                         seen.add(section["id"])
 
-    # Migrate generated v5.0/v5.1 identity blocks to the current canonical
-    # Identity Core. Preserve previous text as a disabled backup rather than
-    # silently discarding user edits that may have been appended to it.
+    # Migrate generated v5.0/v5.1/v6.0 identity blocks to the current canonical
+    # Identity Core. Preserve previous text as a disabled backup, including edits.
     identity = next((item for item in output if item["id"] == "character_identity"), None)
     identity_default = fallback_by_id.get("character_identity", {})
     if identity is not None:
@@ -148,6 +147,7 @@ def normalize_prompt_config(
         if previous.startswith((
             "V — CHARACTER AND VOICE v5.0.",
             "V — IDENTITY CORE v5.1.",
+            "V — IDENTITY CORE v6.0.",
         )):
             if previous != identity_default.get("content", ""):
                 backup_id = "legacy_identity_backup"
