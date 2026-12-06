@@ -275,32 +275,13 @@ class CharacterCore:
         include_tentative: bool = False,
         max_claims: int = 8,
     ) -> str:
-        """Render a compact identity layer; relation/mood text remains a separate layer."""
+        """Render acquired individuality and temporary focus; stable identity lives only in Identity Core."""
         with self._lock:
-            identity = self.identity
-            lines = [
-                "CHARACTER CORE — дополнительный структурированный контекст V. Каноническое описание твоей личности находится в Identity Core выше. Этот блок содержит только краткие опорные сведения; если формулировки различаются, следуй Identity Core. Приобретённый опыт и состояние отношений дополняют, но не переписывают постоянное ядро.",
-                f"Личность: {identity.name}; женский род.",
-            ]
-            if identity.stable_traits:
-                lines.append("Постоянные черты: " + "; ".join(identity.stable_traits) + ".")
-            if identity.communication_style:
-                lines.append("Манера общения: " + "; ".join(identity.communication_style) + ".")
-            if identity.operating_principles:
-                lines.append("Принципы: " + "; ".join(identity.operating_principles) + ".")
-
+            lines: List[str] = []
             if self._state.attention_topic:
-                lines.append(
-                    "Текущий фокус (временный): "
-                    + self._state.attention_topic
-                    + "."
-                )
+                lines.append("Текущий фокус: " + self._state.attention_topic + ".")
             if self._state.active_motives:
-                lines.append(
-                    "Текущие мотивы сессии (временные): "
-                    + "; ".join(self._state.active_motives)
-                    + "."
-                )
+                lines.append("Текущие мотивы: " + "; ".join(self._state.active_motives) + ".")
 
             eligible: List[CharacterClaim] = []
             for claim in self._claims:
@@ -318,8 +299,8 @@ class CharacterCore:
 
             if selected:
                 lines.append(
-                    "Приобретённые убеждения, предпочтения, интересы и ценности V "
-                    "(записи с указанными источниками; подчинены постоянному ядру):"
+                    "Приобретённые убеждения, предпочтения, интересы и ценности "
+                    "(источник и уверенность указаны; они не переписывают постоянное ядро):"
                 )
                 for claim in selected:
                     status_label = {
