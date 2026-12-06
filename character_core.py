@@ -318,8 +318,8 @@ class CharacterCore:
 
             if selected:
                 lines.append(
-                    "V's acquired beliefs, secondary preferences, interests and values "
-                    "(sourced claims, not objective facts; subordinate to the permanent core):"
+                    "Приобретённые убеждения, предпочтения, интересы и ценности V "
+                    "(записи с указанными источниками; подчинены постоянному ядру):"
                 )
                 for claim in selected:
                     status_label = {
@@ -336,7 +336,7 @@ class CharacterCore:
                     source_text = ", ".join(sources) or "источник не указан"
                     lines.append(
                         f"- [{_KIND_LABELS[claim.kind]}; {status_label}; "
-                        f"confidence {claim.confidence:.2f}; source: {source_text}] "
+                        f"уверенность {claim.confidence:.2f}; источник: {source_text}] "
                         f"{claim.statement}"
                     )
 
