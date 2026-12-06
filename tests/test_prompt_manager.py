@@ -151,11 +151,32 @@ class PromptManagerTests(unittest.TestCase):
                 {"id": "runtime_truth", "name": "Truth", "kind": "text", "scope": "all", "enabled": True, "content": "TRUTH"},
             ],
         }
-        defaults = default_prompt_config("BASE", "MC", "V — IDENTITY CORE v6.0.\\n\\nNEW IDENTITY", "NEW TRUTH")
+        defaults = default_prompt_config("BASE", "MC", "V — IDENTITY CORE v6.1.\\n\\nNEW IDENTITY", "NEW TRUTH")
         migrated = normalize_prompt_config(legacy, fallback=defaults)
         identity = next(x for x in migrated["sections"] if x["id"] == "character_identity")
         backup = next(x for x in migrated["sections"] if x["id"] == "legacy_identity_backup")
-        self.assertEqual(identity["content"], "V — IDENTITY CORE v6.0.\\n\\nNEW IDENTITY")
+        self.assertEqual(identity["content"], "V — IDENTITY CORE v6.1.\\n\\nNEW IDENTITY")
+        self.assertFalse(backup["enabled"])
+        self.assertEqual(backup["content"], legacy_text)
+
+    def test_legacy_v60_identity_is_migrated_to_v61_and_preserved(self):
+        legacy_text = "V — IDENTITY CORE v6.0.\\n\\nOld compact identity with local edits."
+        defaults = default_prompt_config(
+            "BASE", "MC", "V — IDENTITY CORE v6.1.\\n\\nNEW COMPACT IDENTITY", "NEW TRUTH"
+        )
+        legacy = {
+            "version": 2,
+            "sections": [
+                {"id": "character_identity", "name": "Identity", "kind": "text",
+                 "scope": "all", "enabled": True, "content": legacy_text},
+                {"id": "runtime_truth", "name": "Truth", "kind": "text",
+                 "scope": "all", "enabled": True, "content": "TRUTH"},
+            ],
+        }
+        migrated = normalize_prompt_config(legacy, fallback=defaults)
+        identity = next(x for x in migrated["sections"] if x["id"] == "character_identity")
+        backup = next(x for x in migrated["sections"] if x["id"] == "legacy_identity_backup")
+        self.assertEqual(identity["content"], "V — IDENTITY CORE v6.1.\\n\\nNEW COMPACT IDENTITY")
         self.assertFalse(backup["enabled"])
         self.assertEqual(backup["content"], legacy_text)
 
