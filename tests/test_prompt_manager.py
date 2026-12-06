@@ -98,13 +98,13 @@ class PromptManagerTests(unittest.TestCase):
         self.assertLess(text.index("TRUTH"), text.index("RELATIONSHIP"))
         self.assertLess(text.index("RELATIONSHIP"), text.index("CHARACTER"))
 
-    def test_foundations_are_pinned_first_and_cannot_be_disabled(self):
+    def test_foundations_stay_first_but_can_be_disabled_independently(self):
         config = default_prompt_config("BASE", "MC", "IDENTITY", "TRUTH")
         identity = next(x for x in config["sections"] if x["id"] == "character_identity")
         truth = next(x for x in config["sections"] if x["id"] == "runtime_truth")
         identity["enabled"] = False
-        identity["scope"] = "chat"
         truth["enabled"] = False
+        identity["scope"] = "chat"
         truth["scope"] = "minecraft"
         config["sections"].remove(identity)
         config["sections"].remove(truth)
@@ -114,14 +114,24 @@ class PromptManagerTests(unittest.TestCase):
             path = Path(d) / "prompt.json"
             saved = save_prompt_config(config, path)
             loaded = load_prompt_config(path)
-            text = compose_system_prompt("BASE", {}, config_path=path)
+            without_foundations = compose_system_prompt("BASE", {}, config_path=path)
 
-        self.assertEqual(tuple(x["id"] for x in saved["sections"][:2]), PINNED_SECTION_IDS)
-        self.assertEqual(tuple(x["id"] for x in loaded["sections"][:2]), PINNED_SECTION_IDS)
-        for section in loaded["sections"][:2]:
-            self.assertTrue(section["enabled"])
-            self.assertEqual(section["scope"], "all")
-        self.assertLess(text.index("IDENTITY"), text.index("TRUTH"))
+            self.assertEqual(tuple(x["id"] for x in saved["sections"][:2]), PINNED_SECTION_IDS)
+            self.assertEqual(tuple(x["id"] for x in loaded["sections"][:2]), PINNED_SECTION_IDS)
+            self.assertFalse(loaded["sections"][0]["enabled"])
+            self.assertFalse(loaded["sections"][1]["enabled"])
+            self.assertEqual(loaded["sections"][0]["scope"], "all")
+            self.assertEqual(loaded["sections"][1]["scope"], "all")
+            self.assertNotIn("IDENTITY", without_foundations)
+            self.assertNotIn("TRUTH", without_foundations)
+            self.assertIn("BASE", without_foundations)
+
+            loaded["sections"][0]["enabled"] = True
+            save_prompt_config(loaded, path)
+            identity_only = compose_system_prompt("BASE", {}, config_path=path)
+
+        self.assertIn("IDENTITY", identity_only)
+        self.assertNotIn("TRUTH", identity_only)
 
     def test_legacy_v50_identity_is_migrated_and_preserved_as_disabled_backup(self):
         legacy_text = "V — CHARACTER AND VOICE v5.0.\n\nOld user-customised identity text."
