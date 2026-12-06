@@ -150,11 +150,17 @@ def normalize_prompt_config(
             "V — IDENTITY CORE v6.0.",
         )):
             if previous != identity_default.get("content", ""):
-                backup_id = "legacy_identity_backup"
+                # A v5.x migration may already have created legacy_identity_backup.
+                # Preserve the immediately previous v6.0 text separately as well.
+                backup_id = (
+                    "legacy_identity_v60_backup"
+                    if previous.startswith("V — IDENTITY CORE v6.0.")
+                    else "legacy_identity_backup"
+                )
                 if not any(item["id"] == backup_id for item in output):
                     output.append({
                         "id": backup_id,
-                        "name": "Резерв прежнего Identity Core",
+                        "name": "Резерв предыдущего Identity Core",
                         "kind": "custom",
                         "scope": "all",
                         "enabled": False,
