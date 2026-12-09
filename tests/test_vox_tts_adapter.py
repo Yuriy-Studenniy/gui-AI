@@ -66,8 +66,10 @@ class VoxDuplexChunkingTests(unittest.TestCase):
 
 
 class VoxHttpChunkStreamingTests(unittest.TestCase):
-    def test_speaks_chunks_through_reused_output_queue(self):
-        from threading import Event
+    def test_speaks_completed_chunks_through_v6_pygame_mixer(self):
+        import io
+        import wave
+        from types import SimpleNamespace
         from unittest.mock import patch
         from vox_tts_adapter import VoxTTSClient
 
@@ -87,32 +89,50 @@ class VoxHttpChunkStreamingTests(unittest.TestCase):
             def close(self):
                 self.closed = True
 
-        class FakePlayer:
-            instances = []
+        class FakeSound:
+            def get_length(self):
+                return 0.1
 
-            def __init__(self, sample_rate, sounddevice_module=None):
-                self.sample_rate = sample_rate
-                self._received_samples = 0
-                self._started_event = Event()
-                self.start_calls = 0
-                self.finish_calls = 0
-                self.abort_calls = 0
-                self.pushed = []
-                type(self).instances.append(self)
+        class FakeChannel:
+            def __init__(self, number):
+                self.number = number
+                self.played = []
+                self.stopped = False
 
-            def push(self, data):
-                self.pushed.append(data)
-                self._received_samples += len(data) // 2
+            def get_busy(self):
+                return False
 
-            def _start_stream(self):
-                self.start_calls += 1
-                self._started_event.set()
+            def play(self, sound):
+                self.played.append(sound)
 
-            def finish_input(self):
-                self.finish_calls += 1
+            def stop(self):
+                self.stopped = True
 
-            def abort(self):
-                self.abort_calls += 1
+        class FakeMixer:
+            def __init__(self):
+                self.channel = None
+                self.audio_formats = []
+
+            def get_init(self):
+                return (48000, -16, 1)
+
+            def get_num_channels(self):
+                return 8
+
+            def Channel(self, number):
+                self.channel = FakeChannel(number)
+                return self.channel
+
+            def Sound(self, *, file):
+                self.assert_wave = True
+                with wave.open(file, "rb") as wav_file:
+                    self.audio_formats.append((
+                        wav_file.getframerate(),
+                        wav_file.getnchannels(),
+                        wav_file.getsampwidth(),
+                        wav_file.getnframes(),
+                    ))
+                return FakeSound()
 
         client = VoxTTSClient()
         client._started = True
@@ -130,9 +150,12 @@ class VoxHttpChunkStreamingTests(unittest.TestCase):
             return response
 
         client._request = fake_request
-        FakePlayer.instances.clear()
-        with patch("vox_tts_adapter._PCM16OutputQueue", FakePlayer):
-            client.stream_speak("Первое предложение. Второе предложение! Третье?")
+        fake_mixer = FakeMixer()
+        fake_pygame = SimpleNamespace(mixer=fake_mixer)
+        client.stream_speak(
+            "Первое предложение. Второе предложение! Третье?",
+            pygame_module=fake_pygame,
+        )
 
         self.assertEqual(len(calls), 2)
         self.assertTrue(all(call[0] == "POST" and call[1] == "/v1/speak" for call in calls))
@@ -142,9 +165,12 @@ class VoxHttpChunkStreamingTests(unittest.TestCase):
         )
         self.assertTrue(all(call[2]["profile"] == "test_profile" for call in calls))
         self.assertTrue(all(call[2]["voice_id"] == "voice_a" for call in calls))
-        self.assertEqual(len(FakePlayer.instances), 1)
-        self.assertEqual(FakePlayer.instances[0].finish_calls, 1)
-        self.assertEqual(FakePlayer.instances[0].start_calls, 1)
+        self.assertEqual(fake_mixer.channel.number, 7)
+        self.assertEqual(len(fake_mixer.channel.played), 2)
+        self.assertEqual(fake_mixer.audio_formats, [
+            (24000, 1, 2, 2400),
+            (24000, 1, 2, 2400),
+        ])
         self.assertTrue(all(response.closed for response in responses))
 
 
