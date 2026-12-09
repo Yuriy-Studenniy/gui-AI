@@ -49,6 +49,7 @@ from model_provider import (
     list_ollama_models, test_model_connection,
 )
 from prompt_manager import ensure_prompt_config
+from vox_tts_adapter import VoxTTSClient, estimate_sentence_timings
 from semantic_memory_preference import (
     load_semantic_memory_search_preference,
     save_semantic_memory_search_preference,
@@ -320,7 +321,8 @@ def _thread_session_is_current() -> bool:
         return False
 
 
-model = None
+model = None  # legacy placeholder; speech synthesis is handled by Vox/Qwen3-TTS
+vox_tts_client = None
 sample_rate = 48000
 whisper_model = None
 
@@ -586,24 +588,35 @@ _memory_facts = load_memory()
 # ЗАГРУЗКА МОДЕЛЕЙ
 # ═══════════════════════════════════════
 def load_models(status_callback):
-    global model, sample_rate, whisper_model
+    global model, sample_rate, whisper_model, vox_tts_client
 
-    status_callback("⏳ Silero TTS v5...")
-    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    m, _ = torch.hub.load(
-        repo_or_dir='snakers4/silero-models',
-        model='silero_tts',
-        language='ru',
-        speaker='v5_ru',
-        device=device,
-        trust_repo=True
-    )
-    m.to(device)
-    model = m
+    # Qwen3-TTS заменяет только Silero как источник синтезированной речи.
+    # Whisper и VAD остаются на прежних местах и загружаются независимо.
+    model = None
     sample_rate = 48000
+    status_callback("⏳ Vox / Qwen3-TTS 1.7B Q8 / Vulkan...")
+    candidate = None
+    try:
+        candidate = VoxTTSClient()
+        candidate.start()
+        vox_tts_client = candidate
+        print(
+            f"[VOX] Qwen3-TTS готова: {candidate.model_file}; "
+            f"устройство={candidate.device}; профили={candidate.profile_names}"
+        )
+        status_callback(
+            f"✅ Vox Qwen3-TTS Q8 / Vulkan — профилей: {len(candidate.profile_names)}"
+        )
+    except Exception as vox_error:
+        vox_tts_client = None
+        if candidate is not None:
+            candidate.close()
+        print(f"❌ [VOX] Не удалось запустить TTS: {type(vox_error).__name__}: {vox_error}")
+        status_callback("⚠️ Vox TTS недоступен; текстовый режим продолжит работу.")
+
+    device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
     status_callback("⏳ Whisper (распознавание)...")
-    global whisper_model
     whisper_model = WhisperModel("base", device="cpu", compute_type="int8")
 
     status_callback("⏳ Аудио система...")
@@ -613,9 +626,7 @@ def load_models(status_callback):
         try:
             pygame.mixer.init(frequency=48000, size=-16, channels=2, buffer=2048)
         except pygame.error:
-            pygame.mixer.init()  # пусть сам выберет параметры
-
-    status_callback("✅ Всё готово!")
+            pygame.mixer.init()
 
     status_callback("⏳ Голосовые примочки...")
     load_vocalizations()
@@ -3124,107 +3135,91 @@ def word_timings(sentence_text: str, start_ms: int, duration_ms: int) -> list:
     return result
 
 
-def _generate_segment_audio(sentence: str, idx: int, pitch: float, volume_mix: float) -> dict:
-    """Генерит ОДИН wav-сегмент для предложения: Silero → RVC. Возвращает dict или None."""
+def _apply_rvc_to_wav(base_file: str, pitch: float, volume_mix: float) -> str:
+    """Apply the existing optional RVC post-processing once to a complete Vox utterance."""
+    rvc_file = os.path.splitext(base_file)[0] + "_rvc.wav"
+    final_path = base_file
     try:
-        base_file = os.path.join(TEMP_DIR, f"seg_base_{idx}.wav")
-        rvc_file = os.path.join(TEMP_DIR, f"seg_rvc_{idx}.wav")
-        tts_text = preprocess_for_tts(strip_emotion_tags(sentence))
-        audio = model.apply_tts(
-            text=tts_text,
-            speaker=gui_settings["speaker"],
-            sample_rate=sample_rate
-        )
-        sf.write(base_file, audio.cpu().numpy(), sample_rate)
-
-        final_path = base_file
-        try:
-            with open(base_file, "rb") as f:
-                wav_b64 = base64.b64encode(f.read()).decode('utf-8')
-            payload = {
-                "data": [
-                    0,
-                    {"name": os.path.basename(base_file), "data": f"data:audio/wav;base64,{wav_b64}"},
-                    pitch,
-                    gui_settings["f0_method"],
-                    "",
-                    gui_settings["index_rate"],
-                    0,
-                    volume_mix,
-                    gui_settings["protect"]
-                ]
-            }
-            resp = requests.post(f"{RVC_URL}/run/infer_convert", json=payload, timeout=60)
-            resp.raise_for_status()
-            globals()["_rvc_warned"] = False
-            result = resp.json()
-            item = result["data"][1]
-            if isinstance(item, dict) and item.get("is_file"):
-                time.sleep(0.15)
+        with open(base_file, "rb") as audio_file:
+            wav_b64 = base64.b64encode(audio_file.read()).decode("utf-8")
+        payload = {
+            "data": [
+                0,
+                {"name": os.path.basename(base_file), "data": f"data:audio/wav;base64,{wav_b64}"},
+                pitch,
+                gui_settings["f0_method"],
+                "",
+                gui_settings["index_rate"],
+                0,
+                volume_mix,
+                gui_settings["protect"],
+            ]
+        }
+        response = requests.post(f"{RVC_URL}/run/infer_convert", json=payload, timeout=60)
+        response.raise_for_status()
+        result = response.json()
+        items = result.get("data") or []
+        item = items[1] if len(items) > 1 else None
+        if isinstance(item, dict) and item.get("is_file") and item.get("name"):
+            time.sleep(0.15)
+            if os.path.isfile(item["name"]):
                 shutil.copy(item["name"], rvc_file)
                 final_path = rvc_file
-        except Exception as e:
-            err_type = str(e).split("(")[0].strip()[:30]
-            if not globals().get("_rvc_warned"):
-                print(f"⚠️ RVC недоступен ({err_type}). Дальше молчу.")
-                globals()["_rvc_warned"] = True
-
-        data, sr = sf.read(final_path, dtype='float32')
-        if data.ndim > 1:
-            data = data.mean(axis=1)
-        duration_ms = int(len(data) / sr * 1000)
-        return {"path": final_path, "duration_ms": duration_ms, "text": sentence}
-    except Exception as e:
-        print(f"⚠️ Ошибка генерации сегмента {idx}: {e}")
-        return None
+        globals()["_rvc_warned"] = False
+    except Exception as error:
+        err_type = str(error).split("(")[0].strip()[:30]
+        if not globals().get("_rvc_warned"):
+            print(f"⚠️ RVC недоступен ({err_type}). Использую исходный звук Vox.")
+            globals()["_rvc_warned"] = True
+    return final_path
 
 
 def prepare_speech_audio(text: str, pitch: float, volume_mix: float) -> dict:
-    """Режет текст на предложения, генерит их ПАРАЛЛЕЛЬНО, склеивает в один трек.
-    Возвращает {"path", "sentences":[{text,start_ms,duration_ms}], "duration_ms"} или None."""
-    from concurrent.futures import ThreadPoolExecutor, as_completed
-    sentences = split_sentences(text)
-    if not sentences:
+    """Synthesize the whole utterance once with Vox, then preserve RVC/subtitle/avatar flow."""
+    global _counter
+
+    if vox_tts_client is None:
+        raise RuntimeError(
+            "Vox/Qwen3-TTS не запущен. Проверь путь к модели и установку vox-tts "
+            "в текущем Python-окружении."
+        )
+
+    clean_text = strip_emotion_tags(text)
+    if not clean_text:
         return None
 
-    segments = [None] * len(sentences)
-    with ThreadPoolExecutor(max_workers=min(4, len(sentences))) as pool:
-        futures = {pool.submit(_generate_segment_audio, s, i, pitch, volume_mix): i
-                   for i, s in enumerate(sentences)}
-        for fut in as_completed(futures):
-            i = futures[fut]
-            try:
-                segments[i] = fut.result()
-            except Exception as e:
-                print(f"⚠️ Сегмент {i} упал: {e}")
-    segments = [s for s in segments if s is not None]
-    if not segments:
-        return None
+    profile = vox_tts_client.selected_profile
+    voice_id = vox_tts_client.selected_voice_id
+    if not profile or not voice_id:
+        raise RuntimeError(
+            "Не выбран голосовой профиль Vox. Открой настройки → ГОЛОС и выбери профиль и голос."
+        )
 
-    sr = sample_rate
-    GAP_MS = 80
-    parts = []
-    timings = []
-    cursor = 0
-    for seg in segments:
-        d, file_sr = sf.read(seg["path"], dtype='float32')
-        if d.ndim > 1:
-            d = d.mean(axis=1)
-        parts.append(d)
-        dur_ms = int(len(d) / file_sr * 1000)
-        timings.append({"text": seg["text"], "start_ms": cursor, "duration_ms": dur_ms})
-        cursor += dur_ms
-        gap = np.zeros(int(sr * GAP_MS / 1000), dtype='float32')
-        parts.append(gap)
-        cursor += GAP_MS
-    if len(parts) >= 2:
-        parts = parts[:-1]
+    _counter += 1
+    base_file = os.path.join(TEMP_DIR, f"vox_base_{_counter}.wav")
+    vox_tts_client.synthesize_wav(
+        clean_text,
+        base_file,
+        profile=profile,
+        voice_id=voice_id,
+        language="russian",
+    )
 
-    combined = np.concatenate(parts) if parts else np.zeros(1, dtype='float32')
-    out_path = os.path.join(TEMP_DIR, f"combined_{int(time.time()*1000) % 100000}.wav")
-    sf.write(out_path, combined, sr)
-    total_ms = int(len(combined) / sr * 1000)
-    return {"path": out_path, "sentences": timings, "duration_ms": total_ms}
+    final_path = _apply_rvc_to_wav(base_file, pitch, volume_mix)
+
+    audio_data, audio_rate = sf.read(final_path, dtype="float32")
+    if audio_data.ndim > 1:
+        audio_data = audio_data.mean(axis=1)
+    duration_ms = int(len(audio_data) / audio_rate * 1000)
+
+    sentences = split_sentences(clean_text) or [clean_text]
+    timings = estimate_sentence_timings(sentences, duration_ms)
+    return {
+        "path": final_path,
+        "sentences": timings,
+        "duration_ms": duration_ms,
+    }
+
 
 def speak(text: str):
     global _counter, _is_bot_speaking, _last_bot_text
@@ -3254,20 +3249,7 @@ def speak(text: str):
         # === Новый пайплайн: нарезка + параллельный RVC + склейка ===
         result = prepare_speech_audio(original_text, gui_settings["pitch"], gui_settings["volume_mix"])
         if not result:
-            # Fallback: старая логика на всё предложение целиком
-            gui_queue.put(("status", "⚠️ Fallback: обычная озвучка"))
-            global _counter
-            _counter += 1
-            base_file = os.path.join(TEMP_DIR, f"temp_base_{_counter}.wav")
-            tts_text = preprocess_for_tts(original_text)
-            audio = model.apply_tts(text=tts_text, speaker=gui_settings["speaker"], sample_rate=sample_rate)
-            sf.write(base_file, audio.cpu().numpy(), sample_rate)
-            emotion = get_emotion_name(original_text)
-            gui_queue.put(("emotion", emotion))
-            gui_queue.put(("talking_start", ""))
-            play_audio(base_file)
-            _print_timing()
-            return
+            raise RuntimeError("Vox не вернул аудио для этой реплики.")
 
         combined_path = result["path"]
         sentences_data = result["sentences"]
@@ -3312,7 +3294,7 @@ def cleanup_temp_files():
     """Удаляет старые временные файлы из папки temp/"""
     for f in os.listdir(TEMP_DIR):
         # WAV файлы
-        if f.startswith(("temp_base_", "temp_rvc_", "temp_input", "play_", "seg_base_", "seg_rvc_", "combined_")) and f.endswith(".wav"):
+        if f.startswith(("temp_base_", "temp_rvc_", "temp_input", "play_", "seg_base_", "seg_rvc_", "combined_", "vox_base_", "vox_rvc_")) and f.endswith(".wav"):
             try:
                 os.remove(os.path.join(TEMP_DIR, f))
             except:
@@ -5558,6 +5540,12 @@ class App(ctk.CTk):
         self._watcher_stop.set()
         if self.subtitle_window is not None:
             self.subtitle_window.destroy()
+        try:
+            client = globals().get("vox_tts_client")
+            if client is not None:
+                client.close()
+        except Exception as vox_close_error:
+            print(f"⚠️ Не удалось корректно закрыть Vox: {vox_close_error}")
         # Session Memory is in-memory only. Do not promote test dialogue
         # into memory.json automatically when the window closes.
         self.destroy()
