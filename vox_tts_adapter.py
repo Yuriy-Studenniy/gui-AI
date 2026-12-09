@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import os
 import queue
@@ -535,6 +536,7 @@ class VoxTTSClient:
         self._stream_lock = threading.Lock()
         self._active_websocket: _LocalWebSocket | None = None
         self._active_player: _PCM16OutputQueue | None = None
+        self._active_channel = None
         self._active_response: requests.Response | None = None
         self._active_cancel: threading.Event | None = None
 
@@ -820,9 +822,16 @@ class VoxTTSClient:
         text: str,
         *,
         sounddevice_module=None,
+        pygame_module=None,
         max_sentences_per_chunk: int = 2,
     ) -> None:
-        """Speak finished text in ordered HTTP chunks, keeping Vox model/profile cached."""
+        """Play each completed HTTP chunk through V6's existing Pygame mixer.
+
+        The LLM has already finished before this method is called. Vox synthesizes
+        one complete sentence group at a time; while the current group plays,
+        the next group is synthesized by the following HTTP request.
+        sounddevice_module remains accepted for compatibility with older callers.
+        """
         clean_text = str(text or "").strip()
         if not clean_text:
             return
@@ -836,17 +845,34 @@ class VoxTTSClient:
                 "Не выбран голосовой профиль Vox. Открой настройки → ГОЛОС и выбери профиль и голос."
             )
 
+        if pygame_module is None:
+            try:
+                import pygame as pygame_module
+            except ImportError as exc:
+                raise VoxTTSError(
+                    "Для воспроизведения сегментов нужен pygame, используемый аудиосистемой V6."
+                ) from exc
+
+        mixer = getattr(pygame_module, "mixer", None)
+        if mixer is None or not mixer.get_init():
+            raise VoxTTSError(
+                "Аудиомикшер pygame не инициализирован. Проверь запуск аудиосистемы V6."
+            )
+
         chunks = split_tts_text(clean_text, max_sentences=max_sentences_per_chunk)
         if not chunks:
             return
 
-        player: _PCM16OutputQueue | None = None
+        channel_count = max(1, int(mixer.get_num_channels()))
+        channel = mixer.Channel(channel_count - 1)
         cancel_event = threading.Event()
         received_bytes = 0
+        sounds = []
 
         with self._stream_lock:
             self._active_websocket = None
             self._active_player = None
+            self._active_channel = channel
             self._active_response = None
             self._active_cancel = cancel_event
 
@@ -875,95 +901,106 @@ class VoxTTSClient:
 
                 try:
                     sample_rate = int(response.headers.get("X-Vox-Sample-Rate", "24000"))
-                    if player is None:
-                        player = _PCM16OutputQueue(
-                            sample_rate,
-                            sounddevice_module=sounddevice_module,
-                        )
-                        with self._stream_lock:
-                            self._active_player = player
-                    elif player.sample_rate != sample_rate:
-                        raise VoxTTSError(
-                            f"Частота аудио Vox изменилась внутри ответа: "
-                            f"{player.sample_rate} → {sample_rate} Гц."
-                        )
-
-                    for audio_block in response.iter_content(chunk_size=4096):
+                    pcm_data = bytearray()
+                    for audio_block in response.iter_content(chunk_size=64 * 1024):
                         if cancel_event.is_set():
                             break
-                        if not audio_block:
-                            continue
-                        player.push(audio_block)
-                        received_bytes += len(audio_block)
-
-                    if cancel_event.is_set():
-                        break
-
-                    # A very short chunk may not reach the normal start threshold.
-                    # Start it before requesting the next chunk so playback and
-                    # the next synthesis overlap whenever possible.
-                    if player._received_samples and not player._started_event.is_set():
-                        player._start_stream()
-                    print(
-                        f"[VOX] Фрагмент {chunk_index}/{len(chunks)} получен; "
-                        f"аудио в очереди: {received_bytes} байт."
-                    )
+                        if audio_block:
+                            pcm_data.extend(audio_block)
                 finally:
                     response.close()
                     with self._stream_lock:
                         if self._active_response is response:
                             self._active_response = None
 
+                if cancel_event.is_set():
+                    break
+                if not pcm_data:
+                    raise VoxTTSError(
+                        f"Vox не вернул аудиоданные для фрагмента {chunk_index}/{len(chunks)}."
+                    )
+                if len(pcm_data) % 2:
+                    raise VoxTTSError(
+                        f"Vox вернул неполный PCM16-сэмпл во фрагменте {chunk_index}/{len(chunks)}."
+                    )
+
+                # Wrap raw PCM16 in a WAV container. Pygame's existing mixer
+                # handles device output and sample-rate conversion for V6.
+                wav_buffer = io.BytesIO()
+                with wave.open(wav_buffer, "wb") as wav_file:
+                    wav_file.setnchannels(1)
+                    wav_file.setsampwidth(2)
+                    wav_file.setframerate(sample_rate)
+                    wav_file.writeframes(pcm_data)
+                wav_buffer.seek(0)
+                try:
+                    sound = mixer.Sound(file=wav_buffer)
+                except Exception as exc:
+                    raise VoxTTSError(
+                        f"Не удалось подготовить аудио фрагмента {chunk_index}: {exc}"
+                    ) from exc
+
+                # Do not interrupt the previous fragment if synthesis of this
+                # one finished early. Wait for the dedicated channel to become free.
+                while channel.get_busy():
+                    if cancel_event.wait(0.025):
+                        break
+                if cancel_event.is_set():
+                    break
+
+                try:
+                    channel.play(sound)
+                except Exception as exc:
+                    raise VoxTTSError(
+                        f"Не удалось воспроизвести фрагмент {chunk_index} через pygame: {exc}"
+                    ) from exc
+
+                sounds.append(sound)
+                received_bytes += len(pcm_data)
+                duration = getattr(sound, "get_length", lambda: 0.0)()
+                print(
+                    f"[VOX] Фрагмент {chunk_index}/{len(chunks)} запущен; "
+                    f"{len(pcm_data)} байт PCM, примерно {duration:.1f} с."
+                )
+
             if cancel_event.is_set():
-                if player is not None:
-                    player.abort()
+                try:
+                    channel.stop()
+                except Exception:
+                    pass
                 return
 
-            if player is None or received_bytes <= 0:
+            if not sounds or received_bytes <= 0:
                 raise VoxTTSError("Vox завершил синтез, но не вернул аудиоданные.")
-            player.finish_input()
+
+            # Keep the final segment playing before the speaking state is released.
+            while channel.get_busy():
+                if cancel_event.wait(0.025):
+                    break
+            if cancel_event.is_set():
+                try:
+                    channel.stop()
+                except Exception:
+                    pass
+                return
+
             print(f"[VOX] Озвучка завершена; получено {received_bytes} байт PCM.")
 
         except BaseException:
-            if player is not None:
-                if cancel_event.is_set():
-                    player.abort()
-                else:
-                    try:
-                        player.finish_input()
-                    except Exception:
-                        player.abort()
+            if cancel_event.is_set():
+                try:
+                    channel.stop()
+                except Exception:
+                    pass
             raise
         finally:
             with self._stream_lock:
                 self._active_websocket = None
                 self._active_player = None
+                self._active_channel = None
                 self._active_response = None
                 if self._active_cancel is cancel_event:
                     self._active_cancel = None
-
-    def stop_streaming(self) -> None:
-        """Interrupt the active Vox HTTP chunk request and audio queue."""
-        with self._stream_lock:
-            websocket = self._active_websocket
-            response = self._active_response
-            player = self._active_player
-            cancel_event = self._active_cancel
-        if cancel_event is not None:
-            cancel_event.set()
-        if response is not None:
-            try:
-                response.close()
-            except Exception:
-                pass
-        if websocket is not None:
-            try:
-                websocket.send_json({"type": "cancel"})
-            except Exception:
-                pass
-            websocket.close()
-        if player is not None:
-            player.abort()
 
     def synthesize_wav(
         self,
