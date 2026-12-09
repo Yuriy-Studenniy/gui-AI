@@ -77,7 +77,17 @@ class VoxTTSClient:
         self.log_path = self.base_dir / "vox_v6_server.log"
         self.selection_path = self.base_dir / "v6_tts_selection.json"
         self.device = str(device or DEFAULT_DEVICE)
-        self.python_exe = python_exe or sys.executable
+        configured_python = os.environ.get("VOX_TTS_PYTHON", "").strip()
+        preferred_python = Path(r"D:\AI\F5Test\.venv\Scripts\python.exe")
+        if python_exe:
+            self.python_exe = python_exe
+        elif configured_python:
+            self.python_exe = configured_python
+        elif preferred_python.is_file():
+            # Match the environment used by the standalone Vox test launcher.
+            self.python_exe = str(preferred_python)
+        else:
+            self.python_exe = sys.executable
 
         self.process: subprocess.Popen[Any] | None = None
         self.log_file = None
