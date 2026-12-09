@@ -1002,6 +1002,36 @@ class VoxTTSClient:
                 if self._active_cancel is cancel_event:
                     self._active_cancel = None
 
+    def stop_streaming(self) -> None:
+        """Interrupt the active HTTP request and stop the dedicated Pygame channel."""
+        with self._stream_lock:
+            websocket = self._active_websocket
+            response = self._active_response
+            player = self._active_player
+            channel = self._active_channel
+            cancel_event = self._active_cancel
+
+        if cancel_event is not None:
+            cancel_event.set()
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
+        if websocket is not None:
+            try:
+                websocket.send_json({"type": "cancel"})
+            except Exception:
+                pass
+            websocket.close()
+        if player is not None:
+            player.abort()
+        if channel is not None:
+            try:
+                channel.stop()
+            except Exception:
+                pass
+
     def synthesize_wav(
         self,
         text: str,
