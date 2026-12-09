@@ -327,10 +327,6 @@ class _PCM16OutputQueue:
         self._drained = threading.Event()
         self._state_lock = threading.Lock()
         self._started = False
-        self._stream_lock = threading.Lock()
-        self._active_websocket: _LocalWebSocket | None = None
-        self._active_player: _PCM16OutputQueue | None = None
-        self._active_cancel: threading.Event | None = None
         self._closed = False
         self._received_samples = 0
         self._start_threshold = max(1, self.sample_rate * max(0, int(initial_buffer_ms)) // 1000)
@@ -519,6 +515,10 @@ class VoxTTSClient:
         self.selected_voice_id = ""
         self.status_message = "Vox ещё не запущен."
         self._started = False
+        self._stream_lock = threading.Lock()
+        self._active_websocket: _LocalWebSocket | None = None
+        self._active_player: _PCM16OutputQueue | None = None
+        self._active_cancel: threading.Event | None = None
 
     @property
     def profile_names(self) -> list[str]:
