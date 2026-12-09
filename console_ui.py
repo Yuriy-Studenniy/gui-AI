@@ -769,24 +769,179 @@ def open_console_settings(app, env):
     # Voice
     tab_voice = tabview.add("ГОЛОС")
     voice = _settings_scroll(tab_voice)
-    _setting_title(voice, "Voice synthesis", "Silero speaker and voice conversion parameters.")
+    _setting_title(
+        voice, "Vox / Qwen3-TTS",
+        "Выбор сохранённого .tvoice-профиля и конкретного голоса. Изменения применяются к следующим репликам.",
+    )
     voice_card = _panel(voice, "VOICE PROFILE")
     voice_card.pack(fill="x", padx=10, pady=7)
-    _label(voice_card, "Silero speaker", 11, COLORS["muted"]).pack(anchor="w", padx=12, pady=(8, 2))
-    speaker = ctk.CTkOptionMenu(
+
+    vox_client = env.get("vox_tts_client")
+    profile_values = vox_client.profile_names if vox_client is not None else []
+    initial_profile = (
+        vox_client.selected_profile
+        if vox_client is not None and vox_client.selected_profile in profile_values
+        else (profile_values[0] if profile_values else "")
+    )
+    _label(voice_card, "Профиль голоса (.tvoice)", 11, COLORS["muted"]).pack(
+        anchor="w", padx=12, pady=(8, 2)
+    )
+    profile_menu = ctk.CTkOptionMenu(
         voice_card,
-        values=["aidar_v2", "baya", "kseniya", "irina", "natasha", "ruslan"],
-        command=lambda value: gui.update({"speaker": value}),
+        values=profile_values or ["Профили не найдены"],
+        command=lambda value: None,
         fg_color=COLORS["button"], button_color=COLORS["cyan_dark"],
         button_hover_color="#38464F", text_color=COLORS["text"],
     )
-    speaker.set(gui.get("speaker", "kseniya"))
-    speaker.pack(fill="x", padx=12, pady=(0, 12))
+    profile_menu.pack(fill="x", padx=12, pady=(0, 8))
+    if initial_profile:
+        profile_menu.set(initial_profile)
 
-    voice_card_2 = _panel(voice, "VOICE CONVERSION / RVC")
+    _label(voice_card, "Голос внутри профиля", 11, COLORS["muted"]).pack(
+        anchor="w", padx=12, pady=(2, 2)
+    )
+    voice_menu = ctk.CTkOptionMenu(
+        voice_card,
+        values=["—"],
+        command=lambda value: None,
+        fg_color=COLORS["button"], button_color=COLORS["cyan_dark"],
+        button_hover_color="#38464F", text_color=COLORS["text"],
+    )
+    voice_menu.pack(fill="x", padx=12, pady=(0, 8))
+
+    profile_status = _label(
+        voice_card,
+        (
+            f"Vox готов; профилей: {len(profile_values)}."
+            if vox_client is not None
+            else "Vox не запущен. Проверь сообщение об ошибке при старте приложения."
+        ),
+        10,
+        COLORS["muted"],
+        wraplength=850,
+        justify="left",
+    )
+    profile_status.pack(anchor="w", padx=12, pady=(0, 7))
+
+    profile_buttons = ctk.CTkFrame(voice_card, fg_color="transparent")
+    profile_buttons.pack(fill="x", padx=12, pady=(0, 10))
+    refresh_profiles_button = _button(
+        profile_buttons, "ОБНОВИТЬ ПРОФИЛИ", lambda: None, width=190
+    )
+    refresh_profiles_button.pack(side="left")
+
+    def apply_vox_profile(profile_name):
+        if vox_client is None or profile_name not in vox_client.profile_details:
+            return
+        voice_ids = vox_client.get_voice_ids(profile_name)
+        voice_menu.configure(values=voice_ids or ["—"])
+        if not voice_ids:
+            voice_menu.set("—")
+            profile_status.configure(
+                text=f"В профиле {profile_name} нет доступных голосов.",
+                text_color=COLORS["amber"],
+            )
+            return
+
+        info = vox_client.profile_details.get(profile_name, {})
+        selected_voice = (
+            vox_client.selected_voice_id
+            if profile_name == vox_client.selected_profile
+            else ""
+        )
+        if selected_voice not in voice_ids:
+            default_voice = info.get("default_voice")
+            selected_voice = default_voice if default_voice in voice_ids else voice_ids[0]
+        voice_menu.set(selected_voice)
+        vox_client.set_selection(profile_name, selected_voice)
+        profile_status.configure(
+            text=f"Активен: {profile_name} / {selected_voice}. Выбор сохраняется автоматически.",
+            text_color=COLORS["green"],
+        )
+
+    def on_vox_profile_selected(profile_name):
+        apply_vox_profile(profile_name)
+
+    def on_vox_voice_selected(voice_id):
+        if vox_client is None:
+            return
+        profile_name = profile_menu.get().strip()
+        if not profile_name or voice_id not in vox_client.get_voice_ids(profile_name):
+            return
+        vox_client.set_selection(profile_name, voice_id)
+        profile_status.configure(
+            text=f"Активен: {profile_name} / {voice_id}. Выбор сохранён.",
+            text_color=COLORS["green"],
+        )
+
+    profile_menu.configure(command=on_vox_profile_selected)
+    voice_menu.configure(command=on_vox_voice_selected)
+
+    def finish_vox_profile_refresh(error=""):
+        refresh_profiles_button.configure(state="normal", text="ОБНОВИТЬ ПРОФИЛИ")
+        if error:
+            profile_status.configure(text=f"Ошибка обновления профилей: {error}", text_color=COLORS["red"])
+            return
+        names = vox_client.profile_names if vox_client is not None else []
+        profile_menu.configure(values=names or ["Профили не найдены"])
+        if names:
+            selected = (
+                vox_client.selected_profile
+                if vox_client.selected_profile in names
+                else names[0]
+            )
+            profile_menu.set(selected)
+            apply_vox_profile(selected)
+        else:
+            profile_menu.set("Профили не найдены")
+            voice_menu.configure(values=["—"])
+            voice_menu.set("—")
+            profile_status.configure(
+                text="Не найдено ни одного .tvoice-профиля. Сохрани профиль из Vox Studio в папку voices.",
+                text_color=COLORS["amber"],
+            )
+
+    def refresh_vox_profiles():
+        if vox_client is None:
+            finish_vox_profile_refresh("сервер Vox не запущен")
+            return
+        refresh_profiles_button.configure(state="disabled", text="ОБНОВЛЯЮ…")
+        profile_status.configure(text="Обновляю список профилей Vox…", text_color=COLORS["blue"])
+
+        def worker():
+            error = ""
+            try:
+                vox_client.refresh_profiles()
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {str(exc)[:180]}"
+            try:
+                app.settings_window.after(0, lambda err=error: finish_vox_profile_refresh(err))
+            except Exception:
+                pass
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    refresh_profiles_button.configure(command=refresh_vox_profiles)
+
+    if initial_profile:
+        apply_vox_profile(initial_profile)
+    else:
+        profile_menu.configure(state="disabled")
+        voice_menu.configure(state="disabled")
+        profile_status.configure(
+            text="Пока нет доступного профиля .tvoice. Сначала сохрани его в папку D:\\AI\\VoxTest\\voices.",
+            text_color=COLORS["amber"],
+        )
+
+    voice_card_2 = _panel(voice, "RVC POST-PROCESSING")
     voice_card_2.pack(fill="x", padx=10, pady=7)
+    _label(
+        voice_card_2,
+        "Эти параметры сохраняют прежнюю постобработку RVC. Они влияют на звук только если RVC-сервер запущен.",
+        10, COLORS["muted"], wraplength=850, justify="left",
+    ).pack(anchor="w", padx=12, pady=(7, 5))
     app.pitch_label = _label(voice_card_2, f"Pitch shift: {gui['pitch']}", 11, COLORS["text"])
-    app.pitch_label.pack(anchor="w", padx=12, pady=(10, 0))
+    app.pitch_label.pack(anchor="w", padx=12, pady=(7, 0))
     app.pitch_slider = ctk.CTkSlider(voice_card_2, from_=-12, to=12, number_of_steps=24, command=app.on_pitch_change, progress_color=COLORS["cyan"])
     app.pitch_slider.set(gui["pitch"])
     app.pitch_slider.pack(fill="x", padx=12, pady=(0, 8))
