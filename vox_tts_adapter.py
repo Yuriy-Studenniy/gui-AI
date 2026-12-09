@@ -609,7 +609,7 @@ class VoxTTSClient:
         def log_startup(message: str) -> None:
             try:
                 if self.log_file:
-                    self.log_file.write(str(message).rstrip() + "\\n")
+                    self.log_file.write(str(message).rstrip() + "\n")
                     self.log_file.flush()
             except OSError:
                 pass
@@ -630,14 +630,14 @@ class VoxTTSClient:
                 raise VoxTTSError(f"Python не найден: {self.python_exe}")
             if not self.model_file.is_file():
                 raise VoxTTSError(
-                    "Не найден файл Qwen3-TTS Q8:\\n"
-                    f"{self.model_file}\\n\\n"
+                    "Не найден файл Qwen3-TTS Q8:\n"
+                    f"{self.model_file}\n\n"
                     "Проверь VOX_TTS_DIR или VOX_TTS_MODEL."
                 )
             if not self.voices_dir.is_dir():
                 raise VoxTTSError(
-                    "Не найдена папка голосовых профилей:\\n"
-                    f"{self.voices_dir}\\n"
+                    "Не найдена папка голосовых профилей:\n"
+                    f"{self.voices_dir}\n"
                     "Сохрани .tvoice-профиль из Vox Studio в эту папку."
                 )
 
@@ -672,7 +672,7 @@ class VoxTTSClient:
             while time.monotonic() < deadline:
                 if self.process.poll() is not None:
                     raise VoxTTSError(
-                        "Vox завершился во время запуска.\\n\\n" + self._read_log_tail()
+                        "Vox завершился во время запуска.\n\n" + self._read_log_tail()
                     )
                 try:
                     health = requests.get(self.base_url + "/health", timeout=1)
@@ -685,7 +685,7 @@ class VoxTTSClient:
                     time.sleep(0.35)
             else:
                 raise VoxTTSError(
-                    "Vox не запустился за 60 секунд.\\n\\n" + self._read_log_tail()
+                    "Vox не запустился за 60 секунд.\n\n" + self._read_log_tail()
                 )
 
             models = self._json("GET", "/v1/models").get("models", [])
