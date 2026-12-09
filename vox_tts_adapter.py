@@ -308,7 +308,7 @@ class _PCM16OutputQueue:
         sounddevice_module=None,
         *,
         blocksize: int = 1024,
-        initial_buffer_ms: int = 250,
+        initial_buffer_ms: int = 100,
     ) -> None:
         try:
             import numpy as np
@@ -325,6 +325,7 @@ class _PCM16OutputQueue:
         self._queue: queue.Queue[bytes] = queue.Queue()
         self._input_done = threading.Event()
         self._drained = threading.Event()
+        self._started_event = threading.Event()
         self._state_lock = threading.Lock()
         self._started = False
         self._closed = False
@@ -353,6 +354,7 @@ class _PCM16OutputQueue:
             self._started = True
         try:
             self._stream.start()
+            self._started_event.set()
         except Exception as exc:
             with self._state_lock:
                 self._started = False
@@ -872,13 +874,25 @@ class VoxTTSClient:
             )
             receiver_thread.start()
 
-            for chunk in chunks:
+            for chunk_index, chunk in enumerate(chunks):
                 if cancel_event.is_set():
                     break
                 if receiver_errors:
                     raise receiver_errors[0]
                 websocket.send_json({"type": "text", "text": chunk})
                 websocket.send_json({"type": "flush"})
+
+                # Wait until the first chunk has produced enough PCM to start
+                # playback before queueing the remaining text into this session.
+                if chunk_index == 0 and len(chunks) > 1:
+                    start_deadline = time.monotonic() + 300
+                    while not player._started_event.wait(0.05):
+                        if receiver_errors:
+                            raise receiver_errors[0]
+                        if cancel_event.is_set():
+                            break
+                        if time.monotonic() >= start_deadline:
+                            raise VoxTTSError("Vox не начал отдавать аудио первого фрагмента за 5 минут.")
 
             if not cancel_event.is_set():
                 websocket.send_json({"type": "end"})
