@@ -344,23 +344,18 @@ class _PCM16OutputQueue:
                 dtype="int16",
                 blocksize=int(blocksize),
                 callback=self._callback,
-                start=False,
             )
         except Exception as exc:
             raise VoxTTSError(f"Не удалось открыть аудиовыход {self.sample_rate} Гц: {exc}") from exc
 
     def _start_stream(self) -> None:
+        # sounddevice.OutputStream starts when constructed. Keep its callback
+        # silent until enough PCM has been queued, then release audio playback.
         with self._state_lock:
             if self._started or self._closed:
                 return
             self._started = True
-        try:
-            self._stream.start()
             self._started_event.set()
-        except Exception as exc:
-            with self._state_lock:
-                self._started = False
-            raise VoxTTSError(f"Не удалось запустить аудиовыход: {exc}") from exc
 
     def push(self, data: bytes) -> None:
         if not data:
@@ -386,6 +381,10 @@ class _PCM16OutputQueue:
 
     def _callback(self, outdata, frames, _time_info, _status) -> None:
         outdata.fill(0)
+        # The OutputStream is already running, but do not consume queued PCM
+        # until the initial buffer threshold (or end-of-input) is reached.
+        if not self._started_event.is_set() and not self._input_done.is_set():
+            return
         filled = 0
 
         while filled < frames:
@@ -456,12 +455,12 @@ class _PCM16OutputQueue:
             if self._closed:
                 return
             self._closed = True
-            started = self._started
-        if started:
-            try:
-                self._stream.abort()
-            except Exception:
-                pass
+        # OutputStream starts during construction, even while the callback is
+        # gated on the initial PCM buffer.
+        try:
+            self._stream.abort()
+        except Exception:
+            pass
         while True:
             try:
                 self._queue.get_nowait()
