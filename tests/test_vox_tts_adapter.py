@@ -84,7 +84,7 @@ class VoxHttpChunkStreamingTests(unittest.TestCase):
 
             def iter_content(self, chunk_size):
                 self.assert_chunk_size = chunk_size
-                yield b"\\x00\\x00" * 2400
+                yield b"\x00\x00" * 2400
 
             def close(self):
                 self.closed = True
