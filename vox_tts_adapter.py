@@ -535,6 +535,7 @@ class VoxTTSClient:
         self._stream_lock = threading.Lock()
         self._active_websocket: _LocalWebSocket | None = None
         self._active_player: _PCM16OutputQueue | None = None
+        self._active_response: requests.Response | None = None
         self._active_cancel: threading.Event | None = None
 
     @property
@@ -821,7 +822,7 @@ class VoxTTSClient:
         sounddevice_module=None,
         max_sentences_per_chunk: int = 2,
     ) -> None:
-        """Speak a completed reply through one Vox Duplex session and one PCM queue."""
+        """Speak finished text in ordered HTTP chunks, keeping Vox model/profile cached."""
         clean_text = str(text or "").strip()
         if not clean_text:
             return
@@ -839,157 +840,122 @@ class VoxTTSClient:
         if not chunks:
             return
 
-        base = urlsplit(self.base_url)
-        if not base.netloc:
-            raise VoxTTSError("Vox HTTP-сервер ещё не готов.")
-        ws_url = (
-            f"ws://{base.netloc}/v1/duplex"
-            f"?token={quote(self.secret, safe='')}&model={quote(self.model_name, safe='')}"
-        )
-        websocket = _LocalWebSocket(ws_url)
         player: _PCM16OutputQueue | None = None
         cancel_event = threading.Event()
-        receiver_thread: threading.Thread | None = None
-        receiver_errors: list[BaseException] = []
-        received_audio = [0]
-        completed = threading.Event()
+        received_bytes = 0
 
         with self._stream_lock:
-            self._active_websocket = websocket
+            self._active_websocket = None
             self._active_player = None
+            self._active_response = None
             self._active_cancel = cancel_event
 
         try:
-            websocket.send_json({
-                "type": "start",
-                "voice": f"{profile}:{voice_id}",
-                "format": "pcm16",
-                "commit": "manual",
-                "idle_ms": 0,
-                "utterance_gap_ms": 0,
-                "language": "russian",
-            })
-            kind, payload = websocket.recv_message()
-            if kind != "text":
-                raise VoxTTSError("Vox не прислал подтверждение готовности Duplex-сессии.")
-            try:
-                ready = json.loads(payload.decode("utf-8"))
-            except (UnicodeDecodeError, ValueError) as exc:
-                raise VoxTTSError("Vox прислал некорректный ответ готовности Duplex.") from exc
-            if ready.get("type") == "error":
-                raise VoxTTSError(str(ready.get("message") or "Ошибка запуска Vox Duplex."))
-            if ready.get("type") != "ready":
-                raise VoxTTSError(f"Неожиданный ответ Vox Duplex: {ready}")
-            sample_rate = int(ready.get("sample_rate") or 24000)
-            player = _PCM16OutputQueue(sample_rate, sounddevice_module=sounddevice_module)
-            with self._stream_lock:
-                self._active_player = player
-
-            def receive_audio() -> None:
-                try:
-                    while not cancel_event.is_set():
-                        message_kind, message_payload = websocket.recv_message()
-                        if message_kind == "binary":
-                            if message_payload:
-                                player.push(message_payload)
-                                received_audio[0] += len(message_payload)
-                            continue
-
-                        try:
-                            message = json.loads(message_payload.decode("utf-8"))
-                        except (UnicodeDecodeError, ValueError) as exc:
-                            raise VoxTTSError("Vox прислал некорректное управляющее сообщение.") from exc
-                        message_type = message.get("type")
-                        if message_type == "error":
-                            raise VoxTTSError(str(message.get("message") or "Ошибка синтеза Vox."))
-                        if message_type == "done":
-                            completed.set()
-                            break
-                except _WebSocketClosed as exc:
-                    if not cancel_event.is_set() and not completed.is_set():
-                        receiver_errors.append(VoxTTSError(str(exc)))
-                except BaseException as exc:
-                    if not cancel_event.is_set():
-                        receiver_errors.append(exc)
-                finally:
-                    try:
-                        player.finish_input()
-                    except BaseException as exc:
-                        if not cancel_event.is_set():
-                            receiver_errors.append(exc)
-
-            receiver_thread = threading.Thread(
-                target=receive_audio,
-                name="vox-duplex-audio",
-                daemon=True,
-            )
-            receiver_thread.start()
-
-            for chunk_index, chunk in enumerate(chunks):
+            for chunk_index, chunk_text in enumerate(chunks, start=1):
                 if cancel_event.is_set():
                     break
-                if receiver_errors:
-                    raise receiver_errors[0]
-                websocket.send_json({"type": "text", "text": chunk})
-                websocket.send_json({"type": "flush"})
 
-                # Wait until the first chunk has produced enough PCM to start
-                # playback before queueing the remaining text into this session.
-                if chunk_index == 0 and len(chunks) > 1:
-                    start_deadline = time.monotonic() + 300
-                    while not player._started_event.wait(0.05):
-                        if receiver_errors:
-                            raise receiver_errors[0]
+                print(f"[VOX] Синтез фрагмента {chunk_index}/{len(chunks)}...")
+                response = self._request(
+                    "POST",
+                    "/v1/speak",
+                    {
+                        "text": chunk_text,
+                        "model": self.model_name,
+                        "profile": profile,
+                        "voice_id": voice_id,
+                        "language": "russian",
+                        "format": "pcm16",
+                    },
+                    stream=True,
+                    timeout=(15, 600),
+                )
+                with self._stream_lock:
+                    self._active_response = response
+
+                try:
+                    sample_rate = int(response.headers.get("X-Vox-Sample-Rate", "24000"))
+                    if player is None:
+                        player = _PCM16OutputQueue(
+                            sample_rate,
+                            sounddevice_module=sounddevice_module,
+                        )
+                        with self._stream_lock:
+                            self._active_player = player
+                    elif player.sample_rate != sample_rate:
+                        raise VoxTTSError(
+                            f"Частота аудио Vox изменилась внутри ответа: "
+                            f"{player.sample_rate} → {sample_rate} Гц."
+                        )
+
+                    for audio_block in response.iter_content(chunk_size=4096):
                         if cancel_event.is_set():
                             break
-                        if time.monotonic() >= start_deadline:
-                            raise VoxTTSError("Vox не начал отдавать аудио первого фрагмента за 5 минут.")
+                        if not audio_block:
+                            continue
+                        player.push(audio_block)
+                        received_bytes += len(audio_block)
 
-            if not cancel_event.is_set():
-                websocket.send_json({"type": "end"})
+                    if cancel_event.is_set():
+                        break
 
-            receiver_thread.join()
+                    # A very short chunk may not reach the normal start threshold.
+                    # Start it before requesting the next chunk so playback and
+                    # the next synthesis overlap whenever possible.
+                    if player._received_samples and not player._started_event.is_set():
+                        player._start_stream()
+                    print(
+                        f"[VOX] Фрагмент {chunk_index}/{len(chunks)} получен; "
+                        f"аудио в очереди: {received_bytes} байт."
+                    )
+                finally:
+                    response.close()
+                    with self._stream_lock:
+                        if self._active_response is response:
+                            self._active_response = None
+
             if cancel_event.is_set():
+                if player is not None:
+                    player.abort()
                 return
-            if receiver_errors:
-                raise receiver_errors[0]
-            if received_audio[0] <= 0:
-                raise VoxTTSError("Vox завершил Duplex-сессию, но не вернул аудио.")
-            if not completed.is_set():
-                raise VoxTTSError("Vox завершил соединение без сообщения done.")
+
+            if player is None or received_bytes <= 0:
+                raise VoxTTSError("Vox завершил синтез, но не вернул аудиоданные.")
+            player.finish_input()
+            print(f"[VOX] Озвучка завершена; получено {received_bytes} байт PCM.")
+
         except BaseException:
-            was_cancelled = cancel_event.is_set()
-            cancel_event.set()
-            try:
-                websocket.send_json({"type": "cancel"})
-            except Exception:
-                pass
             if player is not None:
-                player.abort()
-            if receiver_thread is not None and receiver_thread.is_alive():
-                websocket.close()
-                receiver_thread.join(timeout=3)
-            if was_cancelled:
-                return
+                if cancel_event.is_set():
+                    player.abort()
+                else:
+                    try:
+                        player.finish_input()
+                    except Exception:
+                        player.abort()
             raise
         finally:
-            websocket.close()
-            if player is not None and cancel_event.is_set():
-                player.abort()
             with self._stream_lock:
-                if self._active_websocket is websocket:
-                    self._active_websocket = None
-                    self._active_player = None
+                self._active_websocket = None
+                self._active_player = None
+                self._active_response = None
+                if self._active_cancel is cancel_event:
                     self._active_cancel = None
 
     def stop_streaming(self) -> None:
-        """Interrupt the active Duplex session and its output queue."""
+        """Interrupt the active Vox HTTP chunk request and audio queue."""
         with self._stream_lock:
             websocket = self._active_websocket
+            response = self._active_response
             player = self._active_player
             cancel_event = self._active_cancel
         if cancel_event is not None:
             cancel_event.set()
+        if response is not None:
+            try:
+                response.close()
+            except Exception:
+                pass
         if websocket is not None:
             try:
                 websocket.send_json({"type": "cancel"})
