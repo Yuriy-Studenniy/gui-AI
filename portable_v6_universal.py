@@ -3222,72 +3222,30 @@ def prepare_speech_audio(text: str, pitch: float, volume_mix: float) -> dict:
 
 
 def speak(text: str):
-    global _counter, _is_bot_speaking, _last_bot_text
-    text = strip_emotion_tags(text)
+    global _is_bot_speaking, _last_bot_text
+    text = strip_emotion_tags(str(text or ""))
 
-    # Если текста нет (модель ответила только командой) — нечего озвучивать,
-    # но тайминг напечатать надо
-    if not text or not text.strip():
+    if not text.strip():
         print("🔇 V ответила только командой, без реплики")
         _print_timing()
         return
 
-    original_text = text
     _is_bot_speaking = True
     _last_bot_text = text
 
-    pitch_offset, pause_before, volume_boost = detect_emotion(text)
-    base_pitch = gui_settings["pitch"]
-    base_volume = gui_settings["volume_mix"]
-    gui_settings["pitch"] = base_pitch + pitch_offset
-    gui_settings["volume_mix"] = max(0.0, min(1.0, base_volume + volume_boost))
-
-    if pause_before > 0:
-        time.sleep(pause_before)
-
     try:
-        # === Новый пайплайн: нарезка + параллельный RVC + склейка ===
-        result = prepare_speech_audio(original_text, gui_settings["pitch"], gui_settings["volume_mix"])
-        if not result:
-            raise RuntimeError("Vox не вернул аудио для этой реплики.")
+        if vox_tts_client is None:
+            raise RuntimeError(
+                "Vox/Qwen3-TTS не запущен. Проверь путь к модели и установку vox-tts "
+                "в текущем Python-окружении."
+            )
 
-        combined_path = result["path"]
-        sentences_data = result["sentences"]
-        emotion = get_emotion_name(original_text)
-
-        # volume_frames для аватара — считаем со склеенного файла
-        volume_frames = analyze_audio_volume(combined_path, frame_ms=80)
-        gui_queue.put(("audio_data", volume_frames))
-        gui_queue.put(("emotion", emotion))
-        gui_queue.put(("talking_start", ""))
-
-        # Обогащаем предложения таймингами слов
-        sents_with_words = []
-        for s in sentences_data:
-            wt = word_timings(s["text"], s["start_ms"], s["duration_ms"])
-            sents_with_words.append({
-                "text": s["text"],
-                "start_ms": s["start_ms"],
-                "duration_ms": s["duration_ms"],
-                "words": wt
-            })
-
-        # Субтитры
-        gui_queue.put(("subtitle_play", (sents_with_words, emotion)))
-
-        # Вокализация (ахала/вздох) — опционально
-        vocal = _get_vocalization(emotion)
-        if vocal:
-            vocal.play()
-            pygame.time.wait(int(vocal.get_length() * 1000))
-
-        # Единый трек — играем целиком, пауз между предложениями нет
-        play_audio(combined_path)
+        # The LLM has already completed. Vox receives sentence chunks in order
+        # through one Duplex connection; PCM playback starts as soon as its queue
+        # has the initial buffer, while Vox continues synthesizing later chunks.
+        vox_tts_client.stream_speak(text, sounddevice_module=sd)
         _print_timing()
-
     finally:
-        gui_settings["pitch"] = base_pitch
-        gui_settings["volume_mix"] = base_volume
         threading.Thread(target=_post_speech_cooldown, daemon=True).start()
 
 def cleanup_temp_files():
@@ -3355,6 +3313,11 @@ def play_audio(filepath):
         pass
 
 def stop_playback():
+    try:
+        if vox_tts_client is not None:
+            vox_tts_client.stop_streaming()
+    except Exception:
+        pass
     try:
         with _mixer_lock:
             if pygame.mixer.music.get_busy():
