@@ -49,6 +49,7 @@ from model_provider import (
     list_ollama_models, test_model_connection,
 )
 from prompt_manager import ensure_prompt_config
+import vox_tts_adapter as _vox_tts_adapter
 from vox_tts_adapter import VoxTTSClient, estimate_sentence_timings
 from semantic_memory_preference import (
     load_semantic_memory_search_preference,
@@ -595,6 +596,8 @@ def load_models(status_callback):
     model = None
     sample_rate = 48000
     status_callback("⏳ Vox / Qwen3-TTS 1.7B Q8 / Vulkan...")
+    print(f"[VOX] Adapter file: {_vox_tts_adapter.__file__}")
+    print(f"[VOX] requests imported in adapter: {hasattr(_vox_tts_adapter, 'requests')}")
     candidate = None
     try:
         candidate = VoxTTSClient()
