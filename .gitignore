@@ -17,3 +17,8 @@ model_settings.json
 model_settings.json.tmp
 prompt_config.json
 prompt_config.json.tmp
+
+# Local Vox TTS settings and server logs
+vox_tts_settings.json
+vox_tts_settings.json.tmp
+vox_v6_server.log
