@@ -18,6 +18,8 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 from typing import Any
 
+import requests
+
 
 
 DEFAULT_VOX_DIR = Path(os.environ.get("VOX_TTS_DIR", r"D:\AI\VoxTest"))
