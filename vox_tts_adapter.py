@@ -596,39 +596,68 @@ class VoxTTSClient:
         if self._started and self.process and self.process.poll() is None:
             return self
 
-        if not Path(self.python_exe).is_file():
-            raise VoxTTSError(f"Python не найден: {self.python_exe}")
-        if not self.model_file.is_file():
+        # Create the log before validating paths. Previously path errors happened
+        # before the log was opened, leaving an empty file and hiding the cause.
+        try:
+            self.base_dir.mkdir(parents=True, exist_ok=True)
+            self.log_file = open(self.log_path, "w", encoding="utf-8", errors="replace")
+        except OSError as exc:
             raise VoxTTSError(
-                "Не найден файл Qwen3-TTS Q8:\n"
-                f"{self.model_file}\n\n"
-                "Проверь VOX_TTS_DIR или VOX_TTS_MODEL."
-            )
-        if not self.voices_dir.is_dir():
-            raise VoxTTSError(
-                "Не найдена папка голосовых профилей:\n"
-                f"{self.voices_dir}\n"
-                "Сохрани .tvoice-профиль из Vox Studio в эту папку."
-            )
+                f"Не удалось создать журнал запуска Vox {self.log_path}: {exc}"
+            ) from exc
 
-        self.data_dir.mkdir(parents=True, exist_ok=True)
-        port = self._free_port()
-        self.base_url = f"http://127.0.0.1:{port}"
-        self.log_file = open(self.log_path, "w", encoding="utf-8", errors="replace")
+        def log_startup(message: str) -> None:
+            try:
+                if self.log_file:
+                    self.log_file.write(str(message).rstrip() + "\\n")
+                    self.log_file.flush()
+            except OSError:
+                pass
 
-        command = [
-            self.python_exe, "-m", "vox", "web",
-            "--models", str(self.model_file),
-            "--voices", str(self.voices_dir),
-            "--data", str(self.data_dir),
-            "--host", "127.0.0.1",
-            "--port", str(port),
-            "--device", self.device,
-            "--secret", self.secret,
-        ]
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        log_startup("=== V6 Vox startup diagnostics ===")
+        log_startup(f"Working directory: {self.base_dir}")
+        log_startup(f"Python executable: {self.python_exe}")
+        log_startup(f"Python exists: {Path(self.python_exe).is_file()}")
+        log_startup(f"Model file: {self.model_file}")
+        log_startup(f"Model exists: {self.model_file.is_file()}")
+        log_startup(f"Voices directory: {self.voices_dir}")
+        log_startup(f"Voices directory exists: {self.voices_dir.is_dir()}")
+        log_startup(f"Device: {self.device}")
+        log_startup(f"Model name: {self.model_name}")
 
         try:
+            if not Path(self.python_exe).is_file():
+                raise VoxTTSError(f"Python не найден: {self.python_exe}")
+            if not self.model_file.is_file():
+                raise VoxTTSError(
+                    "Не найден файл Qwen3-TTS Q8:\\n"
+                    f"{self.model_file}\\n\\n"
+                    "Проверь VOX_TTS_DIR или VOX_TTS_MODEL."
+                )
+            if not self.voices_dir.is_dir():
+                raise VoxTTSError(
+                    "Не найдена папка голосовых профилей:\\n"
+                    f"{self.voices_dir}\\n"
+                    "Сохрани .tvoice-профиль из Vox Studio в эту папку."
+                )
+
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            port = self._free_port()
+            self.base_url = f"http://127.0.0.1:{port}"
+            command = [
+                self.python_exe, "-m", "vox", "web",
+                "--models", str(self.model_file),
+                "--voices", str(self.voices_dir),
+                "--data", str(self.data_dir),
+                "--host", "127.0.0.1",
+                "--port", str(port),
+                "--device", self.device,
+                "--secret", self.secret,
+            ]
+            log_startup(f"Launching Vox on {self.base_url}")
+            log_startup("Command: python -m vox web [model/voices/data arguments omitted]")
+            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
             self.process = subprocess.Popen(
                 command,
                 cwd=str(self.base_dir),
@@ -637,28 +666,33 @@ class VoxTTSClient:
                 text=True,
                 creationflags=creationflags,
             )
+            log_startup(f"Vox process started; PID={self.process.pid}")
 
             deadline = time.monotonic() + 60
             while time.monotonic() < deadline:
                 if self.process.poll() is not None:
                     raise VoxTTSError(
-                        "Vox завершился во время запуска.\n\n" + self._read_log_tail()
+                        "Vox завершился во время запуска.\\n\\n" + self._read_log_tail()
                     )
                 try:
                     health = requests.get(self.base_url + "/health", timeout=1)
                     if health.status_code == 200:
+                        health.close()
+                        log_startup("Health check: OK")
                         break
+                    health.close()
                 except requests.RequestException:
                     time.sleep(0.35)
             else:
                 raise VoxTTSError(
-                    "Vox не запустился за 60 секунд.\n\n" + self._read_log_tail()
+                    "Vox не запустился за 60 секунд.\\n\\n" + self._read_log_tail()
                 )
 
             models = self._json("GET", "/v1/models").get("models", [])
             if not any(row.get("name") == self.model_name for row in models if isinstance(row, dict)):
                 raise VoxTTSError(f"Vox не обнаружил модель {self.model_name}.")
 
+            log_startup(f"Loading model {self.model_name} on {self.device}")
             loaded = self._json("POST", "/v1/models/load", {
                 "name": self.model_name,
                 "device": self.device,
@@ -672,8 +706,10 @@ class VoxTTSClient:
                 f"Qwen3-TTS Q8 загружена на {self.device}; "
                 f"голосовых профилей: {len(self.profile_names)}."
             )
+            log_startup(f"Vox ready. Profiles: {len(self.profile_names)}")
             return self
-        except Exception:
+        except Exception as exc:
+            log_startup(f"STARTUP ERROR: {type(exc).__name__}: {exc}")
             self.close()
             raise
 
