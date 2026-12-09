@@ -140,6 +140,10 @@ class _WebSocketClosed(OSError):
     """Raised when a local Vox Duplex WebSocket closes."""
 
 
+class _DuplexUnavailable(VoxTTSSError):
+    """Raised only when the server does not expose a usable Duplex endpoint."""
+
+
 class _LocalWebSocket:
     """Small RFC 6455 client using only Python's standard library."""
 
@@ -488,6 +492,134 @@ class _PCM16OutputQueue:
             pass
 
 
+class _PygamePCMStreamPlayer:
+    """Buffers incoming PCM frames and plays them as short WAV clips via one Pygame channel."""
+
+    def __init__(
+        self,
+        mixer,
+        sample_rate: int,
+        channel,
+        *,
+        segment_ms: int = 500,
+        initial_buffer_ms: int = 1100,
+    ) -> None:
+        self._mixer = mixer
+        self.sample_rate = int(sample_rate)
+        self._channel = channel
+        self._segment_samples = max(1, self.sample_rate * int(segment_ms) // 1000)
+        self._segment_bytes = self._segment_samples * 2
+        self._initial_samples = max(1, self.sample_rate * int(initial_buffer_ms) // 1000)
+        self._queue: queue.Queue[tuple[Any, int]] = queue.Queue()
+        self._pending = bytearray()
+        self._pending_byte = b""
+        self._queued_samples = 0
+        self._queued_lock = threading.Lock()
+        self._play_event = threading.Event()
+        self._input_done = threading.Event()
+        self._cancel = threading.Event()
+        self._error: Exception | None = None
+        self._thread = threading.Thread(
+            target=self._play_loop,
+            name="v6-vox-pygame-stream",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def _make_sound(self, pcm: bytes):
+        if not pcm or len(pcm) % 2:
+            raise VoxTTSSError("Vox вернул некорректный PCM16-фрагмент.")
+        wav_buffer = io.BytesIO()
+        with wave.open(wav_buffer, "wb") as wav_file:
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(self.sample_rate)
+            wav_file.writeframes(pcm)
+        wav_buffer.seek(0)
+        try:
+            return self._mixer.Sound(file=wav_buffer)
+        except Exception as exc:
+            raise VoxTTSSError(f"Не удалось подготовить PCM-фрагмент для Pygame: {exc}") from exc
+
+    def _enqueue_pcm(self, pcm: bytes) -> None:
+        if not pcm:
+            return
+        sound = self._make_sound(pcm)
+        samples = len(pcm) // 2
+        with self._queued_lock:
+            self._queued_samples += samples
+            should_start = self._queued_samples >= self._initial_samples
+        self._queue.put((sound, samples))
+        if should_start:
+            self._play_event.set()
+
+    def push(self, data: bytes) -> None:
+        if not data or self._cancel.is_set():
+            return
+        payload = self._pending_byte + bytes(data)
+        usable = len(payload) - (len(payload) % 2)
+        self._pending_byte = payload[usable:]
+        if usable:
+            self._pending.extend(payload[:usable])
+        while len(self._pending) >= self._segment_bytes:
+            pcm = bytes(self._pending[:self._segment_bytes])
+            del self._pending[:self._segment_bytes]
+            self._enqueue_pcm(pcm)
+
+    def finish_input(self) -> None:
+        if self._pending_byte:
+            raise VoxTTSSError("Vox завершил Duplex с неполным PCM16-сэмплом.")
+        if self._pending:
+            pcm = bytes(self._pending)
+            self._pending.clear()
+            self._enqueue_pcm(pcm)
+        self._input_done.set()
+        # A short reply may not fill the initial buffer; do not hold it hostage.
+        self._play_event.set()
+
+    def _play_loop(self) -> None:
+        self._play_event.wait()
+        while not self._cancel.is_set():
+            try:
+                sound, samples = self._queue.get(timeout=0.05)
+            except queue.Empty:
+                if self._input_done.is_set():
+                    return
+                continue
+            try:
+                self._channel.play(sound)
+                while self._channel.get_busy():
+                    if self._cancel.wait(0.01):
+                        return
+            except Exception as exc:
+                self._error = exc
+                self._cancel.set()
+                return
+            finally:
+                with self._queued_lock:
+                    self._queued_samples = max(0, self._queued_samples - samples)
+
+    def wait(self) -> None:
+        self._thread.join()
+        if self._error is not None:
+            raise VoxTTSSError(f"Ошибка потокового воспроизведения Pygame: {self._error}") from self._error
+
+    def abort(self) -> None:
+        self._cancel.set()
+        self._play_event.set()
+        try:
+            self._channel.stop()
+        except Exception:
+            pass
+        while True:
+            try:
+                self._queue.get_nowait()
+            except queue.Empty:
+                break
+        if self._thread.is_alive():
+            self._thread.join(timeout=1.0)
+
+
 class VoxTTSClient:
     """Owns a local Vox HTTP process and exposes profile selection + WAV synthesis."""
 
@@ -535,7 +667,7 @@ class VoxTTSClient:
         self._started = False
         self._stream_lock = threading.Lock()
         self._active_websocket: _LocalWebSocket | None = None
-        self._active_player: _PCM16OutputQueue | None = None
+        self._active_player: _PygamePCMStreamPlayer | None = None
         self._active_channel = None
         self._active_response: requests.Response | None = None
         self._active_cancel: threading.Event | None = None
@@ -825,12 +957,14 @@ class VoxTTSClient:
         pygame_module=None,
         max_sentences_per_chunk: int = 2,
     ) -> None:
-        """Play each completed HTTP chunk through V6's existing Pygame mixer.
+        """Speak a completed LLM reply through one Vox Duplex session.
 
-        The LLM has already finished before this method is called. Vox synthesizes
-        one complete sentence group at a time; while the current group plays,
-        the next group is synthesized by the following HTTP request.
-        sounddevice_module remains accepted for compatibility with older callers.
+        The LLM finishes first. The whole answer is then submitted to one
+        persistent model/voice session; PCM frames are buffered and played
+        through V6's existing Pygame mixer. HTTP chunking remains as a
+        compatibility fallback for older Vox builds without /v1/duplex.
+        sounddevice_module and max_sentences_per_chunk remain accepted for
+        compatibility with older callers.
         """
         clean_text = str(text or "").strip()
         if not clean_text:
@@ -841,7 +975,7 @@ class VoxTTSClient:
         profile = str(self.selected_profile or "").strip()
         voice_id = str(self.selected_voice_id or "").strip()
         if not profile or not voice_id:
-            raise VoxTTSError(
+            raise VoxTTSSError(
                 "Не выбран голосовой профиль Vox. Открой настройки → ГОЛОС и выбери профиль и голос."
             )
 
@@ -849,16 +983,178 @@ class VoxTTSClient:
             try:
                 import pygame as pygame_module
             except ImportError as exc:
-                raise VoxTTSError(
+                raise VoxTTSSError(
                     "Для воспроизведения сегментов нужен pygame, используемый аудиосистемой V6."
                 ) from exc
 
         mixer = getattr(pygame_module, "mixer", None)
         if mixer is None or not mixer.get_init():
-            raise VoxTTSError(
+            raise VoxTTSSError(
                 "Аудиомикшер pygame не инициализирован. Проверь запуск аудиосистемы V6."
             )
 
+        try:
+            self._stream_speak_duplex(clean_text, profile, voice_id, mixer)
+        except _DuplexUnavailable as exc:
+            print(f"[VOX] Duplex endpoint недоступен ({exc}); переключаюсь на HTTP-режим.")
+            self._stream_speak_http(clean_text, mixer, max_sentences_per_chunk)
+
+    def _stream_speak_duplex(
+        self,
+        clean_text: str,
+        profile: str,
+        voice_id: str,
+        mixer,
+    ) -> None:
+        channel_count = max(1, int(mixer.get_num_channels()))
+        channel = mixer.Channel(channel_count - 1)
+        cancel_event = threading.Event()
+        websocket = None
+        player = None
+        playback_completed = False
+        received_bytes = 0
+
+        with self._stream_lock:
+            self._active_websocket = None
+            self._active_player = None
+            self._active_channel = channel
+            self._active_response = None
+            self._active_cancel = cancel_event
+
+        try:
+            parsed = urlsplit(self.base_url)
+            ws_scheme = "wss" if parsed.scheme == "https" else "ws"
+            ws_url = (
+                f"{ws_scheme}://{parsed.netloc}/v1/duplex"
+                f"?token={quote(self.secret, safe='')}&model={quote(self.model_name, safe='')}"
+            )
+            try:
+                websocket = _LocalWebSocket(ws_url)
+            except (OSError, _DuplexUnavailable) as exc:
+                raise _DuplexUnavailable(f"не удалось открыть /v1/duplex: {exc}") from exc
+
+            with self._stream_lock:
+                self._active_websocket = websocket
+            if cancel_event.is_set():
+                return
+
+            # Manual commit gives the model the complete finished reply as one
+            # utterance. It still emits audio frames incrementally from this
+            # single session, with one seed and one selected voice.
+            websocket.send_json({
+                "type": "start",
+                "voice": f"{profile}:{voice_id}",
+                "format": "pcm16",
+                "commit": "manual",
+                "idle_ms": 0,
+                "utterance_gap_ms": 0,
+                "on_conflict": "keep",
+                "language": "russian",
+                "seed": secrets.randbits(32) or 1,
+            })
+
+            try:
+                kind, raw = websocket.recv_message()
+            except _WebSocketClosed as exc:
+                if cancel_event.is_set():
+                    return
+                raise VoxTTSSError(f"Vox закрыл Duplex до подтверждения готовности: {exc}") from exc
+
+            if kind != "text":
+                raise VoxTTSSError("Vox Duplex прислал аудио до сообщения ready.")
+            try:
+                ready = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                raise VoxTTSSError(f"Vox прислал некорректный ответ ready: {exc}") from exc
+            if ready.get("type") == "error":
+                raise VoxTTSSError(f"Vox Duplex: {ready.get('message', 'неизвестная ошибка')}")
+            if ready.get("type") != "ready":
+                raise VoxTTSSError(f"Vox Duplex ожидался ready, получено: {ready.get('type')!r}")
+
+            sample_rate = int(ready.get("sample_rate") or 24000)
+            player = _PygamePCMStreamPlayer(
+                mixer,
+                sample_rate,
+                channel,
+                segment_ms=500,
+                initial_buffer_ms=1100,
+            )
+            with self._stream_lock:
+                self._active_player = player
+
+            print(
+                f"[VOX] Duplex готов: один сеанс на весь ответ, "
+                f"{len(clean_text)} символов, {sample_rate} Гц."
+            )
+            if cancel_event.is_set():
+                return
+
+            websocket.send_json({"type": "text", "text": clean_text})
+            websocket.send_json({"type": "end"})
+
+            server_done = False
+            while not cancel_event.is_set():
+                try:
+                    kind, payload = websocket.recv_message()
+                except _WebSocketClosed as exc:
+                    if cancel_event.is_set():
+                        break
+                    raise VoxTTSSError(f"Соединение с Vox Duplex оборвалось: {exc}") from exc
+
+                if kind == "binary":
+                    if payload:
+                        player.push(payload)
+                        received_bytes += len(payload)
+                    continue
+
+                try:
+                    event = json.loads(payload.decode("utf-8"))
+                except (UnicodeDecodeError, ValueError) as exc:
+                    raise VoxTTSSError(f"Vox прислал некорректное Duplex-событие: {exc}") from exc
+
+                event_type = event.get("type")
+                if event_type == "error":
+                    raise VoxTTSSError(f"Vox Duplex: {event.get('message', 'ошибка генерации')}")
+                if event_type == "done":
+                    server_done = True
+                    stats = event.get("stats") or {}
+                    print(f"[VOX] Duplex завершил генерацию; статистика: {stats}")
+                    break
+
+            if cancel_event.is_set():
+                return
+            if not server_done:
+                raise VoxTTSSError("Vox Duplex завершил соединение без события done.")
+            if received_bytes <= 0:
+                raise VoxTTSSError("Vox Duplex завершил генерацию, но не вернул аудиоданные.")
+
+            player.finish_input()
+            player.wait()
+            if cancel_event.is_set():
+                return
+            playback_completed = True
+            audio_seconds = received_bytes / 2 / sample_rate
+            print(
+                f"[VOX] Duplex-озвучка завершена: {audio_seconds:.1f} с аудио, "
+                f"{received_bytes} байт PCM; одна сессия."
+            )
+        finally:
+            if websocket is not None:
+                websocket.close()
+            if player is not None and not playback_completed:
+                player.abort()
+            with self._stream_lock:
+                self._active_websocket = None
+                self._active_player = None
+                self._active_channel = None
+                self._active_response = None
+                if self._active_cancel is cancel_event:
+                    self._active_cancel = None
+
+    def _stream_speak_http(self, clean_text: str, mixer, max_sentences_per_chunk: int) -> None:
+        """Compatibility path for Vox builds that predate the Duplex endpoint."""
+        profile = str(self.selected_profile or "").strip()
+        voice_id = str(self.selected_voice_id or "").strip()
         chunks = split_tts_text(clean_text, max_sentences=max_sentences_per_chunk)
         if not chunks:
             return
@@ -881,7 +1177,7 @@ class VoxTTSClient:
                 if cancel_event.is_set():
                     break
 
-                print(f"[VOX] Синтез фрагмента {chunk_index}/{len(chunks)}...")
+                print(f"[VOX] HTTP fallback: синтез фрагмента {chunk_index}/{len(chunks)}...")
                 response = self._request(
                     "POST",
                     "/v1/speak",
@@ -916,16 +1212,14 @@ class VoxTTSClient:
                 if cancel_event.is_set():
                     break
                 if not pcm_data:
-                    raise VoxTTSError(
+                    raise VoxTTSSError(
                         f"Vox не вернул аудиоданные для фрагмента {chunk_index}/{len(chunks)}."
                     )
                 if len(pcm_data) % 2:
-                    raise VoxTTSError(
+                    raise VoxTTSSError(
                         f"Vox вернул неполный PCM16-сэмпл во фрагменте {chunk_index}/{len(chunks)}."
                     )
 
-                # Wrap raw PCM16 in a WAV container. Pygame's existing mixer
-                # handles device output and sample-rate conversion for V6.
                 wav_buffer = io.BytesIO()
                 with wave.open(wav_buffer, "wb") as wav_file:
                     wav_file.setnchannels(1)
@@ -936,12 +1230,10 @@ class VoxTTSClient:
                 try:
                     sound = mixer.Sound(file=wav_buffer)
                 except Exception as exc:
-                    raise VoxTTSError(
+                    raise VoxTTSSError(
                         f"Не удалось подготовить аудио фрагмента {chunk_index}: {exc}"
                     ) from exc
 
-                # Do not interrupt the previous fragment if synthesis of this
-                # one finished early. Wait for the dedicated channel to become free.
                 while channel.get_busy():
                     if cancel_event.wait(0.025):
                         break
@@ -951,7 +1243,7 @@ class VoxTTSClient:
                 try:
                     channel.play(sound)
                 except Exception as exc:
-                    raise VoxTTSError(
+                    raise VoxTTSSError(
                         f"Не удалось воспроизвести фрагмент {chunk_index} через pygame: {exc}"
                     ) from exc
 
@@ -959,7 +1251,7 @@ class VoxTTSClient:
                 received_bytes += len(pcm_data)
                 duration = getattr(sound, "get_length", lambda: 0.0)()
                 print(
-                    f"[VOX] Фрагмент {chunk_index}/{len(chunks)} запущен; "
+                    f"[VOX] HTTP fallback: фрагмент {chunk_index}/{len(chunks)} запущен; "
                     f"{len(pcm_data)} байт PCM, примерно {duration:.1f} с."
                 )
 
@@ -971,9 +1263,8 @@ class VoxTTSClient:
                 return
 
             if not sounds or received_bytes <= 0:
-                raise VoxTTSError("Vox завершил синтез, но не вернул аудиоданные.")
+                raise VoxTTSSError("Vox завершил синтез, но не вернул аудиоданные.")
 
-            # Keep the final segment playing before the speaking state is released.
             while channel.get_busy():
                 if cancel_event.wait(0.025):
                     break
@@ -984,8 +1275,7 @@ class VoxTTSClient:
                     pass
                 return
 
-            print(f"[VOX] Озвучка завершена; получено {received_bytes} байт PCM.")
-
+            print(f"[VOX] HTTP fallback: озвучка завершена; получено {received_bytes} байт PCM.")
         except BaseException:
             if cancel_event.is_set():
                 try:
@@ -1019,10 +1309,6 @@ class VoxTTSClient:
             except Exception:
                 pass
         if websocket is not None:
-            try:
-                websocket.send_json({"type": "cancel"})
-            except Exception:
-                pass
             websocket.close()
         if player is not None:
             player.abort()
