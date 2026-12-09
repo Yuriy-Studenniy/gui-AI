@@ -190,7 +190,7 @@ class _LocalWebSocket:
             header, remainder = bytes(response).split(b"\r\n\r\n", 1)
             lines = header.decode("latin-1").split("\r\n")
             if not lines or " 101 " not in f" {lines[0]} ":
-                raise VoxTTSError(f"Vox отклонил WebSocket: {lines[0] if lines else 'нет ответа'}")
+                raise _DuplexUnavailable(f"Vox отклонил WebSocket: {lines[0] if lines else 'нет ответа'}")
             headers: dict[str, str] = {}
             for line in lines[1:]:
                 if ":" in line:
@@ -200,7 +200,7 @@ class _LocalWebSocket:
                 hashlib.sha1(key.encode("ascii") + self._GUID).digest()
             ).decode("ascii")
             if headers.get("sec-websocket-accept") != expected:
-                raise VoxTTSError("Vox вернул некорректный Sec-WebSocket-Accept.")
+                raise _DuplexUnavailable("Vox вернул некорректный Sec-WebSocket-Accept.")
             self._buffer.extend(remainder)
             self._socket.settimeout(None)
         except Exception:
