@@ -1,18 +1,23 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
+import queue
+import re
 import secrets
 import socket
+import struct
 import subprocess
 import sys
+import threading
 import time
 import wave
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from typing import Any
 
-import requests
 
 
 DEFAULT_VOX_DIR = Path(os.environ.get("VOX_TTS_DIR", r"D:\AI\VoxTest"))
@@ -53,6 +58,420 @@ def estimate_sentence_timings(sentences: list[str], duration_ms: int) -> list[di
         })
         cursor += segment_duration
     return result
+
+
+_SENTENCE_ABBREVIATIONS = {
+    "т.", "т.д.", "т.п.", "т.е.", "г.", "ул.", "д.", "им.", "см.", "ст.", "др.", "проф.",
+}
+
+
+def split_tts_text(text: str, max_sentences: int = 2) -> list[str]:
+    """Split a finished LLM reply into chunks of up to two complete sentences."""
+    source = str(text or "").strip()
+    if not source:
+        return []
+
+    sentences: list[str] = []
+    start = 0
+    index = 0
+    closing = "\"'»”’)]}"
+
+    while index < len(source):
+        char = source[index]
+        if char in ".!?…":
+            end = index + 1
+            while end < len(source) and source[end] in ".!?…":
+                end += 1
+            while end < len(source) and source[end] in closing:
+                end += 1
+
+            at_boundary = end == len(source) or source[end].isspace()
+            prefix = source[start:index + 1].lower().rstrip()
+            last_token = re.search(r"[\w.]+$", prefix)
+            abbreviation = bool(last_token and last_token.group(0) in _SENTENCE_ABBREVIATIONS)
+
+            # A dot inside a decimal or abbreviation is not a sentence boundary.
+            decimal_dot = (
+                char == "."
+                and index > 0
+                and index + 1 < len(source)
+                and source[index - 1].isdigit()
+                and source[index + 1].isdigit()
+            )
+            if at_boundary and not abbreviation and not decimal_dot:
+                piece = source[start:end].strip()
+                if piece:
+                    sentences.append(piece)
+                start = end
+                while start < len(source) and source[start].isspace():
+                    start += 1
+                index = start
+                continue
+            index = end
+            continue
+
+        # A line break is also a safe boundary for paragraphs and list items.
+        if char == "\n":
+            piece = source[start:index].strip()
+            if piece:
+                sentences.append(piece)
+            start = index + 1
+            while start < len(source) and source[start] in "\r\n":
+                start += 1
+            index = start
+            continue
+        index += 1
+
+    tail = source[start:].strip()
+    if tail:
+        sentences.append(tail)
+
+    group_size = max(1, int(max_sentences))
+    return [
+        " ".join(sentences[offset:offset + group_size])
+        for offset in range(0, len(sentences), group_size)
+    ]
+
+
+class _WebSocketClosed(OSError):
+    """Raised when a local Vox Duplex WebSocket closes."""
+
+
+class _LocalWebSocket:
+    """Small RFC 6455 client using only Python's standard library."""
+
+    _GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+    _MAX_MESSAGE = 128 << 20
+
+    def __init__(self, url: str, timeout: float = 15.0) -> None:
+        parsed = urlsplit(url)
+        if parsed.scheme != "ws" or not parsed.hostname:
+            raise VoxTTSError("Для Vox Duplex ожидался локальный адрес ws://.")
+
+        port = parsed.port or 80
+        self._socket = socket.create_connection((parsed.hostname, port), timeout=timeout)
+        self._socket.settimeout(timeout)
+        self._buffer = bytearray()
+        self._send_lock = threading.Lock()
+        self._closed = False
+
+        key = base64.b64encode(secrets.token_bytes(16)).decode("ascii")
+        path = parsed.path or "/"
+        if parsed.query:
+            path += "?" + parsed.query
+        host = parsed.netloc
+        request = (
+            f"GET {path} HTTP/1.1\r\n"
+            f"Host: {host}\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {key}\r\n"
+            "Sec-WebSocket-Version: 13\r\n"
+            "\r\n"
+        ).encode("ascii")
+        try:
+            self._socket.sendall(request)
+            response = bytearray()
+            while b"\r\n\r\n" not in response:
+                block = self._socket.recv(4096)
+                if not block:
+                    raise _WebSocketClosed("Vox закрыл соединение во время WebSocket handshake.")
+                response.extend(block)
+                if len(response) > 65536:
+                    raise VoxTTSError("Слишком большой HTTP-заголовок WebSocket от Vox.")
+
+            header, remainder = bytes(response).split(b"\r\n\r\n", 1)
+            lines = header.decode("latin-1").split("\r\n")
+            if not lines or " 101 " not in f" {lines[0]} ":
+                raise VoxTTSError(f"Vox отклонил WebSocket: {lines[0] if lines else 'нет ответа'}")
+            headers: dict[str, str] = {}
+            for line in lines[1:]:
+                if ":" in line:
+                    name, value = line.split(":", 1)
+                    headers[name.strip().lower()] = value.strip()
+            expected = base64.b64encode(
+                hashlib.sha1(key.encode("ascii") + self._GUID).digest()
+            ).decode("ascii")
+            if headers.get("sec-websocket-accept") != expected:
+                raise VoxTTSError("Vox вернул некорректный Sec-WebSocket-Accept.")
+            self._buffer.extend(remainder)
+            self._socket.settimeout(None)
+        except Exception:
+            self._socket.close()
+            raise
+
+    def _send_frame(self, opcode: int, payload: bytes) -> None:
+        if self._closed and opcode != 0x8:
+            raise _WebSocketClosed("WebSocket уже закрыт.")
+        mask = secrets.token_bytes(4)
+        size = len(payload)
+        first = bytes((0x80 | (opcode & 0x0F),))
+        if size < 126:
+            header = first + bytes((0x80 | size,))
+        elif size < 65536:
+            header = first + bytes((0x80 | 126,)) + struct.pack(">H", size)
+        else:
+            header = first + bytes((0x80 | 127,)) + struct.pack(">Q", size)
+        masked = bytes(value ^ mask[index & 3] for index, value in enumerate(payload))
+        with self._send_lock:
+            self._socket.sendall(header + mask + masked)
+
+    def send_json(self, payload: dict[str, Any]) -> None:
+        self._send_frame(
+            0x1,
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
+        )
+
+    def _read_exact(self, size: int) -> bytes:
+        while len(self._buffer) < size:
+            block = self._socket.recv(max(4096, size - len(self._buffer)))
+            if not block:
+                raise _WebSocketClosed("Соединение с Vox Duplex закрыто.")
+            self._buffer.extend(block)
+        result = bytes(self._buffer[:size])
+        del self._buffer[:size]
+        return result
+
+    def recv_message(self) -> tuple[str, bytes]:
+        message_opcode: int | None = None
+        payload = bytearray()
+
+        while True:
+            first, second = self._read_exact(2)
+            final = bool(first & 0x80)
+            opcode = first & 0x0F
+            if first & 0x70:
+                raise VoxTTSError("Vox использовал неподдерживаемое WebSocket-расширение.")
+
+            masked = bool(second & 0x80)
+            size = second & 0x7F
+            if size == 126:
+                size = struct.unpack(">H", self._read_exact(2))[0]
+            elif size == 127:
+                size = struct.unpack(">Q", self._read_exact(8))[0]
+            if size > self._MAX_MESSAGE:
+                raise VoxTTSError("Vox прислал слишком большой WebSocket-кадр.")
+
+            mask = self._read_exact(4) if masked else b""
+            frame = self._read_exact(size) if size else b""
+            if mask:
+                frame = bytes(value ^ mask[index & 3] for index, value in enumerate(frame))
+
+            if opcode == 0x9:  # ping
+                self._send_frame(0xA, frame)
+                continue
+            if opcode == 0xA:  # pong
+                continue
+            if opcode == 0x8:
+                raise _WebSocketClosed("Vox завершил WebSocket-сессию.")
+            if opcode in (0x1, 0x2):
+                if message_opcode is not None:
+                    raise VoxTTSError("Некорректная фрагментация WebSocket от Vox.")
+                message_opcode = opcode
+                payload = bytearray(frame)
+            elif opcode == 0x0:
+                if message_opcode is None:
+                    raise VoxTTSError("Получен WebSocket continuation без начального кадра.")
+                payload.extend(frame)
+            else:
+                raise VoxTTSError(f"Неизвестный WebSocket opcode: {opcode}")
+
+            if len(payload) > self._MAX_MESSAGE:
+                raise VoxTTSError("Vox прислал слишком большое WebSocket-сообщение.")
+            if final:
+                kind = "text" if message_opcode == 0x1 else "binary"
+                return kind, bytes(payload)
+
+    def close(self) -> None:
+        if not self._closed:
+            try:
+                self._send_frame(0x8, struct.pack(">H", 1000))
+            except OSError:
+                pass
+            self._closed = True
+        try:
+            self._socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        try:
+            self._socket.close()
+        except OSError:
+            pass
+
+
+class _PCM16OutputQueue:
+    """Continuously plays incoming mono PCM16 frames through sounddevice."""
+
+    def __init__(
+        self,
+        sample_rate: int,
+        sounddevice_module=None,
+        *,
+        blocksize: int = 1024,
+        initial_buffer_ms: int = 250,
+    ) -> None:
+        try:
+            import numpy as np
+            if sounddevice_module is None:
+                import sounddevice as sounddevice_module
+        except ImportError as exc:
+            raise VoxTTSError(
+                "Для потокового воспроизведения нужен установленный sounddevice."
+            ) from exc
+
+        self._np = np
+        self._sd = sounddevice_module
+        self.sample_rate = int(sample_rate)
+        self._queue: queue.Queue[bytes] = queue.Queue()
+        self._input_done = threading.Event()
+        self._drained = threading.Event()
+        self._state_lock = threading.Lock()
+        self._started = False
+        self._stream_lock = threading.Lock()
+        self._active_websocket: _LocalWebSocket | None = None
+        self._active_player: _PCM16OutputQueue | None = None
+        self._active_cancel: threading.Event | None = None
+        self._closed = False
+        self._received_samples = 0
+        self._start_threshold = max(1, self.sample_rate * max(0, int(initial_buffer_ms)) // 1000)
+        self._current = None
+        self._current_offset = 0
+        self._pending_byte = b""
+
+        try:
+            self._stream = self._sd.OutputStream(
+                samplerate=self.sample_rate,
+                channels=1,
+                dtype="int16",
+                blocksize=int(blocksize),
+                callback=self._callback,
+                start=False,
+            )
+        except Exception as exc:
+            raise VoxTTSError(f"Не удалось открыть аудиовыход {self.sample_rate} Гц: {exc}") from exc
+
+    def _start_stream(self) -> None:
+        with self._state_lock:
+            if self._started or self._closed:
+                return
+            self._started = True
+        try:
+            self._stream.start()
+        except Exception as exc:
+            with self._state_lock:
+                self._started = False
+            raise VoxTTSError(f"Не удалось запустить аудиовыход: {exc}") from exc
+
+    def push(self, data: bytes) -> None:
+        if not data:
+            return
+        with self._state_lock:
+            if self._closed:
+                return
+
+        payload = self._pending_byte + bytes(data)
+        self._pending_byte = payload[-1:] if len(payload) % 2 else b""
+        if self._pending_byte:
+            payload = payload[:-1]
+        if not payload:
+            return
+
+        samples = len(payload) // 2
+        self._queue.put(payload)
+        with self._state_lock:
+            self._received_samples += samples
+            should_start = self._received_samples >= self._start_threshold
+        if should_start:
+            self._start_stream()
+
+    def _callback(self, outdata, frames, _time_info, _status) -> None:
+        outdata.fill(0)
+        filled = 0
+
+        while filled < frames:
+            if self._current is None:
+                try:
+                    raw = self._queue.get_nowait()
+                except queue.Empty:
+                    if self._input_done.is_set():
+                        self._drained.set()
+                        raise self._sd.CallbackStop
+                    break
+                self._current = self._np.frombuffer(raw, dtype="<i2")
+                self._current_offset = 0
+
+            available = len(self._current) - self._current_offset
+            take = min(frames - filled, available)
+            if take <= 0:
+                self._queue.task_done()
+                self._current = None
+                self._current_offset = 0
+                continue
+
+            outdata[filled:filled + take, 0] = self._current[
+                self._current_offset:self._current_offset + take
+            ]
+            filled += take
+            self._current_offset += take
+
+            if self._current_offset >= len(self._current):
+                self._queue.task_done()
+                self._current = None
+                self._current_offset = 0
+
+    def finish_input(self) -> None:
+        with self._state_lock:
+            if self._closed:
+                return
+            if self._pending_byte:
+                raise VoxTTSError("Vox вернул неполный PCM16-сэмпл.")
+            received = self._received_samples
+        self._input_done.set()
+
+        if received:
+            self._start_stream()
+            while not self._drained.wait(0.1):
+                with self._state_lock:
+                    if self._closed:
+                        return
+                if not getattr(self._stream, "active", True):
+                    raise VoxTTSError("Аудиовыход остановился до окончания воспроизведения.")
+            try:
+                self._stream.stop()
+            except Exception:
+                pass
+
+        with self._state_lock:
+            if self._closed:
+                return
+            self._closed = True
+        try:
+            self._stream.close()
+        except Exception:
+            pass
+
+    def abort(self) -> None:
+        self._input_done.set()
+        with self._state_lock:
+            if self._closed:
+                return
+            self._closed = True
+            started = self._started
+        if started:
+            try:
+                self._stream.abort()
+            except Exception:
+                pass
+        while True:
+            try:
+                self._queue.get_nowait()
+                self._queue.task_done()
+            except queue.Empty:
+                break
+        try:
+            self._stream.close()
+        except Exception:
+            pass
 
 
 class VoxTTSClient:
@@ -342,6 +761,175 @@ class VoxTTSClient:
         )
         os.replace(temporary, self.selection_path)
 
+    def stream_speak(
+        self,
+        text: str,
+        *,
+        sounddevice_module=None,
+        max_sentences_per_chunk: int = 2,
+    ) -> None:
+        """Speak a completed reply through one Vox Duplex session and one PCM queue."""
+        clean_text = str(text or "").strip()
+        if not clean_text:
+            return
+        if not self._started or not self.process or self.process.poll() is not None:
+            self.start()
+
+        profile = str(self.selected_profile or "").strip()
+        voice_id = str(self.selected_voice_id or "").strip()
+        if not profile or not voice_id:
+            raise VoxTTSError(
+                "Не выбран голосовой профиль Vox. Открой настройки → ГОЛОС и выбери профиль и голос."
+            )
+
+        chunks = split_tts_text(clean_text, max_sentences=max_sentences_per_chunk)
+        if not chunks:
+            return
+
+        base = urlsplit(self.base_url)
+        if not base.netloc:
+            raise VoxTTSError("Vox HTTP-сервер ещё не готов.")
+        ws_url = (
+            f"ws://{base.netloc}/v1/duplex"
+            f"?token={quote(self.secret, safe='')}&model={quote(self.model_name, safe='')}"
+        )
+        websocket = _LocalWebSocket(ws_url)
+        player: _PCM16OutputQueue | None = None
+        cancel_event = threading.Event()
+        receiver_thread: threading.Thread | None = None
+        receiver_errors: list[BaseException] = []
+        received_audio = [0]
+        completed = threading.Event()
+
+        with self._stream_lock:
+            self._active_websocket = websocket
+            self._active_player = None
+            self._active_cancel = cancel_event
+
+        try:
+            websocket.send_json({
+                "type": "start",
+                "voice": f"{profile}:{voice_id}",
+                "format": "pcm16",
+                "commit": "manual",
+                "idle_ms": 0,
+                "utterance_gap_ms": 0,
+            })
+            kind, payload = websocket.recv_message()
+            if kind != "text":
+                raise VoxTTSError("Vox не прислал подтверждение готовности Duplex-сессии.")
+            try:
+                ready = json.loads(payload.decode("utf-8"))
+            except (UnicodeDecodeError, ValueError) as exc:
+                raise VoxTTSError("Vox прислал некорректный ответ готовности Duplex.") from exc
+            if ready.get("type") == "error":
+                raise VoxTTSError(str(ready.get("message") or "Ошибка запуска Vox Duplex."))
+            if ready.get("type") != "ready":
+                raise VoxTTSError(f"Неожиданный ответ Vox Duplex: {ready}")
+            sample_rate = int(ready.get("sample_rate") or 24000)
+            player = _PCM16OutputQueue(sample_rate, sounddevice_module=sounddevice_module)
+            with self._stream_lock:
+                self._active_player = player
+
+            def receive_audio() -> None:
+                try:
+                    while not cancel_event.is_set():
+                        message_kind, message_payload = websocket.recv_message()
+                        if message_kind == "binary":
+                            if message_payload:
+                                player.push(message_payload)
+                                received_audio[0] += len(message_payload)
+                            continue
+
+                        try:
+                            message = json.loads(message_payload.decode("utf-8"))
+                        except (UnicodeDecodeError, ValueError) as exc:
+                            raise VoxTTSError("Vox прислал некорректное управляющее сообщение.") from exc
+                        message_type = message.get("type")
+                        if message_type == "error":
+                            raise VoxTTSError(str(message.get("message") or "Ошибка синтеза Vox."))
+                        if message_type == "done":
+                            completed.set()
+                            break
+                except _WebSocketClosed as exc:
+                    if not cancel_event.is_set() and not completed.is_set():
+                        receiver_errors.append(VoxTTSError(str(exc)))
+                except BaseException as exc:
+                    if not cancel_event.is_set():
+                        receiver_errors.append(exc)
+                finally:
+                    try:
+                        player.finish_input()
+                    except BaseException as exc:
+                        if not cancel_event.is_set():
+                            receiver_errors.append(exc)
+
+            receiver_thread = threading.Thread(
+                target=receive_audio,
+                name="vox-duplex-audio",
+                daemon=True,
+            )
+            receiver_thread.start()
+
+            for chunk in chunks:
+                if cancel_event.is_set():
+                    break
+                if receiver_errors:
+                    raise receiver_errors[0]
+                websocket.send_json({"type": "text", "text": chunk})
+                websocket.send_json({"type": "flush"})
+
+            if not cancel_event.is_set():
+                websocket.send_json({"type": "end"})
+
+            receiver_thread.join()
+            if cancel_event.is_set():
+                return
+            if receiver_errors:
+                raise receiver_errors[0]
+            if received_audio[0] <= 0:
+                raise VoxTTSError("Vox завершил Duplex-сессию, но не вернул аудио.")
+            if not completed.is_set():
+                raise VoxTTSError("Vox завершил соединение без сообщения done.")
+        except BaseException:
+            cancel_event.set()
+            try:
+                websocket.send_json({"type": "cancel"})
+            except Exception:
+                pass
+            if player is not None:
+                player.abort()
+            if receiver_thread is not None and receiver_thread.is_alive():
+                websocket.close()
+                receiver_thread.join(timeout=3)
+            raise
+        finally:
+            websocket.close()
+            if player is not None and cancel_event.is_set():
+                player.abort()
+            with self._stream_lock:
+                if self._active_websocket is websocket:
+                    self._active_websocket = None
+                    self._active_player = None
+                    self._active_cancel = None
+
+    def stop_streaming(self) -> None:
+        """Interrupt the active Duplex session and its output queue."""
+        with self._stream_lock:
+            websocket = self._active_websocket
+            player = self._active_player
+            cancel_event = self._active_cancel
+        if cancel_event is not None:
+            cancel_event.set()
+        if websocket is not None:
+            try:
+                websocket.send_json({"type": "cancel"})
+            except Exception:
+                pass
+            websocket.close()
+        if player is not None:
+            player.abort()
+
     def synthesize_wav(
         self,
         text: str,
@@ -408,6 +996,7 @@ class VoxTTSClient:
         return target
 
     def close(self) -> None:
+        self.stop_streaming()
         self._started = False
         process = self.process
         self.process = None
