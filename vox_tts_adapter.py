@@ -337,25 +337,35 @@ class _PCM16OutputQueue:
         self._current_offset = 0
         self._pending_byte = b""
 
+        self._blocksize = int(blocksize)
+        # Do not open the audio device until Vox has actually generated PCM.
+        # This lets synthesis start first; an audio-device issue must not prevent
+        # the text from ever reaching the TTS engine.
+        self._stream = None
+
+    def _start_stream(self) -> None:
+        # sounddevice.OutputStream starts when constructed. Create it lazily,
+        # only after the first PCM buffer has arrived from Vox.
+        with self._state_lock:
+            if self._started or self._closed:
+                return
+            self._started = True
         try:
             self._stream = self._sd.OutputStream(
                 samplerate=self.sample_rate,
                 channels=1,
                 dtype="int16",
-                blocksize=int(blocksize),
+                blocksize=self._blocksize,
                 callback=self._callback,
             )
-        except Exception as exc:
-            raise VoxTTSError(f"Не удалось открыть аудиовыход {self.sample_rate} Гц: {exc}") from exc
-
-    def _start_stream(self) -> None:
-        # sounddevice.OutputStream starts when constructed. Keep its callback
-        # silent until enough PCM has been queued, then release audio playback.
-        with self._state_lock:
-            if self._started or self._closed:
-                return
-            self._started = True
             self._started_event.set()
+        except Exception as exc:
+            with self._state_lock:
+                self._started = False
+            raise VoxTTSError(
+                f"Vox уже начал отдавать аудио, но не удалось открыть выход "
+                f"{self.sample_rate} Гц: {exc}"
+            ) from exc
 
     def push(self, data: bytes) -> None:
         if not data:
@@ -383,7 +393,7 @@ class _PCM16OutputQueue:
         outdata.fill(0)
         # The OutputStream is already running, but do not consume queued PCM
         # until the initial buffer threshold (or end-of-input) is reached.
-        if not self._started_event.is_set() and not self._input_done.is_set():
+        if not self._started_event.is_set():
             return
         filled = 0
 
@@ -436,7 +446,8 @@ class _PCM16OutputQueue:
                 if not getattr(self._stream, "active", True):
                     raise VoxTTSError("Аудиовыход остановился до окончания воспроизведения.")
             try:
-                self._stream.stop()
+                if self._stream is not None:
+                    self._stream.stop()
             except Exception:
                 pass
 
@@ -445,7 +456,8 @@ class _PCM16OutputQueue:
                 return
             self._closed = True
         try:
-            self._stream.close()
+            if self._stream is not None:
+                self._stream.close()
         except Exception:
             pass
 
@@ -455,10 +467,11 @@ class _PCM16OutputQueue:
             if self._closed:
                 return
             self._closed = True
-        # OutputStream starts during construction, even while the callback is
-        # gated on the initial PCM buffer.
+        # The stream may still be unopened if Vox was cancelled before
+        # returning its first audio frame.
         try:
-            self._stream.abort()
+            if self._stream is not None:
+                self._stream.abort()
         except Exception:
             pass
         while True:
@@ -468,7 +481,8 @@ class _PCM16OutputQueue:
             except queue.Empty:
                 break
         try:
-            self._stream.close()
+            if self._stream is not None:
+                self._stream.close()
         except Exception:
             pass
 
