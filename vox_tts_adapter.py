@@ -814,6 +814,7 @@ class VoxTTSClient:
                 "commit": "manual",
                 "idle_ms": 0,
                 "utterance_gap_ms": 0,
+                "language": "russian",
             })
             kind, payload = websocket.recv_message()
             if kind != "text":
@@ -892,6 +893,7 @@ class VoxTTSClient:
             if not completed.is_set():
                 raise VoxTTSError("Vox завершил соединение без сообщения done.")
         except BaseException:
+            was_cancelled = cancel_event.is_set()
             cancel_event.set()
             try:
                 websocket.send_json({"type": "cancel"})
@@ -902,6 +904,8 @@ class VoxTTSClient:
             if receiver_thread is not None and receiver_thread.is_alive():
                 websocket.close()
                 receiver_thread.join(timeout=3)
+            if was_cancelled:
+                return
             raise
         finally:
             websocket.close()
