@@ -361,7 +361,7 @@ class VoxPygamePCMPlayerTests(unittest.TestCase):
         )
         # Split one 60-sample PCM stream across odd-sized network frames.
         player.push(b"\x01")
-        player.push(b"\x00" * 99)
+        player.push(b"\x00" * 119)
         player.finish_input()
         player.wait()
 
