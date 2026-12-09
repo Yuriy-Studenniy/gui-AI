@@ -140,7 +140,7 @@ class _WebSocketClosed(OSError):
     """Raised when a local Vox Duplex WebSocket closes."""
 
 
-class _DuplexUnavailable(VoxTTSSError):
+class _DuplexUnavailable(VoxTTSError):
     """Raised only when the server does not expose a usable Duplex endpoint."""
 
 
@@ -528,7 +528,7 @@ class _PygamePCMStreamPlayer:
 
     def _make_sound(self, pcm: bytes):
         if not pcm or len(pcm) % 2:
-            raise VoxTTSSError("Vox вернул некорректный PCM16-фрагмент.")
+            raise VoxTTSError("Vox вернул некорректный PCM16-фрагмент.")
         wav_buffer = io.BytesIO()
         with wave.open(wav_buffer, "wb") as wav_file:
             wav_file.setnchannels(1)
@@ -539,7 +539,7 @@ class _PygamePCMStreamPlayer:
         try:
             return self._mixer.Sound(file=wav_buffer)
         except Exception as exc:
-            raise VoxTTSSError(f"Не удалось подготовить PCM-фрагмент для Pygame: {exc}") from exc
+            raise VoxTTSError(f"Не удалось подготовить PCM-фрагмент для Pygame: {exc}") from exc
 
     def _enqueue_pcm(self, pcm: bytes) -> None:
         if not pcm:
@@ -568,7 +568,7 @@ class _PygamePCMStreamPlayer:
 
     def finish_input(self) -> None:
         if self._pending_byte:
-            raise VoxTTSSError("Vox завершил Duplex с неполным PCM16-сэмплом.")
+            raise VoxTTSError("Vox завершил Duplex с неполным PCM16-сэмплом.")
         if self._pending:
             pcm = bytes(self._pending)
             self._pending.clear()
@@ -602,7 +602,7 @@ class _PygamePCMStreamPlayer:
     def wait(self) -> None:
         self._thread.join()
         if self._error is not None:
-            raise VoxTTSSError(f"Ошибка потокового воспроизведения Pygame: {self._error}") from self._error
+            raise VoxTTSError(f"Ошибка потокового воспроизведения Pygame: {self._error}") from self._error
 
     def abort(self) -> None:
         self._cancel.set()
@@ -975,7 +975,7 @@ class VoxTTSClient:
         profile = str(self.selected_profile or "").strip()
         voice_id = str(self.selected_voice_id or "").strip()
         if not profile or not voice_id:
-            raise VoxTTSSError(
+            raise VoxTTSError(
                 "Не выбран голосовой профиль Vox. Открой настройки → ГОЛОС и выбери профиль и голос."
             )
 
@@ -983,13 +983,13 @@ class VoxTTSClient:
             try:
                 import pygame as pygame_module
             except ImportError as exc:
-                raise VoxTTSSError(
+                raise VoxTTSError(
                     "Для воспроизведения сегментов нужен pygame, используемый аудиосистемой V6."
                 ) from exc
 
         mixer = getattr(pygame_module, "mixer", None)
         if mixer is None or not mixer.get_init():
-            raise VoxTTSSError(
+            raise VoxTTSError(
                 "Аудиомикшер pygame не инициализирован. Проверь запуск аудиосистемы V6."
             )
 
@@ -1058,18 +1058,18 @@ class VoxTTSClient:
             except _WebSocketClosed as exc:
                 if cancel_event.is_set():
                     return
-                raise VoxTTSSError(f"Vox закрыл Duplex до подтверждения готовности: {exc}") from exc
+                raise VoxTTSError(f"Vox закрыл Duplex до подтверждения готовности: {exc}") from exc
 
             if kind != "text":
-                raise VoxTTSSError("Vox Duplex прислал аудио до сообщения ready.")
+                raise VoxTTSError("Vox Duplex прислал аудио до сообщения ready.")
             try:
                 ready = json.loads(raw.decode("utf-8"))
             except (UnicodeDecodeError, ValueError) as exc:
-                raise VoxTTSSError(f"Vox прислал некорректный ответ ready: {exc}") from exc
+                raise VoxTTSError(f"Vox прислал некорректный ответ ready: {exc}") from exc
             if ready.get("type") == "error":
-                raise VoxTTSSError(f"Vox Duplex: {ready.get('message', 'неизвестная ошибка')}")
+                raise VoxTTSError(f"Vox Duplex: {ready.get('message', 'неизвестная ошибка')}")
             if ready.get("type") != "ready":
-                raise VoxTTSSError(f"Vox Duplex ожидался ready, получено: {ready.get('type')!r}")
+                raise VoxTTSError(f"Vox Duplex ожидался ready, получено: {ready.get('type')!r}")
 
             sample_rate = int(ready.get("sample_rate") or 24000)
             player = _PygamePCMStreamPlayer(
@@ -1099,7 +1099,7 @@ class VoxTTSClient:
                 except _WebSocketClosed as exc:
                     if cancel_event.is_set():
                         break
-                    raise VoxTTSSError(f"Соединение с Vox Duplex оборвалось: {exc}") from exc
+                    raise VoxTTSError(f"Соединение с Vox Duplex оборвалось: {exc}") from exc
 
                 if kind == "binary":
                     if payload:
@@ -1110,11 +1110,11 @@ class VoxTTSClient:
                 try:
                     event = json.loads(payload.decode("utf-8"))
                 except (UnicodeDecodeError, ValueError) as exc:
-                    raise VoxTTSSError(f"Vox прислал некорректное Duplex-событие: {exc}") from exc
+                    raise VoxTTSError(f"Vox прислал некорректное Duplex-событие: {exc}") from exc
 
                 event_type = event.get("type")
                 if event_type == "error":
-                    raise VoxTTSSError(f"Vox Duplex: {event.get('message', 'ошибка генерации')}")
+                    raise VoxTTSError(f"Vox Duplex: {event.get('message', 'ошибка генерации')}")
                 if event_type == "done":
                     server_done = True
                     stats = event.get("stats") or {}
@@ -1124,9 +1124,9 @@ class VoxTTSClient:
             if cancel_event.is_set():
                 return
             if not server_done:
-                raise VoxTTSSError("Vox Duplex завершил соединение без события done.")
+                raise VoxTTSError("Vox Duplex завершил соединение без события done.")
             if received_bytes <= 0:
-                raise VoxTTSSError("Vox Duplex завершил генерацию, но не вернул аудиоданные.")
+                raise VoxTTSError("Vox Duplex завершил генерацию, но не вернул аудиоданные.")
 
             player.finish_input()
             player.wait()
@@ -1212,11 +1212,11 @@ class VoxTTSClient:
                 if cancel_event.is_set():
                     break
                 if not pcm_data:
-                    raise VoxTTSSError(
+                    raise VoxTTSError(
                         f"Vox не вернул аудиоданные для фрагмента {chunk_index}/{len(chunks)}."
                     )
                 if len(pcm_data) % 2:
-                    raise VoxTTSSError(
+                    raise VoxTTSError(
                         f"Vox вернул неполный PCM16-сэмпл во фрагменте {chunk_index}/{len(chunks)}."
                     )
 
@@ -1230,7 +1230,7 @@ class VoxTTSClient:
                 try:
                     sound = mixer.Sound(file=wav_buffer)
                 except Exception as exc:
-                    raise VoxTTSSError(
+                    raise VoxTTSError(
                         f"Не удалось подготовить аудио фрагмента {chunk_index}: {exc}"
                     ) from exc
 
@@ -1243,7 +1243,7 @@ class VoxTTSClient:
                 try:
                     channel.play(sound)
                 except Exception as exc:
-                    raise VoxTTSSError(
+                    raise VoxTTSError(
                         f"Не удалось воспроизвести фрагмент {chunk_index} через pygame: {exc}"
                     ) from exc
 
@@ -1263,7 +1263,7 @@ class VoxTTSClient:
                 return
 
             if not sounds or received_bytes <= 0:
-                raise VoxTTSSError("Vox завершил синтез, но не вернул аудиоданные.")
+                raise VoxTTSError("Vox завершил синтез, но не вернул аудиоданные.")
 
             while channel.get_busy():
                 if cancel_event.wait(0.025):
