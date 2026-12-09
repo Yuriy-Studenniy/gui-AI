@@ -223,8 +223,8 @@ class VoxDuplexStreamingTests(unittest.TestCase):
                     ("text", json.dumps({
                         "type": "ready", "sample_rate": 24000, "format": "pcm16"
                     }).encode("utf-8")),
-                    ("binary", b"\\x01\\x00" * 12000),
-                    ("binary", b"\\x02\\x00" * 12000),
+                    ("binary", b"\x01\x00" * 12000),
+                    ("binary", b"\x02\x00" * 12000),
                     ("text", json.dumps({
                         "type": "done", "utterances": 1,
                         "stats": {"audio_samples": 24000}
@@ -306,7 +306,7 @@ class VoxDuplexStreamingTests(unittest.TestCase):
         player = FakePlayer.instances[0]
         self.assertEqual(player.sample_rate, 24000)
         self.assertEqual(player.kwargs["initial_buffer_ms"], 1100)
-        self.assertEqual(player.frames, [b"\\x01\\x00" * 12000, b"\\x02\\x00" * 12000])
+        self.assertEqual(player.frames, [b"\x01\x00" * 12000, b"\x02\x00" * 12000])
         self.assertTrue(player.finished)
         self.assertTrue(player.waited)
         self.assertFalse(player.aborted)
@@ -359,13 +359,13 @@ class VoxPygamePCMPlayerTests(unittest.TestCase):
             segment_ms=50,
             initial_buffer_ms=100,
         )
-        # Split one 100-sample PCM stream across odd-sized network frames.
-        player.push(b"\\x01")
-        player.push(b"\\x00" * 99)
+        # Split one 60-sample PCM stream across odd-sized network frames.
+        player.push(b"\x01")
+        player.push(b"\x00" * 99)
         player.finish_input()
         player.wait()
 
-        self.assertEqual(mixer.formats, [(1000, 1, 2, 50), (1000, 1, 2, 0)])
+        self.assertEqual(mixer.formats, [(1000, 1, 2, 50), (1000, 1, 2, 10)])
         self.assertEqual(len(channel.played), 2)
         self.assertFalse(channel.stopped)
 
