@@ -1,6 +1,6 @@
 import unittest
 
-from vox_tts_adapter import estimate_sentence_timings, split_tts_text
+from vox_tts_adapter import estimate_sentence_timings, split_tts_text, VoxTTSClient, _DuplexUnavailable, _PygamePCMStreamPlayer
 
 
 class VoxSentenceTimingTests(unittest.TestCase):
@@ -71,7 +71,6 @@ class VoxHttpChunkStreamingTests(unittest.TestCase):
         import wave
         from types import SimpleNamespace
         from unittest.mock import patch
-        from vox_tts_adapter import VoxTTSClient
 
         class FakeProcess:
             def poll(self):
@@ -152,10 +151,14 @@ class VoxHttpChunkStreamingTests(unittest.TestCase):
         client._request = fake_request
         fake_mixer = FakeMixer()
         fake_pygame = SimpleNamespace(mixer=fake_mixer)
-        client.stream_speak(
-            "Первое предложение. Второе предложение! Третье?",
-            pygame_module=fake_pygame,
-        )
+        with patch(
+            "vox_tts_adapter._LocalWebSocket",
+            side_effect=_DuplexUnavailable("test: endpoint unavailable"),
+        ):
+            client.stream_speak(
+                "Первое предложение. Второе предложение! Третье?",
+                pygame_module=fake_pygame,
+            )
 
         self.assertEqual(len(calls), 2)
         self.assertTrue(all(call[0] == "POST" and call[1] == "/v1/speak" for call in calls))
@@ -172,6 +175,200 @@ class VoxHttpChunkStreamingTests(unittest.TestCase):
             (24000, 1, 2, 2400),
         ])
         self.assertTrue(all(response.closed for response in responses))
+
+
+class VoxDuplexStreamingTests(unittest.TestCase):
+    def test_speaks_full_reply_in_one_duplex_session(self):
+        import json
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        class FakeProcess:
+            def poll(self):
+                return None
+
+        class FakeChannel:
+            def __init__(self, number):
+                self.number = number
+                self.stopped = False
+
+            def stop(self):
+                self.stopped = True
+
+            def get_busy(self):
+                return False
+
+        class FakeMixer:
+            def __init__(self):
+                self.channel = None
+
+            def get_init(self):
+                return (48000, -16, 1)
+
+            def get_num_channels(self):
+                return 8
+
+            def Channel(self, number):
+                self.channel = FakeChannel(number)
+                return self.channel
+
+        class FakeWebSocket:
+            instances = []
+
+            def __init__(self, url):
+                self.url = url
+                self.sent = []
+                self.closed = False
+                self.incoming = [
+                    ("text", json.dumps({
+                        "type": "ready", "sample_rate": 24000, "format": "pcm16"
+                    }).encode("utf-8")),
+                    ("binary", b"\\x01\\x00" * 12000),
+                    ("binary", b"\\x02\\x00" * 12000),
+                    ("text", json.dumps({
+                        "type": "done", "utterances": 1,
+                        "stats": {"audio_samples": 24000}
+                    }).encode("utf-8")),
+                ]
+                self.__class__.instances.append(self)
+
+            def send_json(self, payload):
+                self.sent.append(payload)
+
+            def recv_message(self):
+                if not self.incoming:
+                    raise AssertionError("Unexpected extra WebSocket read")
+                return self.incoming.pop(0)
+
+            def close(self):
+                self.closed = True
+
+        class FakePlayer:
+            instances = []
+
+            def __init__(self, mixer, sample_rate, channel, **kwargs):
+                self.mixer = mixer
+                self.sample_rate = sample_rate
+                self.channel = channel
+                self.kwargs = kwargs
+                self.frames = []
+                self.finished = False
+                self.waited = False
+                self.aborted = False
+                self.__class__.instances.append(self)
+
+            def push(self, data):
+                self.frames.append(data)
+
+            def finish_input(self):
+                self.finished = True
+
+            def wait(self):
+                self.waited = True
+
+            def abort(self):
+                self.aborted = True
+
+        client = VoxTTSClient()
+        client._started = True
+        client.process = FakeProcess()
+        client.base_url = "http://127.0.0.1:8123"
+        client.secret = "secret with chars"
+        client.model_name = "Qwen3-TTS-1.7B-Base-Q8"
+        client.selected_profile = "profile one"
+        client.selected_voice_id = "voice_a"
+
+        mixer = FakeMixer()
+        pygame = SimpleNamespace(mixer=mixer)
+        with patch("vox_tts_adapter._LocalWebSocket", FakeWebSocket), patch(
+            "vox_tts_adapter._PygamePCMStreamPlayer", FakePlayer
+        ):
+            client.stream_speak(
+                "Короткое. А это уже гораздо более длинное предложение, "
+                "которое должно остаться в той же самой сессии. И последнее.",
+                pygame_module=pygame,
+            )
+
+        self.assertEqual(len(FakeWebSocket.instances), 1)
+        ws = FakeWebSocket.instances[0]
+        self.assertIn("ws://127.0.0.1:8123/v1/duplex?", ws.url)
+        self.assertIn("token=secret%20with%20chars", ws.url)
+        self.assertIn("model=Qwen3-TTS-1.7B-Base-Q8", ws.url)
+        self.assertTrue(ws.closed)
+        self.assertEqual([msg["type"] for msg in ws.sent], ["start", "text", "end"])
+        self.assertEqual(ws.sent[0]["voice"], "profile one:voice_a")
+        self.assertEqual(ws.sent[0]["commit"], "manual")
+        self.assertEqual(ws.sent[0]["format"], "pcm16")
+        self.assertEqual(ws.sent[0]["language"], "russian")
+        self.assertGreater(ws.sent[0]["seed"], 0)
+        self.assertIn("гораздо более длинное предложение", ws.sent[1]["text"])
+        self.assertEqual(len(FakePlayer.instances), 1)
+        player = FakePlayer.instances[0]
+        self.assertEqual(player.sample_rate, 24000)
+        self.assertEqual(player.kwargs["initial_buffer_ms"], 1100)
+        self.assertEqual(player.frames, [b"\\x01\\x00" * 12000, b"\\x02\\x00" * 12000])
+        self.assertTrue(player.finished)
+        self.assertTrue(player.waited)
+        self.assertFalse(player.aborted)
+
+
+class VoxPygamePCMPlayerTests(unittest.TestCase):
+    def test_buffers_pcm_and_plays_wav_segments_through_one_channel(self):
+        import wave
+
+        class FakeSound:
+            def __init__(self, sample_rate, frames):
+                self.sample_rate = sample_rate
+                self.frames = frames
+
+        class FakeChannel:
+            def __init__(self):
+                self.played = []
+                self.stopped = False
+
+            def play(self, sound):
+                self.played.append(sound)
+
+            def get_busy(self):
+                return False
+
+            def stop(self):
+                self.stopped = True
+
+        class FakeMixer:
+            def __init__(self):
+                self.formats = []
+
+            def Sound(self, *, file):
+                with wave.open(file, "rb") as wav_file:
+                    fmt = (
+                        wav_file.getframerate(),
+                        wav_file.getnchannels(),
+                        wav_file.getsampwidth(),
+                        wav_file.getnframes(),
+                    )
+                self.formats.append(fmt)
+                return FakeSound(fmt[0], fmt[3])
+
+        mixer = FakeMixer()
+        channel = FakeChannel()
+        player = _PygamePCMStreamPlayer(
+            mixer,
+            1000,
+            channel,
+            segment_ms=50,
+            initial_buffer_ms=100,
+        )
+        # Split one 100-sample PCM stream across odd-sized network frames.
+        player.push(b"\\x01")
+        player.push(b"\\x00" * 99)
+        player.finish_input()
+        player.wait()
+
+        self.assertEqual(mixer.formats, [(1000, 1, 2, 50), (1000, 1, 2, 0)])
+        self.assertEqual(len(channel.played), 2)
+        self.assertFalse(channel.stopped)
+
 
 
 if __name__ == "__main__":
