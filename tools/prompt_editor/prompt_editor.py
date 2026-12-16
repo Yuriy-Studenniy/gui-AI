@@ -53,11 +53,103 @@ class PromptEditor:
         self.text=tk.Text(edit,wrap="word",undo=True,font=("Consolas",10),padx=10,pady=9)
         scroll=ttk.Scrollbar(edit,orient="vertical",command=self.text.yview); self.text.configure(yscrollcommand=scroll.set)
         self.text.pack(side="left",fill="both",expand=True); scroll.pack(side="right",fill="y"); self.text.bind("<<Modified>>",self._text_changed)
+        self._install_clipboard_controls()
         footer=ttk.Frame(outer); footer.pack(fill="x",pady=(10,0))
         self.status=tk.StringVar(value="Сохранённые изменения применяются к новым обращениям V без перезапуска.")
         ttk.Label(footer,textvariable=self.status).pack(side="left",fill="x",expand=True)
         ttk.Button(footer,text="Перечитать",command=self._reload).pack(side="right")
         ttk.Button(footer,text="Сохранить",command=self._save).pack(side="right",padx=(0,8))
+
+    def _install_clipboard_controls(self):
+        """Add explicit clipboard shortcuts and a context menu for the prompt text."""
+        self.text_menu=tk.Menu(self.root,tearoff=False)
+        self.text_menu.add_command(label="Копировать",accelerator="Ctrl+C",command=self._copy_text)
+        self.text_menu.add_command(label="Вырезать",accelerator="Ctrl+X",command=self._cut_text)
+        self.text_menu.add_command(label="Вставить",accelerator="Ctrl+V",command=self._paste_text)
+        self.text_menu.add_separator()
+        self.text_menu.add_command(label="Выделить всё",accelerator="Ctrl+A",command=self._select_all_text)
+
+        self.text.bind("<Control-c>",self._copy_shortcut)
+        self.text.bind("<Control-x>",self._cut_shortcut)
+        self.text.bind("<Control-v>",self._paste_shortcut)
+        self.text.bind("<Control-a>",self._select_all_shortcut)
+        self.text.bind("<Control-Insert>",self._copy_shortcut)
+        self.text.bind("<Shift-Insert>",self._paste_shortcut)
+        self.text.bind("<Shift-Delete>",self._cut_shortcut)
+        self.text.bind("<Button-3>",self._show_text_menu)
+
+    def _copy_text(self):
+        try:
+            selected=self.text.get("sel.first","sel.last")
+            self.root.clipboard_clear()
+            self.root.clipboard_append(selected)
+            self.root.update_idletasks()
+            return True
+        except tk.TclError:
+            return False
+
+    def _cut_text(self):
+        if str(self.text.cget("state"))=="disabled":
+            return False
+        if not self._copy_text():
+            return False
+        try:
+            self.text.delete("sel.first","sel.last")
+            return True
+        except tk.TclError:
+            return False
+
+    def _paste_text(self):
+        if str(self.text.cget("state"))=="disabled":
+            return False
+        try:
+            pasted=self.root.clipboard_get()
+            if not pasted:
+                return False
+            if self.text.tag_ranges("sel"):
+                self.text.delete("sel.first","sel.last")
+            self.text.insert("insert",pasted)
+            self.text.see("insert")
+            return True
+        except tk.TclError:
+            return False
+
+    def _select_all_text(self):
+        if not self.text.get("1.0","end-1c"):
+            return False
+        self.text.tag_add("sel","1.0","end-1c")
+        self.text.mark_set("insert","end-1c")
+        self.text.focus_set()
+        return True
+
+    def _copy_shortcut(self,_event=None):
+        self._copy_text()
+        return "break"
+
+    def _cut_shortcut(self,_event=None):
+        self._cut_text()
+        return "break"
+
+    def _paste_shortcut(self,_event=None):
+        self._paste_text()
+        return "break"
+
+    def _select_all_shortcut(self,_event=None):
+        self._select_all_text()
+        return "break"
+
+    def _show_text_menu(self,event):
+        has_selection=bool(self.text.tag_ranges("sel"))
+        editable=str(self.text.cget("state"))!="disabled"
+        self.text_menu.entryconfigure("Копировать",state="normal" if has_selection else "disabled")
+        self.text_menu.entryconfigure("Вырезать",state="normal" if editable and has_selection else "disabled")
+        self.text_menu.entryconfigure("Вставить",state="normal" if editable else "disabled")
+        self.text_menu.entryconfigure("Выделить всё",state="normal" if self.text.get("1.0","end-1c") else "disabled")
+        try:
+            self.text_menu.tk_popup(event.x_root,event.y_root)
+        finally:
+            self.text_menu.grab_release()
+        return "break"
 
     def _sections(self): return self.config["sections"]
     def _selected(self): return next((x for x in self._sections() if x["id"]==self.current_id),None)
