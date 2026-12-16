@@ -1,6 +1,11 @@
 import unittest
 
-from vox_tts_adapter import estimate_sentence_timings, split_tts_text, VoxTTSClient, _DuplexUnavailable, _PygamePCMStreamPlayer
+from vox_tts_adapter import DEFAULT_MODEL_NAME, estimate_sentence_timings, split_tts_text, VoxTTSClient, _DuplexUnavailable, _PygamePCMStreamPlayer
+
+
+class VoxModelDefaultTests(unittest.TestCase):
+    def test_defaults_to_qwen_06b_base_q8(self):
+        self.assertEqual(DEFAULT_MODEL_NAME, "Qwen3-TTS-0.6B-Base-Q8.tmod")
 
 
 class VoxSentenceTimingTests(unittest.TestCase):
