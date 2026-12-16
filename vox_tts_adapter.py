@@ -24,7 +24,8 @@ import requests
 
 
 DEFAULT_VOX_DIR = Path(os.environ.get("VOX_TTS_DIR", r"D:\AI\VoxTest"))
-DEFAULT_MODEL_NAME = "Qwen3-TTS-1.7B-Base-Q8.tmod"
+# Lower-latency default; keep 1.7B available through VOX_TTS_MODEL when needed.
+DEFAULT_MODEL_NAME = "Qwen3-TTS-0.6B-Base-Q8.tmod"
 DEFAULT_DEVICE = os.environ.get("VOX_TTS_DEVICE", "vulkan:0")
 
 
